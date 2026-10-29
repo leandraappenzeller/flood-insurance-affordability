@@ -1,11 +1,13 @@
 """Date the small raw inputs and check that they still reproduce.
 
 The script re-fetches the ACS tables, the two Census relationship files
-and the NRI archive into a staging directory and compares each with the
-frozen copy in data/raw/ of the main tree. It records retrieval date, URL,
-sha256 and size in docs/raw_inputs_provenance.md and merges them into
-data/provenance.json through `merge_provenance` of
-scripts/nfip_v2_provenance_pull.py, so both scripts write one entry shape.
+and the NRI archive into a staging directory. It compares each ACS table
+with the frozen copy in data/raw/ of the main tree, by the six checks
+below, and the sha256 of each other file with the value fixed in this
+script (REL_FILES, NRI_MANIFEST_SHA256). It merges retrieval date, URL,
+sha256 and size into data/provenance.json through `merge_provenance` of
+scripts/nfip_v2_provenance_pull.py, so both scripts write one entry shape,
+and rebuilds docs/raw_inputs_provenance.md from the merged entries.
 
 Notes
 -----
@@ -20,7 +22,7 @@ non-deterministic pull; either is an author decision. An identical file
 gets its retrieval date; a differing file gets a report of how it differs
 and is not replaced.
 
-The comparison is on values, not file hashes, because parquet metadata,
+The ACS comparison is on values, not file hashes, because parquet metadata,
 row order and column order can change while every number stays the same.
 It runs six checks:
 
@@ -80,13 +82,13 @@ REL_FILES: tuple[dict[str, str], ...] = (
              "tab20_tract20_tract10_natl.txt"),
      "manifest_sha256":
          "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
-     "source": "src/07_acs_nfip_match.py:353-355"},
+     "source": "src/07_acs_nfip_match.py (comment above CROSSWALK_FILENAME)"},
     {"filename": "acs22_cousub22_tract22_st09.txt",
      "url": ("https://www2.census.gov/geo/docs/maps-data/data/rel2022/"
              "acs22_cousub22_tract22_st09.txt"),
      "manifest_sha256":
          "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
-     "source": "src/07_acs_nfip_match.py:363-364"},
+     "source": "src/07_acs_nfip_match.py (comment above CT_RELATIONSHIP_FILENAME)"},
 )
 
 NRI_ZIP_URL: str = ("https://hazards.fema.gov/nri/Content/StaticDocuments/"
@@ -97,6 +99,8 @@ NRI_CSV_NAME: str = "NRI_Table_CensusTracts.csv"
 NRI_EXPECTED_VERSION: str = "NRI v1.20.0"
 NRI_MANIFEST_SHA256: str = \
     "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d"
+# The stage that reads the NRI table and documents its URL.
+NRI_SOURCE_STAGE: str = "src/08_NRI.py (NRI_SOURCE_URL)"
 # Pages that might carry a version string. Both are tried; fema.gov answers 403
 # to most clients, so a failure here is reported, not fatal.
 NRI_VERSION_PAGES: tuple[str, ...] = (
@@ -399,7 +403,9 @@ def fetch_acs(staging: str, main_raw: str,
             df = s04.convert_numeric_columns(df)
             df = s04.handle_sentinels(df)
             df.to_parquet(dest, index=False)
-        finished = pull.utc_now_iso()
+        # A comparison-only run fetches nothing, so the file keeps the date
+        # it was staged on.
+        finished = started if compare_only else pull.utc_now_iso()
 
         old_path = os.path.join(main_raw, fname)
         if not os.path.exists(old_path):
@@ -504,7 +510,7 @@ def fetch_relationship(staging: str, main_raw: str) -> list[dict[str, Any]]:
             "filter": None, "source_stage": spec["source"],
             "note": (f"manifest sha256 {spec['manifest_sha256']} "
                      f"{'matches' if same_manifest else 'DOES NOT MATCH'}"
-                     + ("" if local is None or not local else
+                     + ("" if not local else
                         f"; local file {'matches' if same_local else 'differs'}")),
         })
     return records
@@ -572,7 +578,7 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
                  "sha256": "", "size_bytes": 0, "row_count": 0,
                  "schema_hash": "", "verdict": "VERSION_CHANGED_NOT_DOWNLOADED",
                  "staged_as": "", "filter": None,
-                 "source_stage": "src/08_NRI.py:126-129",
+                 "source_stage": NRI_SOURCE_STAGE,
                  "note": "; ".join(notes)}]
 
     started = pull.utc_now_iso()
@@ -587,6 +593,7 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
         # manifests name, though not that FEMA still publishes it.
         local = os.path.join(main_raw, NRI_CSV_NAME)
         local_sha, local_size, verdict = "", 0, "DOWNLOAD_FAILED"
+        local_note = f"No local frozen file exists at {local}, so nothing was hashed."
         if os.path.exists(local):
             h = hashlib.sha256()
             with open(local, "rb") as fh:
@@ -597,6 +604,10 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
             ok = local_sha == NRI_MANIFEST_SHA256
             verdict = ("UPSTREAM_UNREACHABLE_LOCAL_VERIFIED" if ok
                        else "UPSTREAM_UNREACHABLE_LOCAL_DIFFERS")
+            local_note = ("The sha256 recorded here is of the local frozen file, which "
+                          + ("matches the manifest value."
+                             if ok else
+                             f"differs from the manifest value {NRI_MANIFEST_SHA256}."))
             print(f"    local file sha256 {local_sha}")
             print(f"    manifest          {NRI_MANIFEST_SHA256}  -> "
                   f"{'MATCH' if ok else 'DIFFERS'}")
@@ -606,13 +617,12 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
                  "retrieval_finished_utc": pull.utc_now_iso(),
                  "sha256": local_sha, "size_bytes": local_size, "row_count": 0,
                  "schema_hash": local_sha, "verdict": verdict, "staged_as": "",
-                 "filter": None, "source_stage": "src/08_NRI.py:126-129",
-                 "note": (f"upstream NOT re-fetched: {type(exc).__name__}: {exc}. "
-                          f"hazards.fema.gov is unreachable from this environment "
-                          f"(the condition src/08_NRI.py:66 already documents). "
-                          f"The sha256 recorded here is of the LOCAL frozen file, "
-                          f"which matches the manifest value; whether FEMA still "
-                          f"publishes {NRI_EXPECTED_VERSION} is NOT VERIFIED. "
+                 "filter": None, "source_stage": NRI_SOURCE_STAGE,
+                 "note": (f"upstream not re-fetched: {type(exc).__name__}: {exc}. "
+                          f"The download from hazards.fema.gov failed; src/08_NRI.py "
+                          f"takes a manual download for that reason. {local_note} "
+                          f"Whether FEMA still publishes {NRI_EXPECTED_VERSION} is "
+                          f"not verified. "
                           + "; ".join(notes))}]
 
     zpath = os.path.join(staging, "NRI_Table_CensusTracts.zip")
@@ -641,7 +651,7 @@ def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
              "schema_hash": digest,
              "verdict": "IDENTICAL" if same else "DIFFERS",
              "staged_as": NRI_CSV_NAME, "filter": None,
-             "source_stage": "src/08_NRI.py:126-129",
+             "source_stage": NRI_SOURCE_STAGE,
              "note": ("version not established from the pages; assumed unchanged"
                       if version is None else f"page version {version}")
                      + "; " + "; ".join(notes)}]
@@ -658,7 +668,9 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
     Parameters
     ----------
     records : sequence of dict
-        Provenance records from the fetchers.
+        Register rows, each with relpath, url, version,
+        retrieval_finished_utc, sha256, size_bytes, verdict and note; main
+        builds them from the merged data/provenance.json entries.
     path : str
         Markdown file to write.
     generated : str
@@ -672,21 +684,28 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
          "retrieval run (data/raw/ is not tracked); the commit is the one that adds "
          "this version."),
         "",
-        "Every raw input other than the NFIP extract carried "
-        "`Access date: NOT FOUND`. This table is the record that closes",
-        "that gap. The NFIP extract's own record is written by "
+        "This register records the retrieval date, URL, sha256 and size of every "
+        "raw input",
+        "other than the NFIP extract. The NFIP extract's own record is written by "
         "`scripts/nfip_v2_provenance_pull.py`",
         "into `data/provenance.json` and its staging sidecar.",
         "",
-        "**A row that says `DIFFERS` was NOT replaced.** Re-fetching is not the "
-        "same as",
+        "A row marked **no** was not replaced. Re-fetching is not the same as",
         "replacing: a published vintage that no longer reproduces is an author "
         "decision,",
-        "not a download. See the module docstring for the six checks behind the "
-        "verdict.",
+        "not a download. The last column compares, per source:",
+        "",
+        "- ACS tables: the re-pull with the frozen copy in `data/raw/`, by the six "
+        "value checks",
+        "  in the module docstring of `scripts/raw_inputs_provenance_fetch.py`;",
+        "- relationship files and the NRI table: the sha256 of the download with "
+        "the value fixed",
+        "  in that script. A relationship file's note also compares the local "
+        "frozen copy; when",
+        "  the NRI download fails, the local frozen copy is hashed instead.",
         "",
         "| file | URL | version | retrieval date (UTC) | sha256 | size (bytes) "
-        "| identical to previous |",
+        "| matches reference |",
         "|---|---|---|---|---|---|---|",
     ]
     for r in sorted(records, key=lambda x: x["relpath"]):
@@ -703,7 +722,7 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
             lines.append(f"- `{os.path.basename(r['relpath'])}` — {r['note']}")
     if STANDING_NOTES:
         lines += ["", "## Standing notes about the sources", "",
-                  "Findings about a SOURCE rather than about one fetch. Emitted "
+                  "Findings about a source rather than about one fetch. Emitted "
                   "on every run so a", "regeneration cannot drop them.", ""]
         for note in STANDING_NOTES:
             lines.append(f"- {note}")
@@ -753,6 +772,37 @@ def to_provenance_entries(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return entries
 
 
+def _register_records(records: Sequence[dict[str, Any]],
+                      entries: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the register rows: the merged entries plus this run's undated records.
+
+    Notes
+    -----
+    Every entry this script wrote into data/provenance.json, whether in this
+    run or an earlier one, becomes a row; entries of other scripts (the NFIP
+    extract) carry no `verdict_vs_previous` and are left out. A record of
+    this run without a sha256 (a failed download) has no entry, so it is
+    added only when no dated entry exists for its path.
+    """
+    rows: dict[str, dict[str, Any]] = {}
+    for relpath, e in entries.items():
+        d = e.get("details") or {}
+        if "verdict_vs_previous" not in d:
+            continue
+        rows[relpath] = {
+            "relpath": relpath, "url": e["endpoint"],
+            "version": e["last_data_set_refresh"],
+            "retrieval_finished_utc": d.get("retrieval_finished_utc",
+                                            e["pull_timestamp_utc"]),
+            "sha256": e["sha256"], "size_bytes": d.get("size_bytes", 0),
+            "verdict": d["verdict_vs_previous"], "note": d.get("note", ""),
+        }
+    for r in records:
+        if not r["sha256"] and r["relpath"] not in rows:
+            rows[r["relpath"]] = dict(r)
+    return list(rows.values())
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Re-fetch the small raw inputs, compare them and write the records.
 
@@ -779,8 +829,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                          "Read-only: nothing is written there.")
     ap.add_argument("--repo-root", default=_REPO)
     ap.add_argument("--compare-only", action="store_true",
-                    help="re-run the comparison against parquets already in "
-                         "staging; fetch nothing")
+                    help="re-run the ACS comparison against parquets already in "
+                         "staging; fetch nothing, and skip the relationship "
+                         "files and the NRI table")
     ap.add_argument("--only", default="acs,rel,nri",
                     help="comma-separated subset of acs,rel,nri")
     args = ap.parse_args(argv)
@@ -808,11 +859,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         records += rec
         print(f"\n    {len(rec)} files in {time.time() - t0:.0f}s")
 
-    if "rel" in only:
+    # Both fetchers download; a comparison-only run fetches nothing.
+    if "rel" in only and not args.compare_only:
         print("\n[2] Census relationship files")
         records += fetch_relationship(staging, main_raw)
 
-    if "nri" in only:
+    if "nri" in only and not args.compare_only:
         print("\n[3] FEMA National Risk Index")
         records += fetch_nri(staging, main_raw)
 
@@ -823,11 +875,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"\n[4] receipt -> {rpath}  "
               f"({len(receipts) - n_fail}/{len(receipts)} checks pass)")
 
-    # Refuse to empty the register in the wrong tree. `data/provenance.json` is
-    # gitignored and exists only where the fetches ran, the main tree. In a
-    # worktree every record set comes back empty, and `write_markdown` would
-    # write a register with no rows, discarding its dated entries. The absent
-    # provenance file identifies that case, so the check sits here.
+    # The register is rebuilt from data/provenance.json merged with this run's
+    # records, so a partial run (--only, --compare-only) keeps the dated rows
+    # of the sources it did not touch. data/provenance.json is gitignored and
+    # exists only in the tree where the fetches ran. When it is absent and this
+    # run made no record (e.g. --only acs --compare-only with nothing staged,
+    # as in a worktree), the register would be rewritten with no rows, so the
+    # run is refused.
     prov_path = os.path.join(args.repo_root, pull.PROVENANCE_RELPATH)
     if not records and not os.path.exists(prov_path):
         raise SystemExit(
@@ -835,27 +889,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{pull.PROVENANCE_RELPATH} does not exist under {args.repo_root}, "
             "and nothing was fetched, so every record set is empty. "
             "docs/raw_inputs_provenance.md would be rewritten with no rows, "
-            "discarding the dated entries it holds. Run this in the MAIN TREE, "
+            "discarding the dated entries it holds. Run this in the main tree, "
             "where the fetches were made — data/ is gitignored and does not "
             "follow a worktree.")
 
     generated = pull.utc_now_iso()
-    md = os.path.join(args.repo_root, "docs", "raw_inputs_provenance.md")
-    write_markdown(records, md, generated)
-    print(f"[5] register -> {md}  ({len(records)} rows)")
-
-    prov = os.path.join(args.repo_root, pull.PROVENANCE_RELPATH)
     existing = None
-    if os.path.exists(prov):
-        with open(prov, encoding="utf-8") as fh:
+    if os.path.exists(prov_path):
+        with open(prov_path, encoding="utf-8") as fh:
             existing = json.load(fh)
     doc = pull.merge_provenance(existing, to_provenance_entries(records),
                                 generated)
-    os.makedirs(os.path.dirname(prov), exist_ok=True)
-    with open(prov, "w", encoding="utf-8", newline="\n") as fh:
+
+    md = os.path.join(args.repo_root, "docs", "raw_inputs_provenance.md")
+    register = _register_records(records, doc["entries"])
+    write_markdown(register, md, generated)
+    print(f"[5] register -> {md}  ({len(register)} rows)")
+
+    os.makedirs(os.path.dirname(prov_path), exist_ok=True)
+    with open(prov_path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, indent=1)
         fh.write("\n")
-    print(f"[6] provenance -> {prov}  ({len(doc['entries'])} entries)")
+    print(f"[6] provenance -> {prov_path}  ({len(doc['entries'])} entries)")
 
     differs = [r for r in records if r["verdict"] not in ("IDENTICAL",)]
     if differs:

@@ -2,16 +2,23 @@
 
 Generated 2026-08-25T10:17:42+00:00 by `python scripts/raw_inputs_provenance_fetch.py --staging DIR --main-tree DIR`, which regenerates it. It describes the raw files of that retrieval run (data/raw/ is not tracked); the commit is the one that adds this version.
 
-Every raw input other than the NFIP extract carried `Access date: NOT FOUND` in
-`docs/REPORT_data_methods_statusquo.md` §1.1. This table is the record that closes
-that gap. The NFIP extract's own record is written by `scripts/nfip_v2_provenance_pull.py`
+Corrected by hand: the rows, values and notes are those of the run above; the text around the table and the wording of the NRI note follow the current script.
+
+This register records the retrieval date, URL, sha256 and size of every raw input
+other than the NFIP extract. The NFIP extract's own record is written by `scripts/nfip_v2_provenance_pull.py`
 into `data/provenance.json` and its staging sidecar.
 
-**A row that says `DIFFERS` was NOT replaced.** Re-fetching is not the same as
+A row marked **no** was not replaced. Re-fetching is not the same as
 replacing: a published vintage that no longer reproduces is an author decision,
-not a download. See the module docstring for the six checks behind the verdict.
+not a download. The last column compares, per source:
 
-| file | URL | version | retrieval date (UTC) | sha256 | size (bytes) | identical to previous |
+- ACS tables: the re-pull with the frozen copy in `data/raw/`, by the six value checks
+  in the module docstring of `scripts/raw_inputs_provenance_fetch.py`;
+- relationship files and the NRI table: the sha256 of the download with the value fixed
+  in that script. A relationship file's note also compares the local frozen copy; when
+  the NRI download fails, the local frozen copy is hashed instead.
+
+| file | URL | version | retrieval date (UTC) | sha256 | size (bytes) | matches reference |
 |---|---|---|---|---|---|---|
 | `data/raw/NRI_Table_CensusTracts.csv` | https://hazards.fema.gov/nri/Content/StaticDocuments/DataDownload//NRI_Table_CensusTracts/NRI_Table_CensusTracts.zip | NRI v1.20.0 | 2026-08-25T10:17:42+00:00 | `b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d` | 634,219,534 | UPSTREAM_UNREACHABLE_LOCAL_VERIFIED |
 | `data/raw/acs22_cousub22_tract22_st09.txt` | https://www2.census.gov/geo/docs/maps-data/data/rel2022/acs22_cousub22_tract22_st09.txt | rel2022 | 2026-08-25T10:17:40+00:00 | `e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591` | 136,368 | yes |
@@ -39,13 +46,13 @@ not a download. See the module docstring for the six checks behind the verdict.
 
 ## Notes
 
-- `NRI_Table_CensusTracts.csv` — upstream NOT re-fetched: URLError: <urlopen error [WinError 10054] Eine vorhandene Verbindung wurde vom Remotehost geschlossen>. hazards.fema.gov is unreachable from this environment (the condition src/08_NRI.py:66 already documents). The sha256 recorded here is of the LOCAL frozen file, which matches the manifest value; whether FEMA still publishes NRI v1.20.0 is NOT VERIFIED. https://hazards.fema.gov/nri/data-resources -> URLError ; https://hazards.fema.gov/nri/ -> URLError 
+- `NRI_Table_CensusTracts.csv` — upstream not re-fetched: URLError: <urlopen error [WinError 10054] Eine vorhandene Verbindung wurde vom Remotehost geschlossen>. The download from hazards.fema.gov failed; src/08_NRI.py takes a manual download for that reason. The sha256 recorded here is of the local frozen file, which matches the manifest value. Whether FEMA still publishes NRI v1.20.0 is not verified. https://hazards.fema.gov/nri/data-resources -> URLError ; https://hazards.fema.gov/nri/ -> URLError 
 - `acs22_cousub22_tract22_st09.txt` — manifest sha256 e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591 matches; local file matches
 - `tab20_tract20_tract10_natl.txt` — manifest sha256 3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17 matches; local file matches
 
 ## Standing notes about the sources
 
-Findings about a SOURCE rather than about one fetch. Emitted on every run so a
+Findings about a source rather than about one fetch. Emitted on every run so a
 regeneration cannot drop them.
 
 - **2026-08-25, CPI-U (BLS series CUUR0000SA0).** The unauthenticated v1 JSON API `api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0` **silently ignores `startyear`/`endyear`**. Asked for 2022 it returned `status: REQUEST_SUCCEEDED` with an `Annual` value of 321.943 — the **2025** annual average — and no 2022 row at all. Right series, right magnitude, success status, wrong year; written into the deflator table it would have deflated every 2022 dollar figure by a 2025 index. The **source of record is the bulk file** `download.bls.gov/pub/time.series/cu/cu.data.1.AllItems`, which labels every row with its own year. Against it, all four rows that pre-dated 2026-08-25 — 1994 = 148.2, 2016 = 240.007, 2023 = 304.702, 2024 = 313.689 — reproduced exactly, and 2022 = 292.655 was taken from it. The year check now lives in `scripts/cpi_u_fetch.py::select_annual_average` and is pinned by `tests/test_cpi_u_fetch.py`. Note also that BLS throttles the bulk path hard: a 403 shortly after a successful fetch is a rate limit, not a header problem, and varying the user-agent does not help.

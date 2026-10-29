@@ -5,13 +5,15 @@ on the cell's full identity (outcome, threshold variable, specification),
 so a consumer that wants a cell has to name it. The tests pin that the
 summary declares one unique stem per row, built by `intermediates_stem`;
 that each estimated row has its files; that the DII thesis-primary cell is
-FIAR with the censoring controls; and that 13_figures selects the
-bivariate FIAR cell by name.
+FIAR with the censoring controls; and that 13_figures' two stem selectors,
+for the bivariate FIAR cell and for each outcome's thesis-primary cell,
+build the stems that `intermediates_stem` builds.
 
 Notes
 -----
 Reads output/tables/sq2/primary/threshold_h3_summary.csv and 10's
-final-mode data/processed; tests skip when these are absent.
+final-mode data/processed; tests skip when the summary is absent or that
+directory is absent or empty.
 """
 
 from __future__ import annotations
@@ -115,6 +117,8 @@ class TestEveryCellWrites:
 
     @pytest.mark.parametrize("family", FAMILIES)
     def test_one_set_exists_per_estimated_row(self, tr, summary, proc_dir, family):
+        if not os.path.isdir(proc_dir) or not os.listdir(proc_dir):
+            pytest.skip(f"{proc_dir} absent or empty; run the pipeline first")
         ext = ".csv" if family.endswith("regime_vif") else ".parquet"
         missing = []
         for _, r in summary.iterrows():
@@ -123,10 +127,8 @@ class TestEveryCellWrites:
             p = os.path.join(proc_dir, f"{family}_{r['intermediates_stem']}{ext}")
             if not os.path.exists(p):
                 missing.append(os.path.basename(p))
-        if missing:
-            pytest.skip(f"{family}: {len(missing)} file(s) absent "
-                        f"(re-run 10 --mode final): {missing[:3]}")
-        assert not missing
+        assert not missing, (f"{family}: {len(missing)} file(s) absent "
+                             f"(re-run 10 --mode final): {missing[:3]}")
 
 
 # =============================================================
@@ -154,15 +156,15 @@ def primary_row(summary) -> pd.Series:
 
 
 @pytest.fixture(scope="module")
-def fig_src() -> str:
-    """Read the source text of 13_figures.py.
+def fig():
+    """Load 13_figures.py once for the module.
 
     Returns
     -------
-    str
-        The file content.
+    module
+        The loaded figures module.
     """
-    return open(os.path.join(SRC_DIR, "13_figures.py"), encoding="utf-8").read()
+    return core_io.load_sibling("13_figures.py", "_figures_for_intermediates_test")
 
 
 class TestDiiPrimaryCell:
@@ -174,14 +176,18 @@ class TestDiiPrimaryCell:
 
 
 # =============================================================
-# 3. THE FIGURES READ THE BIVARIATE CELL, BY NAME
+# 3. THE FIGURES SELECT THEIR CELLS BY THE PRODUCER'S STEMS
 # =============================================================
 
 class TestFiguresSelectExplicitly:
 
-    def test_the_selector_resolves_to_the_bivariate_stem(self, tr, fig_src):
-        assert '_SQ2T_FIG_CANDIDATE = "FIAR"' in fig_src
-        assert '_SQ2T_FIG_SPEC = "bivariate"' in fig_src
+    def test_the_selector_resolves_to_the_bivariate_stem(self, tr, fig):
+        assert (fig._SQ2T_FIG_CANDIDATE, fig._SQ2T_FIG_SPEC) == FIGURE_CELL
         for outcome in ("CER", "CDI", "DII"):
             want = tr.intermediates_stem(outcome, *FIGURE_CELL)
-            assert want == f"{outcome}_FIAR_bivariate"
+            assert fig._sq2t_stem(outcome) == want
+
+    def test_the_primary_selector_builds_the_producers_stem(self, tr, fig):
+        for outcome, spec in fig.SQ2T_PRIMARY_SPEC.items():
+            want = tr.intermediates_stem(outcome, fig._SQ2T_FIG_CANDIDATE, spec)
+            assert fig._sq2t_primary_stem(outcome) == want, outcome

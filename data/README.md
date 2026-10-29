@@ -1,87 +1,100 @@
-# `data/` — what belongs here, and what does not
+# `data/` - what lives here
 
-Written 2026-08-02, at the moment the rule below was enforced across the
-pipeline. This file documents ONE rule and its consequences; it is not a
-description of the repository's layout, which is the root README's job.
+This file states what may live under `data/` and the rule that decides it.
+The root README describes the rest of the repository.
 
----
+## The boundary rule
 
-## The boundary rule (D-RULE)
+> Citable result tables live under `output/tables/`, run logs under
+> `output/logs/`, and `data/processed/` holds intermediate files only.
 
-> Canonical result tables live under `output/tables/`, run logs under
-> `output/logs/`, and `data/processed/` is for intermediate artefacts.
+An intermediate is a file the pipeline writes so that a later stage can read
+it. It is rebuilt by re-running the stage that wrote it, it is often large or
+binary, and the thesis does not quote it directly.
 
-An **intermediate** is a file the pipeline writes so that a later stage can read
-it. It is rebuildable by re-running the stage that wrote it, it is often large or
-binary, and nothing in the thesis quotes it directly.
-
-A **result** is a file a reader checks the thesis against. It is small, it is
+A result is a file a reader checks the thesis against. It is small, it is
 text, and a number in it appears in the written work.
 
-The distinction is not about which stage produced a file. It is about whether the
-file is an input to something else in the repository, or an output of the project.
+The distinction does not depend on which stage wrote a file. It depends on
+whether the file is an input to something else in the repository or an output
+of the project. `data/raw/` and `data/processed/` are not tracked, so a result
+stored there would exist on one machine and in no commit; `output/tables/` is
+tracked.
 
-## Why the rule exists
+## `data/raw/` (not tracked)
 
-Before it was enforced, the two kinds were mixed. `data/processed/` held the
-canonical SQ2 burden-threshold tables, SQ1's dose-response results and SQ3's
-state-comparison tables alongside the panels and parquet intermediates they were
-built from. Three consequences, all of which had already bitten:
+Downloads, kept as retrieved:
 
-1. **`data/` is gitignored.** Every result stored there was invisible to version
-   control, so the thesis quoted numbers that existed on one machine and in no
-   commit. `output/tables/` is tracked.
-2. **A reader could not tell the two apart.** `threshold_h3_summary.csv` (a
-   thesis table) and `threshold_h3_panel_CER.parquet` (a figure input) sat in one
-   directory with one naming convention and no signal of which was which.
-3. **Cleanup was dangerous.** "Delete the intermediates and re-run" is a safe
-   sentence only when the intermediates are identifiable.
+* the NFIP extract `FimaNfipPoliciesV2.parquet`;
+* the ACS tables `acs_<table>_<year>.parquet` that 04 and 04b write;
+* the Census relationship files `tab20_tract20_tract10_natl.txt` and
+  `acs22_cousub22_tract22_st09.txt`;
+* the NRI tract table `NRI_Table_CensusTracts.csv`, read by 08;
+* the tract shapefile `geo/us_tracts/cb_<year>_us_tract_500k.shp` and the
+  state GeoJSON `us-states.geojson`, read by 11b and 11c;
+* 09f's ACS 2016-2020 downloads under `benchmark_<year>/`;
+* stage 15's OpenFEMA v2 API cache under `openfema_v2_api/`.
 
-## What moved on 2026-08-02
+`data/provenance.json` (not tracked) holds the acquisition record of the raw
+inputs. `scripts/nfip_v2_provenance_pull.py` and
+`scripts/raw_inputs_provenance_fetch.py` write it, and the provenance block
+of every manifest is read from it (`core_io.provenance_block`).
 
-Contents were **not** touched. Every move was performed with a SHA-256 taken
-before and after; all digests were identical, and the ledger entries in
-`tests/test_sq1_regression.py` and `tests/test_sq2_regression.py` record the
-moves as `change="moved"` — a path change with identical bytes.
+## `data/processed/` (not tracked)
 
-| From | To |
-|---|---|
-| `data/processed/threshold_h3_summary.csv` | `output/tables/sq2/` |
-| `data/processed/threshold_h3_hbs.csv` | `output/tables/sq2/` |
-| `data/processed/threshold_h3_robustness.csv` | `output/tables/sq2/` |
-| `data/processed/threshold_h3_manifest.json` | `output/tables/sq2/` |
-| `data/processed/fiar_response_{gradient,association}.csv` | `output/tables/sq1/response/` |
-| `data/processed/fiar_h4_*.csv`, `sq3_*_flood_risk_profile.csv`, `dyn_fl_az_il.csv`, `fiar_response_*_flazil.csv` | `output/tables/sq3/fl_az_il/` |
-| `output/sq3/**` (the separate SQ3 reporting tree) | `output/tables/sq3/**`, logs to `output/logs/` |
+Intermediates, each read by a later stage:
 
-`output/sq3/` is **dissolved**. SQ3 was the only question family with a private
-top-level output tree; it now sits beside SQ1, SQ2 and SQ4 under
-`output/tables/`.
+* the NFIP samples `nfip_sfh_primary.parquet` (00) and
+  `nfip_sfh_analysis.parquet` (03);
+* the ACS analysis files `acs_analysis_<year>.parquet` (06) and
+  `acs_race_<year>.parquet` (04b);
+* 07's matched tract files and match counts, and 07b's
+  `tract_units_<pair>.parquet` and `unit_panel_<pair>.parquet`;
+* `nri_flood_index_{tract,state}.parquet`, 08's flood index;
+* the per-tract FIAR files `fiar_tract_<basis>_<year>.parquet` (09) and
+  `sq1_benchmark_fiar_tract_2020.parquet` (09f);
+* 10_SQ2_indicators' `dyn_*` files, among them the panels
+  `dyn_panel_tract.parquet`, `dyn_panel_unit.parquet` and
+  `dyn_panel_unit_zone.parquet`;
+* 10_SQ2_threshold's per-cell files: panels, LR profiles, regime VIF tables
+  and residual diagnostics. The panels and profiles are read by 10e,
+  `sq2_segmented.py`, `scripts/sq2_h2a_breadth.py` and 13; the VIF tables and
+  residual diagnostics are inspection files that no stage reads.
 
-## What stayed in `data/processed/`, and why
+10_SQ2_threshold writes to both trees (`resolve_out_dirs`): its result tables
+go to `output/tables/sq2/primary/` and its per-cell files to
+`data/processed/`.
 
-Everything that is genuinely an input to a later step:
+A `.content_digest.json` file beside the intermediates caches their content
+digests, keyed by file name and byte digest, so each file version is digested
+once.
 
-* the harmonised panels — `dyn_panel_tract.parquet`, `dyn_panel_tract_zone.parquet`;
-* the per-tract FIAR files and the ACS/NFIP analysis parquets;
-* `nri_flood_index_{tract,state}.parquet`, 08's canonical flood index;
-* the threshold family's per-outcome **figure inputs** — regime panels, bootstrap
-  draws, LR profiles and the W6 residual diagnostics. These are per-observation
-  files, rebuilt by any re-run, and read only by `13_figures.py`.
+## `data/reference/` (tracked)
 
-That last row is the rule doing real work: `10_SQ2_threshold.py` writes to **two**
-directories now (`resolve_out_dirs`), because it produces both kinds.
+Small reference tables that the stages read: the CPI-U
+annual averages (`cpi_u_reference.csv`), the national ACS median household
+incomes (`acs_income_reference.csv`, read by 09b), FEMA's published policy
+counts and the NFIP reform events (read by 15), the Durlauf-Johnson data set
+with its manifest (`dur_john_python.csv`, written by
+`sq2_build_durlauf_johnson.py`) and the nodes and edges of the stakeholder
+map.
 
-## The log convention (P2)
+## Logs
 
-Every stage writes its transcript to `output/logs/<stage>.log`, at one fixed path
-per stage, opened in **write** mode so a re-run replaces its own log rather than
-leaving a second file behind. Rendered `.txt` summaries are transcripts too and go
-to the same place. `output/logs/` is gitignored: a log is a record of one run, it
-is regenerated on every run, and two runs of identical code differ in it.
+Every stage that tees its console writes its transcript to
+`output/logs/<name>.log`, at the one path its `LOG_PATH` names (for example
+`nri_index.log` for 08 and `sq1_national.log` and `sq1_B25119.log` for 09).
+The file is opened in write mode, so a re-run replaces its own log rather
+than leaving a second file behind. `output/logs/` is not tracked: a log is a
+record of one run, and two runs of identical code differ in it. 13_figures,
+sq2_hls, sq2_segmented, sq2_hls_mc, sq2_hls_diagnostics, sq2_validate_hansen
+and sq2_build_durlauf_johnson write no log.
 
 ## Smoke runs
 
-A smoke run mirrors the whole layout under `data/processed/smoke/`, including the
-`output/tables/...` portion of it. That is deliberate: it means no smoke run can
-write to a citable path, whatever the stage's normal output directory is.
+In `--mode smoke`, 10_SQ2_threshold and 10b write under
+`data/processed/smoke/`, which mirrors both `data/processed/` and the
+`output/tables/...` paths. Their smoke runs therefore cannot write to a
+citable path. `sq2_validate_hansen.py` has a smoke mode too, but it writes to
+the citable `output/tables/sq2/diagnostics/hansen_replication/`, so it is run
+with `--mode final`.

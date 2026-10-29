@@ -29,6 +29,12 @@ from typing import Any
 #: the dictionary: "Manufactured (mobile) home or travel trailer on foundation".
 MOBILE_HOME_FLOOR_CODE: int = 5
 
+#: `occupancyType` values of owner_sfh. 1 = single-family residence (legacy,
+#: pre-RR2.0 coding), 11 = single-family residential building excluding
+#: mobile homes (RR2.0 coding). Legacy mobile homes are excluded through
+#: MOBILE_HOME_FLOOR_CODE.
+OWNER_SFH_OCCUPANCY_TYPES: tuple[int, ...] = (1, 11)
+
 #: `buildingDescriptionCode` values filter 23 admits.
 #: 1 = Main House, 20 = Townhouse/Rowhouse, 0 = undocumented (below).
 #
@@ -43,8 +49,8 @@ PRIMARY_UNIVERSE: str = "owner_sfh"
 #: The NFIP Regular Program coverage limits for a 1-4 family residential
 #: building (44 CFR 61.6; 42 U.S.C. 4013): USD 250,000 building, set in 1994
 #: and never indexed, and USD 100,000 contents. 03's filters 6 and 7 drop
-#: policies above them; 02 checks against them; 03b, 09, 10_SQ2_threshold and
-#: 11 measure the share at them. A reader that needs a float converts at its
+#: policies above them; 02 checks against them; 09, 10_SQ2_threshold and 11
+#: measure the share at them. A reader that needs a float converts at its
 #: own site.
 NFIP_MAX_BUILDING_COVERAGE_USD: int = 250_000
 NFIP_MAX_CONTENTS_COVERAGE_USD: int = 100_000
@@ -80,7 +86,8 @@ def _occupancy_sql(universe: str) -> str:
     proxy = (f"(occupancyType = 1 AND numberOfFloorsInInsuredBuilding = "
              f"{MOBILE_HOME_FLOOR_CODE})")
     if universe == "owner_sfh":
-        return f"occupancyType IN (1, 11)\n      AND NOT {proxy}"
+        codes = ", ".join(str(c) for c in OWNER_SFH_OCCUPANCY_TYPES)
+        return f"occupancyType IN ({codes})\n      AND NOT {proxy}"
     raise ValueError(f"unknown universe {universe!r}")
 
 
@@ -131,10 +138,7 @@ def explore_filter_clauses(universe: str,
     -----
     Both the WHERE of stage 03's join (`explore_filter_sql`) and its
     per-filter attrition breakdown are built from this list, so their
-    counts reconcile. A filter a universe does not apply is omitted rather
-    than given a vacuously true clause: in an attrition table, removed = 0
-    means "applied, removed nothing", which a filter that never ran must
-    not claim.
+    counts reconcile.
     """
     if universe not in UNIVERSES:
         raise ValueError(f"unknown universe {universe!r}")
@@ -221,12 +225,15 @@ UNIVERSE_LABELS: dict[str, str] = {
     "owner_sfh": "owner-occupied single-family homes",
 }
 
-#: Filters the universe does NOT apply, with the reason (none for owner_sfh).
+#: Filters the universe does not apply, with the reason. Always empty:
+#: owner_sfh applies every filter, explore_filter_clauses does not read this
+#: dict, and only rule_set() reports it.
 FILTERS_NOT_APPLIED: dict[str, dict[str, str]] = {
     "owner_sfh": {},
 }
 
-#: Filters the universe applies with the opposite sense.
+#: Filters the universe applies with the opposite sense. Always empty, for
+#: the same reasons as FILTERS_NOT_APPLIED.
 FILTERS_INVERTED: dict[str, dict[str, str]] = {
     "owner_sfh": {},
 }

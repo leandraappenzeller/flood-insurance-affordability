@@ -2,9 +2,9 @@
 
 The script draws a stratified random sample of tracts from
 nfip_sfh_analysis.parquet, so the fixtures keep the structure of the real
-data at a size suited to fast tests. It oversamples FL and AZ tracts so
-that both case states are present, and it writes
-tests/fixtures/nfip_test_sample.parquet, one
+data at a size suited to fast tests. It oversamples FL tracts, which
+test_fiar's test_fl_tracts_present needs, and AZ tracts, which no test
+reads. It writes tests/fixtures/nfip_test_sample.parquet, one
 acs_{TABLE}_{YEAR}_test_sample.parquet per ACS table and year, and a
 manifest of the sampled tracts.
 
@@ -74,7 +74,9 @@ def sample_nfip(base_dir: str) -> tuple[pd.DataFrame, set[str]]:
                                  == "FL"]["censusTract"].dropna().unique().tolist()
     az_tracts:    list[str] = df[df["propertyState"]
                                  == "AZ"]["censusTract"].dropna().unique().tolist()
-    other_tracts: list[str] = list(set(all_tracts) - set(fl_tracts) - set(az_tracts))
+    # Sorted: the order of a set of str follows PYTHONHASHSEED, and rng.choice
+    # draws by position, so an unsorted list would defeat RANDOM_SEED.
+    other_tracts: list[str] = sorted(set(all_tracts) - set(fl_tracts) - set(az_tracts))
 
     sampled_fl:    list[str] = rng.choice(fl_tracts,    size=min(N_FL_MIN, len(fl_tracts)),
                                           replace=False).tolist()

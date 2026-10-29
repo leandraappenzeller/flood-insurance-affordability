@@ -33,8 +33,6 @@ sys.path.insert(0, REPO_ROOT)
 
 import core_io  # noqa: E402
 
-SUMMARY_REL = "output/tables/sq2/primary/threshold_h3_summary.csv"
-SUMMARY = os.path.join(REPO_ROOT, SUMMARY_REL)
 # The two diagnostics' frozen per-unit exports: the independent measurement
 # that 10's controls must reproduce.
 FROZEN_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "censoring_controls")
@@ -192,8 +190,7 @@ def test_the_floor_is_documented_as_a_mode_not_a_bound(tr):
     unsupported.
     """
     src = Path(os.path.join(SRC_DIR, "10_SQ2_threshold.py")).read_text(encoding="utf-8")
-    assert "EMPIRICAL MODE" in src
-    assert "NOT a statutory minimum" in src
+    assert "empirical mode, not a statutory minimum" in src
     assert tr.CENSORING_DED_FLOOR_USD == 1250.0
     assert tr.CENSORING_DED_CEILING_USD == 10000.0
     assert tr.CENSORING_BUILDING_CAP_USD == 250_000
@@ -204,7 +201,7 @@ def test_the_floor_is_documented_as_a_mode_not_a_bound(tr):
 # =============================================================
 
 @pytest.mark.parametrize("k", [0, 1, 2, 3])
-def test_design_matrix_has_two_plus_two_k_columns(tr, k: int):
+def test_design_matrix_has_four_plus_two_k_columns(tr, k: int):
     """The design has 4 + 2k columns, so every coefficient switches.
 
     [d1, d2, d1*q, d2*q] is followed by d1*X and d2*X.

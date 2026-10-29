@@ -4,17 +4,18 @@ core_stats.B19001_BOUNDS defines the dollar bounds of the sixteen ACS
 B19001 household-income classes once (place A, with the derived midpoints,
 column order and open-top closure). 07_acs_nfip_match.py derives its
 B19001_COLS (B) and the edges of interpolate_median_from_b19001 (C) from
-it, while 05_acs_quality_check.py's BIN_COLS (G) and 04_acs_data_load.py's
-B19001 labels (H) name the classes on their own. Every place is asserted
-against EXPECTED_BOUNDS, an independent statement of the published edges
-and the closure, so a change to the one definition fails here.
+it, while 05_acs_quality_check.py's BIN_COLS (D), 04_acs_data_load.py's
+B19001 labels (E) and 11_SQ3_equity.py's BRACKETS (F, without the hh_
+prefix) name the classes on their own. Every place is asserted against
+EXPECTED_BOUNDS, an independent statement of the published edges and the
+closure, so a change to the one definition fails here.
 
 Notes
 -----
-Synthetic data only. A is read by import, B and G by loading the stage by
-file path, H from the loaded TABLE_DEFINITIONS, and C by behaviour: the
+Synthetic data only. A is read by import, B, D and F by loading the stage
+by file path, E from the loaded TABLE_DEFINITIONS, and C by behaviour: the
 interpolator runs on synthetic distributions that pin both edges of every
-class. B and G are also checked to be assigned exactly once in their
+class. B and D are also checked to be assigned exactly once in their
 source text. The open top (hh_200k_plus) is asserted as it stands: A
 closes it at B19001_OPEN_TOP_CLOSE and C follows that closure.
 """
@@ -109,15 +110,27 @@ def _place_b_and_c():
     return list(match.B19001_COLS), match.interpolate_median_from_b19001
 
 
-def _place_g() -> list[str]:
-    """Read place G, the BIN_COLS constant of 05_acs_quality_check.py."""
+def _place_d() -> list[str]:
+    """Read place D, the BIN_COLS constant of 05_acs_quality_check.py."""
     values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
     assert len(values) == 1, "05 must define BIN_COLS exactly once"
     return list(_load_stage("05_acs_quality_check.py", "_b19001_guard_quality").BIN_COLS)
 
 
-def _place_h() -> list[str]:
-    """Read place H, the B19001 class labels of 04_acs_data_load.py.
+def _place_f() -> list[str]:
+    """Read place F, the BRACKETS of 11_SQ3_equity.py, with the hh_ prefix.
+
+    Notes
+    -----
+    11 indexes B19001_MIDPOINTS by f"hh_{b}", so the prefixed names are the
+    ones it uses.
+    """
+    sq3 = _load_stage("11_SQ3_equity.py", "_b19001_guard_sq3")
+    return [f"hh_{b}" for b in sq3.BRACKETS]
+
+
+def _place_e() -> list[str]:
+    """Read place E, the B19001 class labels of 04_acs_data_load.py.
 
     The labels come from TABLE_DEFINITIONS as loaded, not from the source
     text.
@@ -137,16 +150,17 @@ def _place_h() -> list[str]:
 
 A_COLS, A_MID, A_BOUNDS, A_CLOSURE = _place_a()
 B_COLS, C_INTERPOLATE = _place_b_and_c()
-G_COLS = _place_g()
-H_COLS = _place_h()
+D_COLS = _place_d()
+E_COLS = _place_e()
+F_COLS = _place_f()
 
 NAMED_PLACES = [
     ("core_stats", A_COLS),
     ("07 B19001_COLS", B_COLS),
-    ("05 BIN_COLS", G_COLS),
-    ("04 labels", H_COLS),
+    ("05 BIN_COLS", D_COLS),
+    ("04 labels", E_COLS),
+    ("11 BRACKETS", F_COLS),
 ]
-BOUND_SOURCES = [("core_stats", A_BOUNDS)]
 
 
 def _rescue_median(counts_by_class: dict[str, float]) -> float:
@@ -179,25 +193,23 @@ class TestTheClosedClasses:
         expected = EXPECTED_BOUNDS[cls]
         assert A_BOUNDS[cls] == expected, f"{cls}: core_stats {A_BOUNDS[cls]}"
 
-    @pytest.mark.parametrize("source,bounds", BOUND_SOURCES, ids=[s for s, _ in BOUND_SOURCES])
-    def test_classes_are_contiguous_with_no_gap_and_no_overlap(self, source, bounds):
+    def test_classes_are_contiguous_with_no_gap_and_no_overlap(self):
         for cls in EXPECTED_COLS:
-            lo, hi = bounds[cls]
-            assert lo < hi, f"{source} {cls}: lower {lo} is not below upper {hi}"
+            lo, hi = A_BOUNDS[cls]
+            assert lo < hi, f"core_stats {cls}: lower {lo} is not below upper {hi}"
         for earlier, later in zip(EXPECTED_COLS, EXPECTED_COLS[1:], strict=False):
-            assert bounds[earlier][1] == bounds[later][0], (
-                f"{source}: {earlier} ends at {bounds[earlier][1]} but {later} starts at "
-                f"{bounds[later][0]}")
-        assert bounds[EXPECTED_COLS[0]][0] == 0.0, (f"{source}: the first class does not start at "
-                                                    f"zero")
+            assert A_BOUNDS[earlier][1] == A_BOUNDS[later][0], (
+                f"core_stats: {earlier} ends at {A_BOUNDS[earlier][1]} but {later} starts "
+                f"at {A_BOUNDS[later][0]}")
+        assert A_BOUNDS[EXPECTED_COLS[0]][0] == 0.0, (
+            "core_stats: the first class does not start at zero")
 
-    @pytest.mark.parametrize("cls", EXPECTED_COLS)
+    @pytest.mark.parametrize("cls", CLOSED_CLASSES)
     def test_core_stats_midpoint_is_the_centre_of_the_class(self, cls):
         assert A_MID[cls] == EXPECTED_MID[cls], (
             f"{cls}: core_stats midpoint {A_MID[cls]} is not the centre {EXPECTED_MID[cls]}")
 
-
-    @pytest.mark.parametrize("cls", EXPECTED_COLS)
+    @pytest.mark.parametrize("cls", CLOSED_CLASSES)
     def test_07s_rescue_interpolates_on_the_tables_edges(self, cls):
         """Check both edges of a class as 07's grouped-data median uses them.
 
@@ -237,4 +249,7 @@ class TestTheOpenTop:
         assert A_MID[OPEN_CLASS] == (OPEN_CLASS_OPENS_AT + EXPECTED_CLOSURE) / 2
 
     def test_07s_rescue_closes_it_at_the_same_value(self):
+        """Check the centre and the quarter point of the closed top class."""
         assert _rescue_median({OPEN_CLASS: 40.0}) == (OPEN_CLASS_OPENS_AT + EXPECTED_CLOSURE) / 2
+        assert _rescue_median({CLOSED_CLASSES[-1]: 1.0, OPEN_CLASS: 2.0}) == (
+            OPEN_CLASS_OPENS_AT + (EXPECTED_CLOSURE - OPEN_CLASS_OPENS_AT) / 4)

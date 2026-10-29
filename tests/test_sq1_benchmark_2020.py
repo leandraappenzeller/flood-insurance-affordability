@@ -288,7 +288,7 @@ def test_the_sample_text_states_no_cross_year_retention_and_09s_is_untouched(m):
         assert len(texts) == 1, (key, texts)
         text = texts.pop()
         assert "single snapshot year 2020, no cross-year retention" in text, key
-        assert "cross-year rescue" not in text, key
+        assert "cross-year retention:" not in text, key
     assert m._SQ1.SAMPLE_DEFINITION == before
 
 
@@ -303,10 +303,10 @@ def test_the_sample_text_is_sq1_cores_with_the_single_year_clause(m):
         m._SQ1.BASIS, min_policies=10, in_force_mode=m._SQ1.IN_FORCE_MODE,
         snapshot_month_day=m._SQ1.IN_FORCE_SNAPSHOT_MONTH_DAY,
         exclude_cancelled=m._SQ1.EXCLUDE_CANCELLED_AT_SNAPSHOT)
-    assert "(cross-year rescue: retained if the floor is cleared in any analysis year)" \
+    assert "(cross-year retention: a tract is kept if it clears the floor in any analysis year)" \
         in default
     assert m.sample_definition() == default.replace(
-        "(cross-year rescue: retained if the floor is cleared in any analysis year)",
+        "(cross-year retention: a tract is kept if it clears the floor in any analysis year)",
         "(single snapshot year 2020, no cross-year retention)")
 
 
@@ -366,7 +366,11 @@ def test_write_outputs_writes_exactly_its_targets(m, tmp_path):
     assert on_disk == sorted(expected)
 
 
-def test_the_manifest_hashes_every_declared_input(m, tmp_path):
+def test_the_declaration_lists_every_input_and_main_passes_it(m, tmp_path):
+    """stage_inputs lists the four inputs, and main passes them to the manifest.
+
+    No manifest is built; the second part is a check on the source text.
+    """
     rel = sorted(os.path.relpath(i.path, str(tmp_path)).replace("\\", "/")
                  for i in m.stage_inputs(str(tmp_path)) if i.path != m.NFIP_PATH)
     assert rel == ["data/raw/tab20_tract20_tract10_natl.txt",

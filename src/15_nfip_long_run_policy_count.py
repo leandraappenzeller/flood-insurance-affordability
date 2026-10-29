@@ -4,7 +4,8 @@ The stage counts the national NFIP stock at each calendar year-end as
 descriptive context; it tests no hypothesis and computes no equity
 quantity. The stock covers every occupancy type, program and jurisdiction,
 so it is neither the owner-occupied single-family analysis sample of
-00 -> 03 -> 07 (about half of it) nor the tract-level CER. The stage also
+00 -> 03 -> 07 (about half of it) nor a tract-level change indicator (CER,
+the net policy loss rate). The stage also
 builds the owner-SFH median premium 2009-2025 and draws both series as
 Figures 2 and 3 of the thesis.
 
@@ -29,9 +30,10 @@ cache without it), 2025 is NA in the count and premium tables. API
 responses are cached under data/raw/openfema_v2_api/ and hashed into the
 manifest, so the check stays reproducible after the endpoint is gone.
 
-The stage resolves the extract path itself (RAW_RELPATH) because
-config.NFIP_PATH points at a directory that does not exist; repairing that
-constant belongs to 00_nfip_data_load.py.
+The stage names the extract by its path relative to the repository root
+(RAW_RELPATH) and joins it to the base_dir it is given, as it does for its
+other inputs. This is the same file as config.NFIP_PATH, which is an
+absolute path.
 
 The count is SUM(policyCount), FEMA's "insured units in an active status",
 not the row count: one condominium association policy can cover up to
@@ -130,14 +132,14 @@ LONG_RUN_FIG: str = "nfip_policies_in_force_1978_2025.png"
 # 3  CONSTANTS
 # #####################################################################
 
-# The local raw extract, relative to the repository root (config.NFIP_PATH is
-# stale; see the module docstring).
+# The local raw extract, relative to the repository root; the same file as
+# config.NFIP_PATH (see the module docstring).
 RAW_RELPATH: str = os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
 
 # --- the SFH median premium ----------------------------------------------------
 #: 03's analysis file: the 2023/2024 reference the SFH median must reproduce.
 ANALYSIS_RELPATH: str = os.path.join("data", "processed", core_io.NFIP_ANALYSIS_FILENAME)
-#: The CPI-U annual averages (BLS CUUR0000SA0), the series 03, 09 and 13 deflate with.
+#: The CPI-U annual averages (BLS CUUR0000SA0), the series 09, 09b and 09f deflate with.
 CPI_RELPATH: str = core_io.CPI_U_REFERENCE_PATH
 #: The universe: the owner-occupied single-family predicate stages 00 and 03 apply.
 SFH_UNIVERSE: str = "owner_sfh"
@@ -169,9 +171,9 @@ FIRST_OBSERVABLE_REASON: str = (
 
 # The requested range, carried into every output so a reader sees which years
 # were asked for and which could be answered.
-REQUESTED_YEARS: tuple[int, ...] = tuple(range(2009, 2026))
+REQUESTED_YEARS: tuple[int, ...] = tuple(range(FIRST_OBSERVABLE_YEAR, 2026))
 # Earlier years, documented in the outputs but not computed.
-NOT_OBSERVABLE_YEARS: tuple[int, ...] = tuple(range(2000, 2009))
+NOT_OBSERVABLE_YEARS: tuple[int, ...] = tuple(range(2000, FIRST_OBSERVABLE_YEAR))
 
 INDEX_BASE_YEAR: int = 2009
 
@@ -232,10 +234,9 @@ TERRITORIES: frozenset[str] = frozenset({"PR", "VI", "GU", "AS", "MP"})
 # --- the source-vintage gate -------------------------------------------------
 # The gate was fixed before the bridge was computed, so it cannot be chosen
 # after seeing the answer. The series is read for year-over-year movement, and
-# its smallest absolute year-over-year change is 0.16 percentage points. A
-# vintage difference an order of magnitude below that cannot change the sign
-# or size of any such reading, so it is not a version break; a larger one
-# stops the run.
+# its smallest absolute year-over-year change is 0.13 % (2024). A vintage
+# difference below 0.10 % cannot flip the sign of any such change, so it is
+# not a version break; a larger one stops the run.
 VINTAGE_BRIDGE_YEAR: int = 2024
 #: The last requested year: taken from the extract and published only behind
 #: its own local-vs-API check at its snapshot date.
@@ -245,9 +246,9 @@ GATE_YEARS: tuple[int, ...] = (VINTAGE_BRIDGE_YEAR, LAST_YEAR)
 VINTAGE_BRIDGE_MAX_ABS_PCT: float = 0.10
 VINTAGE_BRIDGE_RATIONALE: str = (
     "Gate fixed before the bridge was computed. The series is read for "
-    "year-over-year movement and its smallest |YoY| is 0.16 pp; a vintage "
-    "difference below 0.10% cannot alter the sign or magnitude of any such "
-    "reading, so it is a revision rather than a version break.")
+    "year-over-year movement and its smallest |YoY| is 0.13 % (2024); a vintage "
+    "difference below 0.10 % cannot flip the sign of any year-over-year change, "
+    "so it is a revision rather than a version break.")
 
 # --- OpenFEMA API ------------------------------------------------------------
 API_BASE: str = "https://www.fema.gov/api/open/v2/FimaNfipPolicies"
@@ -257,9 +258,8 @@ API_UA: str = "Mozilla/5.0 (research; ETH Zurich masters thesis, NFIP descriptiv
 API_PAGE: int = 10000
 API_TIMEOUT: int = 420
 # The endpoint sheds load with HTTP 503 under sustained querying, so the client
-# both throttles and retries. With 6 tries and a 60 s backoff ceiling a single
-# year's run was shed mid-pass; the throttle prevents the burst that provokes
-# the shedding.
+# both throttles and retries. The throttle prevents bursts that provoke HTTP
+# 503; API_TRIES and API_MAX_BACKOFF bound the retries.
 API_TRIES: int = 9
 API_MAX_BACKOFF: float = 120.0
 API_MIN_INTERVAL_S: float = 0.35
@@ -653,7 +653,8 @@ class OpenFemaClient:
         uncovered = total_rows - rows_in_parts
         if uncovered != 0:
             raise RuntimeError(
-                f"{year}-12-31: the {API_LOOKBACK_MONTHS}-month effective-date "
+                f"{_MATCH.in_force_snapshot_date(year)}: the {API_LOOKBACK_MONTHS}-month "
+                f"effective-date "
                 f"partition covered {rows_in_parts:,} of {total_rows:,} active "
                 f"records, leaving {uncovered:,} unaccounted for. Widen "
                 f"API_LOOKBACK_MONTHS; do not publish a partial sum.")
@@ -732,8 +733,9 @@ def national_from_jurisdictions(juris: pd.DataFrame) -> pd.DataFrame:
     Returns
     -------
     pandas.DataFrame
-        One row per year: the all-jurisdiction totals, the 50 states + DC
-        and territory splits, and the jurisdictions present or missing.
+        One row per year: the all-jurisdiction active rows and policies in
+        force, and the policies in force of the 50 states + DC and of the
+        territories.
     """
     def _scope(df: pd.DataFrame, keep) -> pd.Series:
         sub = df[df.propertyState.isin(keep)]
@@ -743,31 +745,19 @@ def national_from_jurisdictions(juris: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for y, g in juris.groupby("year"):
         all_j = _scope(g, set(g.propertyState))
-        dc50 = _scope(g, STATES_50_DC)
-        terr = _scope(g, TERRITORIES)
         rows.append({
             "year": int(y),
             "active_rows": all_j.active_rows,
             "policies_in_force": all_j.policies_in_force,
-            "policies_in_force_50_states_dc": dc50.policies_in_force,
-            "active_rows_50_states_dc": dc50.active_rows,
-            "policies_in_force_territories": terr.policies_in_force,
-            "active_rows_territories": terr.active_rows,
-            "n_states_50_dc_present": int(
-                g[g.propertyState.isin(STATES_50_DC)].propertyState.nunique()),
-            "states_50_dc_missing": "|".join(
-                sorted(STATES_50_DC - set(g.propertyState))),
-            "territories_present": "|".join(
-                sorted(TERRITORIES & set(g.propertyState))),
-            "other_state_codes_present": "|".join(
-                sorted(set(g.propertyState) - STATES_50_DC - TERRITORIES)),
+            "policies_in_force_50_states_dc": _scope(g, STATES_50_DC).policies_in_force,
+            "policies_in_force_territories": _scope(g, TERRITORIES).policies_in_force,
         })
     return pd.DataFrame(rows).sort_values("year").reset_index(drop=True)
 
 
 def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                              year: int) -> pd.DataFrame:
-    """Describe why one row is not one insured unit at one snapshot.
+    """Return the policyCount integrity counts over the active rows at one snapshot.
 
     Parameters
     ----------
@@ -781,8 +771,9 @@ def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     Returns
     -------
     pandas.DataFrame
-        The integrity row, the policyCount value distribution and the
-        occupancy and condominium structure of the rows with policyCount > 1.
+        One row: the snapshot date, the row count, the policyCount sum and
+        range, and the counts of null, zero, negative, non-integer, equal-to-1
+        and greater-than-1 values.
 
     Notes
     -----
@@ -790,31 +781,8 @@ def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     series counts condominium master policies as the units they insure.
     """
     pred = _in_force_sql(year)
-    dist = con.execute(f"""
-        SELECT 'value_distribution' AS section,
-               CASE WHEN policyCount = 1 THEN '1'
-                    WHEN policyCount = 2 THEN '2'
-                    WHEN policyCount BETWEEN 3 AND 10 THEN '3-10'
-                    WHEN policyCount BETWEEN 11 AND 100 THEN '11-100'
-                    ELSE '>100' END AS bucket,
-               NULL::SMALLINT AS occupancyType,
-               NULL::VARCHAR AS condominiumCoverageTypeCode,
-               COUNT(*) AS n_rows, SUM(policyCount)::BIGINT AS sum_policyCount
-        FROM read_parquet('{raw_sql_path}') WHERE {pred}
-        GROUP BY 1, 2
-        ORDER BY CASE bucket WHEN '1' THEN 1 WHEN '2' THEN 2 WHEN '3-10' THEN 3
-                             WHEN '11-100' THEN 4 ELSE 5 END""").df()
-    struct = con.execute(f"""
-        SELECT 'structure_of_policycount_gt1' AS section, '>1' AS bucket,
-               occupancyType, condominiumCoverageTypeCode,
-               COUNT(*) AS n_rows, SUM(policyCount)::BIGINT AS sum_policyCount
-        FROM read_parquet('{raw_sql_path}') WHERE {pred} AND policyCount > 1
-        GROUP BY 1, 2, 3, 4 HAVING COUNT(*) >= 100
-        ORDER BY sum_policyCount DESC""").df()
-    integrity = con.execute(f"""
-        SELECT 'integrity' AS section, 'all_active_rows' AS bucket,
-               NULL::SMALLINT AS occupancyType, NULL::VARCHAR AS condominiumCoverageTypeCode,
-               COUNT(*) AS n_rows, SUM(policyCount)::BIGINT AS sum_policyCount,
+    out = con.execute(f"""
+        SELECT COUNT(*) AS n_rows, SUM(policyCount)::BIGINT AS sum_policyCount,
                MIN(policyCount) AS min_policyCount, MAX(policyCount) AS max_policyCount,
                SUM(policyCount IS NULL)::BIGINT AS n_null,
                SUM(policyCount = 0)::BIGINT AS n_zero,
@@ -823,7 +791,6 @@ def counting_unit_diagnostic(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
                SUM(policyCount = 1)::BIGINT AS n_eq_1,
                SUM(policyCount > 1)::BIGINT AS n_gt_1
         FROM read_parquet('{raw_sql_path}') WHERE {pred}""").df()
-    out = pd.concat([integrity, dist, struct], ignore_index=True)
     out.insert(0, "snapshot_date", _MATCH.in_force_snapshot_date(year))
     return out
 
@@ -905,7 +872,8 @@ def sfh_safety_and_premium(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     minutes for a national median. The premium frame carries each year's
     predicate, so `sfh_analysis_medians` asks 03's file under the identical
     condition. owner_sfh keeps the rows 03's quality filters 1-12 drop
-    (0.31 % in 2023, 0.07 % in 2024, almost all a NULL censusTract).
+    (0.31 % in 2023, 0.07 % in 2024, almost all a NULL censusTract), so
+    the two medians come from slightly different universes.
     """
     return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=sfh_where_sql())
 
@@ -989,8 +957,12 @@ def sfh_analysis_medians(con: duckdb.DuckDBPyConnection, analysis_sql_path: str,
 def assert_sfh_matches_analysis(sfh: pd.DataFrame, reference: dict[int, float]) -> None:
     """Check that the SFH medians equal those of 03's file at the check years.
 
-    Both use the same universe, snapshot rule and in-force predicate, so a
-    difference is a universe or predicate mismatch.
+    Both use the same snapshot rule and in-force predicate. The universes
+    differ: the extract side keeps the rows 03's quality filters 1-12 drop
+    (see `sfh_safety_and_premium`). Exact equality is therefore an empirical
+    check, not an identity, and it may fail legitimately when those rows
+    move the median. A difference calls for a look at the universe and the
+    predicate before the series is published.
 
     Parameters
     ----------
@@ -1011,9 +983,10 @@ def assert_sfh_matches_analysis(sfh: pd.DataFrame, reference: dict[int, float]) 
             "SFH median premium differs from 03's nfip_sfh_analysis.parquet "
             + "; ".join(f"{y}: extract {a} vs 03 {b}"
                         for y, (a, b) in sorted(bad.items()))
-            + ". Same universe, snapshot and predicate should give the same median:"
-            " check nfip_universes' owner_sfh, 03's quality filters 1-12 and the"
-            " in-force predicate before publishing this series.")
+            + ". The snapshot and predicate are the same; the universes differ by the"
+            " rows 03's quality filters 1-12 drop, which can move the median. Check"
+            " nfip_universes' owner_sfh, 03's quality filters 1-12 and the in-force"
+            " predicate before publishing this series.")
 
 
 def load_sfh_cpi(base_dir: str, years: list[int]) -> dict[int, float]:
@@ -1138,7 +1111,7 @@ def add_derived_columns(df: pd.DataFrame) -> pd.DataFrame:
     Notes
     -----
     The function forms the differences from the unrounded counts and rounds
-    only the presentation columns; no other function rounds.
+    only the presentation columns.
     """
     out = df.sort_values("year").reset_index(drop=True).copy()
     obs = out.policies_in_force.astype("Float64")
@@ -1211,7 +1184,10 @@ def validation_table(series: pd.DataFrame) -> pd.DataFrame:
     The table reports levels and movements. A reconstruction can sit a
     fixed distance below a published aggregate and still reproduce its
     dynamics exactly, which for a descriptive trend is the more relevant
-    claim; reporting both keeps either from being quoted alone.
+    claim; reporting both keeps either from being quoted alone. The
+    reconstructed year-over-year change is the series' yoy_pct_change, which
+    `add_derived_columns` has already rounded to 4 decimals, so
+    yoy_difference_pp carries that rounding.
     """
     s = series.set_index("year")
     rows = []
@@ -1630,8 +1606,7 @@ def fit_period_titles(header: list[tuple]) -> None:
 def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
                           note: str = LONG_RUN_NOTE, xlim: tuple[str, str] = LONG_RUN_XLIM,
                           no_data_note: str | None = LONG_RUN_NO_DATA_NOTE,
-                          tick_years: int | None = 5, title: str | None = None,
-                          **draw) -> bool:
+                          tick_years: int | None = 5, **draw) -> bool:
     """Write the chapter 2 figure of NFIP policies in force, 1978-2025.
 
     The figure shows the series as one line with the reforms marked
@@ -1656,8 +1631,6 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
         Header note over the grey no-data span; None draws neither.
     tick_years : int or None, default 5
         X-tick step in years; None puts one tick at each plotted year-end.
-    title : str or None, optional
-        Figure title; None draws none.
     **draw
         Passed on to `draw_long_run`.
 
@@ -1684,13 +1657,9 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
         ax.xaxis.set_major_locator(mdates.YearLocator(tick_years))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     print("  caption note: " + " ".join(note.split()))
-    title_frac = 0.0
-    if title:
-        fig.suptitle(title, fontsize=GL.STYLE_TITLE, y=0.995, va="top")
-        title_frac = 0.06
-    # Lay out the plot first, leaving the strip's height (and the title's) free
-    # at the top; then place the strip on the plot's top spine.
-    fig.tight_layout(rect=(0, 0, 1, 1 - LONG_RUN_HEADER_FRAC - title_frac))
+    # Lay out the plot first, leaving the strip's height free at the top; then
+    # place the strip on the plot's top spine.
+    fig.tight_layout(rect=(0, 0, 1, 1 - LONG_RUN_HEADER_FRAC))
     fit_period_titles(draw_period_header(fig, ax, table, xlim=xlim,
                                          no_data_note=no_data_note))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1702,6 +1671,22 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
 # #####################################################################
 # 10  MAIN
 # #####################################################################
+
+def _failure_reason(exc: Exception) -> str:
+    """Return the first line of an API failure, completed when it ends in a colon.
+
+    Notes
+    -----
+    The offline cache miss puts the missing key on the line after "no entry
+    for:"; the reason keeps that line so the record names what was missing.
+    """
+    lines = [ln.strip() for ln in str(exc).splitlines() if ln.strip()]
+    if not lines:
+        return type(exc).__name__
+    if lines[0].endswith(":") and len(lines) > 1:
+        return f"{lines[0]} {lines[1]}"
+    return lines[0]
+
 
 def main(allow_dirty: bool = False, force: bool = False,
          use_api: bool = True, offline: bool = False,
@@ -1759,7 +1744,8 @@ def main(allow_dirty: bool = False, force: bool = False,
     print("=" * 78)
     print(f"  in-force mode        {IN_FORCE_MODE}")
     print(f"  snapshot month-day   {IN_FORCE_SNAPSHOT_MONTH_DAY}")
-    print(f"  counting unit        SUM(policyCount) — {_MATCH.counting_unit_label(2024)}")
+    print(f"  counting unit        SUM(policyCount) — "
+          f"{_MATCH.counting_unit_label(COUNTING_UNIT_YEAR)}")
     print(f"  requested years      {REQUESTED_YEARS[0]}-{REQUESTED_YEARS[-1]} "
           f"({len(REQUESTED_YEARS)} snapshots)")
     print(f"  not observable       {NOT_OBSERVABLE_YEARS[0]}-{NOT_OBSERVABLE_YEARS[-1]}"
@@ -1777,7 +1763,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     nat_local["snapshot_date"] = [_MATCH.in_force_snapshot_date(int(y))
                                   for y in nat_local.year]
     nat_local["data_source"] = "local OpenFEMA v2 parquet extract"
-    nat_local["source_vintage"] = ("local extract, pulled 2026-08-25, dataset refreshed "
+    nat_local["source_vintage"] = ("local extract, pulled 2026-08-25, dataset frozen "
                                    "2026-06-01")
     print(f"    {len(nat_local)} years in {time.time() - t0:.0f}s")
     for _, r in nat_local.iterrows():
@@ -1792,7 +1778,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     nat_api = pd.DataFrame()
     api_failures: dict[int, str] = {}
     if use_api:
-        print("\n[2] OpenFEMA v2 API — refreshed source (dataset frozen 2026-06-01)")
+        print("\n[2] OpenFEMA v2 API (dataset frozen 2026-06-01)")
         client = OpenFemaClient(os.path.join(base_dir, API_CACHE_RELPATH), offline=offline)
         required = list(GATE_YEARS)
         # Query the required years first. A cross-check year can take many
@@ -1826,7 +1812,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                         f"{VINTAGE_BRIDGE_YEAR} and "
                         f"{LAST_YEAR} are the two local-vs-API check dates. Without "
                         f"both, {LAST_YEAR} must not be published.\n{exc}") from exc
-                api_failures[y] = str(exc).splitlines()[0]
+                api_failures[y] = _failure_reason(exc)
                 print(f"      {y}  cross-check unavailable ({api_failures[y]})")
                 continue
             client.save()
@@ -1839,10 +1825,12 @@ def main(allow_dirty: bool = False, force: bool = False,
         nat_api["source_vintage"] = "API, dataset frozen 2026-06-01"
         if api_failures:
             warnings.append(
-                "OpenFEMA API shed load on the optional cross-check years "
+                "The OpenFEMA API could not deliver the optional cross-check years "
                 + ", ".join(str(y) for y in sorted(api_failures))
-                + "; the required years and the vintage bridge completed, so the "
-                  "series is unaffected and the cross-check is narrower than intended.")
+                + " (each year's reason is in sources.openfema_api."
+                  "cross_check_years_unavailable); the required years and the vintage "
+                  "bridge completed, so the series is unaffected and the cross-check "
+                  "is narrower than intended.")
     else:
         print("\n[2] OpenFEMA v2 API — SKIPPED (--no-api)")
         warnings.append(f"API pass skipped; {LAST_YEAR} cannot be checked against the "
@@ -1872,7 +1860,8 @@ def main(allow_dirty: bool = False, force: bool = False,
             if not passed:
                 raise RuntimeError(
                     f"[STOP] local and API differ by {row.policies_pct_difference:+.5f}% "
-                    f"at {gy}-12-31, outside the gate of +/-{VINTAGE_BRIDGE_MAX_ABS_PCT}% "
+                    f"at {_MATCH.in_force_snapshot_date(gy)}, outside the gate of "
+                    f"+/-{VINTAGE_BRIDGE_MAX_ABS_PCT}% "
                     f"fixed before the comparison.\n  {VINTAGE_BRIDGE_RATIONALE}\n"
                     f"  The two sources are not the same statistical object. Do not "
                     f"pick one; return this to the author.")
@@ -1957,9 +1946,8 @@ def main(allow_dirty: bool = False, force: bool = False,
                   f"{val.pct_difference_if_rows_were_used.mean():+.2f}% on average)")
 
     print("\n[6] counting-unit checks and the SFH median premium")
-    cu = counting_unit_diagnostic(con, raw_sql_path, COUNTING_UNIT_YEAR)
-    integ = cu[cu.section == "integrity"].iloc[0]
-    print(f"    policyCount at 2024-12-31: min={int(integ.min_policyCount)}, "
+    integ = counting_unit_diagnostic(con, raw_sql_path, COUNTING_UNIT_YEAR).iloc[0]
+    print(f"    policyCount at {integ.snapshot_date}: min={int(integ.min_policyCount)}, "
           f"max={int(integ.max_policyCount)}, null={int(integ.n_null)}, "
           f"zero={int(integ.n_zero)}, negative={int(integ.n_negative)}, "
           f"non-integer={int(integ.n_non_integer)}")
@@ -2088,7 +2076,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                     "path": core_io.project_relative(raw_path, base_dir),
                     "role": (f"source for every year {REQUESTED_YEARS[0]}-{LAST_YEAR}; "
                              f"{LAST_YEAR} published only behind its local-vs-API "
-                             f"check (author decision 2026-10-05, F-105)"),
+                             f"check"),
                 },
                 "openfema_api": api_block,
                 "fema_published_aggregate": {
@@ -2120,7 +2108,8 @@ def main(allow_dirty: bool = False, force: bool = False,
             },
             "interpretation_guard": (
                 "descriptive only. This is a national stock at annual snapshots, not "
-                "the thesis analytical sample and not the CER. It identifies no "
+                "the thesis analytical sample and not a tract-level change indicator "
+                "(CER, the net policy loss rate). It identifies no "
                 "causal effect of Risk Rating 2.0 or of any other reform; movements "
                 "around a reform date are description, not estimation."),
             # Figures are untracked; their sha256 is tracked here.

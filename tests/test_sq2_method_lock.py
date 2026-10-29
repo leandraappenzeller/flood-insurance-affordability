@@ -1,10 +1,12 @@
 """Tests for the SQ2/H3 method choices of 10_SQ2_threshold.py.
 
-The tests pin four properties that an edit could break silently. Hansen
+The tests pin five properties that an edit could break silently. Hansen
 nonpar=1 is the primary Stage-2b nuisance scale, and nonpar=2 cannot reach
 a primary result. H3 reports the slope (inferential) and the level shift
 (descriptive) component-wise, with no composite rule. A disconnected LR
 confidence set stays a set and is never collapsed into an interval.
+Primary inference treats tracts as independent and allows
+heteroskedasticity.
 
 Notes
 -----
@@ -65,15 +67,28 @@ class TestNonpar1IsPrimary:
 class TestNonpar2CannotReachPrimary:
 
 
-    def test_a_failed_primary_does_not_borrow_the_diagnostic_value(self):
+    def test_each_call_reports_its_own_method(self):
         q, X, fit, tau, *_ = _case()
         prim = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                       nonpar=tr.ETA_NONPAR_PRIMARY)
         diag = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                       nonpar=tr.ETA_NONPAR_DIAGNOSTIC)
         assert prim["nonpar"] == 1 and diag["nonpar"] == 2
-        if not diag["ok"]:
-            assert np.isnan(diag["eta_hat_sq"])
+
+    def test_a_failed_primary_does_not_borrow_the_diagnostic_value(self):
+        """Return NaN from a failed primary, never a nonpar=2 value.
+
+        Equal regime coefficients make the regime gap zero, so g1 is zero at
+        the threshold and the quadratic method fails.
+        """
+        q, X, fit, tau, *_ = _case()
+        same = np.zeros_like(fit["coef"])
+        prim = tr.estimate_eta_hat_sq(q, X, same, fit["resid"], tau,
+                                      nonpar=tr.ETA_NONPAR_PRIMARY)
+        assert not prim["ok"]
+        assert prim["nonpar"] == 1
+        assert np.isnan(prim["eta_hat_sq"])
+        assert prim["failure_reason"]
 
 
 class TestComponentWiseH3:
@@ -109,10 +124,11 @@ class TestComponentWiseH3:
         for key in ("level_jump_se_jumpspec", "level_jump_z_jumpspec",
                     "level_jump_p_one_sided_jumpspec"):
             assert key in rel, f"D-D's jump test lost {key!r}"
-            assert key.endswith("_jumpspec"), (
-                f"{key!r} drops the _jumpspec suffix; the name is what marks the "
-                "test as conditional on the jump specification")
-        # the descriptive quantity keeps NO significance label of its own
+        # no jump-test key without the suffix, which marks it as conditional
+        unmarked = [k for k in rel
+                    if k.startswith("level_jump_") and not k.endswith("_jumpspec")]
+        assert not unmarked, f"{unmarked} drop the _jumpspec suffix"
+        # the descriptive quantity keeps no significance label of its own
         assert not any(k.startswith("estimated_level_discontinuity_")
                        and k.endswith(("_p", "_se", "_ci_low", "_ci_high"))
                        for k in rel)
@@ -132,8 +148,8 @@ class TestConfidenceSetIsNotCollapsed:
                  tau_ci_low=0.009183, tau_ci_high=0.016598,
                  tau_ci_disconnected=True, tau_ci_covers_full_support=False)
         out = tr._describe_tau_ci(r)
-        assert "confidence set" in out and "DISCONNECTED" in out
-        assert "outer envelope" in out and "REJECTED" in out
+        assert "confidence set" in out and "disconnected" in out
+        assert "outer envelope" in out and "rejected" in out
         assert "confidence interval" not in out
 
     def test_full_support_is_stated_as_a_result_not_a_failure(self):
@@ -156,8 +172,8 @@ class TestConfidenceSetIsNotCollapsed:
         assert "confidence set" in out and "confidence interval" not in out
 
 
-class TestDependencePostureUnchanged:
-    def test_primary_inference_is_still_observation_level(self):
+class TestDependencePosture:
+    def test_primary_inference_is_observation_level(self):
         assert tr.DEPENDENCE_ASSUMPTION == "independent tracts for primary inference"
         assert tr.HETEROSKEDASTICITY == "allowed"
 

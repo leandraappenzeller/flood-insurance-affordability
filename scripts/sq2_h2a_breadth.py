@@ -73,7 +73,7 @@ H2_TABLE_PARTS = ("output", "tables", "sq2", "robustness", "threshold_h2_year_ch
 #: 10b's CER mean and interval must be reproduced to this absolute tolerance.
 #: Same rows, same draws; only the order of floating-point sums may differ.
 REPRODUCTION_TOL = 1e-9
-ROLE_NOTE = ("descriptive; added 2026-10-19 after the H2 results were known; "
+ROLE_NOTE = ("descriptive; added after the H2 results were known; "
              "states no verdict and changes none (H2A-BREADTH)")
 
 

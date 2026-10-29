@@ -8,14 +8,16 @@ never clipped, outside the admissible support. B.2: the artefact has at
 most ten local minima per cell, and every gamma lies on that cell's own
 Stage-2 grid (regime floor, docs/decisions_sq2.md). B.3: the grid drops
 and records, merges to the lowest SSE with gamma_hat and gamma_tilde
-protected, and takes the union with G = 38 + k.
+protected, and takes the union with G = 38 + k - c, where k is the number
+of surviving mandatory points and c the number of them on a reference point.
 
 Notes
 -----
 B.1 and B.3 use synthetic data. B.2 reads the tracked mandatory-points
-table under output/ and is skipped when it is absent; it rebuilds the
-twelve cells through 10's own builders (about 40 s), the only way to check
-mandatory_points_dropped against the production support.
+table under output/ and is skipped when it is absent. Its two grid tests
+rebuild the twelve cells through 10's own builders (about 40 s), the only
+way to check mandatory_points_dropped against the production support, and
+are skipped when the processed inputs of 10 are absent.
 """
 
 from __future__ import annotations
@@ -97,10 +99,8 @@ class TestCLSE:
         res = H.clse_gamma_tilde(y, q, X, wide)
         g_tilde = res["gamma_tilde"]
         narrow = wide[(wide >= np.quantile(q, 0.30)) & (wide <= np.quantile(q, 0.70))]
-        out = H.build_hls_grid(q, float(np.median(q)), g_tilde, [],
-                               min_regime_frac=0.05, admissible=narrow)
+        out = H.build_hls_grid(narrow, g_tilde, [])
         assert out["gamma_tilde_in_support"] is False
-        assert res["gamma_tilde"] == g_tilde       # value untouched
         assert not (out["support_low"] <= g_tilde <= out["support_high"])
 
     def test_shape_contract(self):
@@ -161,8 +161,7 @@ class TestBuildGrid:
         mp = [{"gamma": float(adm[len(adm) // 2]), "sse": 1.0, "kind": "gamma_hat"},
               {"gamma": float(adm[len(adm) // 3]), "sse": 2.0, "kind": "gamma_tilde"},
               {"gamma": float(np.quantile(adm, 0.62)), "sse": 3.0, "kind": "local_min"}]
-        out = H.build_hls_grid(q, mp[0]["gamma"], mp[1]["gamma"], mp,
-                               0.05, admissible=adm)
+        out = H.build_hls_grid(adm, mp[1]["gamma"], mp)
         g = out["grid"]
         assert np.all(np.diff(g) > 0)                       # sorted, unique
         assert g[0] >= out["support_low"] and g[-1] <= out["support_high"]
@@ -179,8 +178,7 @@ class TestBuildGrid:
         a = {"gamma": float(mid - eps), "sse": 9.0, "kind": "local_min"}
         b = {"gamma": float(mid), "sse": 1.0, "kind": "local_min"}   # lowest
         c = {"gamma": float(mid + eps), "sse": 5.0, "kind": "local_min"}
-        out = H.build_hls_grid(q, float(ref[20]), float(ref[25]), [a, b, c],
-                               0.05, admissible=adm)
+        out = H.build_hls_grid(adm, float(ref[25]), [a, b, c])
         assert out["mandatory_points_merged"] == 2
         assert b["gamma"] in set(out["grid"].tolist())
         assert a["gamma"] not in set(out["grid"].tolist())
@@ -198,8 +196,7 @@ class TestBuildGrid:
         off_ref = {"gamma": float(0.5 * (ref[20] + ref[21])), "sse": 2.0,
                    "kind": "local_min"}
         gh = {"gamma": float(0.5 * (ref[5] + ref[6])), "sse": 1.0, "kind": "gamma_hat"}
-        out = H.build_hls_grid(q, gh["gamma"], gh["gamma"], [gh, on_ref, off_ref],
-                               0.05, admissible=adm)
+        out = H.build_hls_grid(adm, gh["gamma"], [gh, on_ref, off_ref])
         assert out["n_survivors"] == 3
         assert out["mandatory_points_merged"] == 0
         assert out["mandatory_points_coincident"] == 1
@@ -216,8 +213,7 @@ class TestBuildGrid:
         gh = {"gamma": float(mid), "sse": 99.0, "kind": "gamma_hat"}
         gt = {"gamma": float(mid + eps), "sse": 98.0, "kind": "gamma_tilde"}
         lm = {"gamma": float(mid - eps), "sse": 0.001, "kind": "local_min"}
-        out = H.build_hls_grid(q, gh["gamma"], gt["gamma"], [gh, gt, lm],
-                               0.05, admissible=adm)
+        out = H.build_hls_grid(adm, gt["gamma"], [gh, gt, lm])
         got = set(out["grid"].tolist())
         assert gh["gamma"] in got and gt["gamma"] in got and lm["gamma"] in got
         assert out["mandatory_points_merged"] == 0
@@ -227,8 +223,7 @@ class TestBuildGrid:
         far = float(adm.max() + 1.0)
         mp = [{"gamma": far, "sse": 1.0, "kind": "local_min"},
               {"gamma": float(adm[len(adm) // 2]), "sse": 2.0, "kind": "gamma_hat"}]
-        out = H.build_hls_grid(q, mp[1]["gamma"], mp[1]["gamma"], mp,
-                               0.05, admissible=adm)
+        out = H.build_hls_grid(adm, mp[1]["gamma"], mp)
         assert out["mandatory_points_dropped"] == [far]
         assert far not in set(out["grid"].tolist())
 
@@ -239,6 +234,9 @@ class TestBuildGrid:
 @pytest.fixture(scope="module")
 def cells():
     """Rebuild the twelve cells through 10's own builders, as 10d does.
+
+    The fixture skips its tests when 07b's unit files or the NFIP analysis
+    extract are absent from data/processed.
 
     Returns
     -------
@@ -251,6 +249,11 @@ def cells():
     import core_io
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_tr_for_hls_tests")
     dirs = tr.resolve_out_dirs("final", REPO)
+    needed = [*tr.unit_file_paths(REPO),
+              os.path.join(dirs["proc_dir"], tr.NFIP_ANALYSIS_FILENAME)]
+    missing = [p for p in needed if not os.path.exists(p)]
+    if missing:
+        pytest.skip(f"needs the processed inputs of 10, e.g. {missing[0]}")
     con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
@@ -259,7 +262,7 @@ def cells():
             df_base, _ = tr.build_base_panel(dirs["proc_dir"])
             df, _ = tr.assemble_outcomes(
                 df_base, con, os.path.join(dirs["proc_dir"], tr.NFIP_ANALYSIS_FILENAME))
-            df = tr.build_controls(df, dirs["proc_dir"])
+            df = tr.build_controls(df)
     finally:
         con.close()
     df["weight"] = df["n_policies"].astype(float)
@@ -296,7 +299,12 @@ class TestArtefact:
         assert keys == 12
         assert set(d["kind"]) <= {"gamma_hat", "gamma_tilde", "local_min"}
 
-    def test_gamma_hat_once_and_gamma_tilde_present_per_cell(self):
+    def test_gamma_hat_once_and_gamma_tilde_at_most_once_per_cell(self):
+        """Check the row kinds per cell.
+
+        gamma_tilde may be absent: the writer adds no row when it equals
+        gamma_hat.
+        """
         d = self._read()
         for key, g in d.groupby(["threshold_variable", "outcome", "specification"]):
             assert (g["kind"] == "gamma_hat").sum() == 1, f"{key}: gamma_hat not once"
@@ -331,20 +339,17 @@ class TestArtefact:
         for key, g in d.groupby(["threshold_variable", "outcome", "specification"]):
             grid = set(cells[key]["grid"].tolist())
             off = [x for x in g["gamma"] if x not in grid]
-            assert not off, f"{key}: {len(off)} gamma(s) not on the D-B grid"
+            assert not off, f"{key}: {len(off)} gamma(s) not on the cell's Stage-2 grid"
 
     def test_mandatory_points_dropped_is_empty_for_all_twelve_cells(self, cells):
         """Check that no mandatory point is dropped, against the real support."""
         d = self._read()
-        import core_io
-        tr = core_io.load_sibling("10_SQ2_threshold.py", "_tr_for_drop_test")
         for key, g in d.groupby(["threshold_variable", "outcome", "specification"]):
             c = cells[key]
             gh = float(g.loc[g["kind"] == "gamma_hat", "gamma"].iloc[0])
             gt_rows = g.loc[g["kind"] == "gamma_tilde", "gamma"]
             gt = float(gt_rows.iloc[0]) if len(gt_rows) else gh
-            out = H.build_hls_grid(c["q"], gh, gt, g.to_dict("records"),
-                                   tr.MIN_REGIME_FRAC, admissible=c["grid"])
+            out = H.build_hls_grid(c["grid"], gt, g.to_dict("records"))
             assert out["mandatory_points_dropped"] == [], (
                 f"{key}: {out['mandatory_points_dropped']}")
             # Union identity: the grid is unique(reference ∪ survivors), so a

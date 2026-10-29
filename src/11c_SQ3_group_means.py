@@ -27,8 +27,8 @@ nothing.
 
 Tables keep the computed scale (shares as fractions, USD). Labels, units,
 CI wording, period and sign convention come from labels.py; titles and
-footnote sentence frames are written here, as in 11. The figure column of
-the tables holds the FIG_* labels; the stage draws no group-mean figure.
+footnote sentence frames are written here, as in 11. The stage draws no
+group-mean figure; the panel column names each table row's model.
 
 Inputs:
 
@@ -91,14 +91,15 @@ import labels as GL  # noqa: E402
 SCRIPT = "11c_SQ3_group_means.py"
 ANALYSIS_NAME = "SQ3 descriptive group means: poverty terciles, majority group, raw bins"
 BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Root for tables and the log (core_io.run_root); figures stay under BASE_DIR,
-# as in 11.
+# Root for tables and the log (core_io.run_root); figures stay under BASE_DIR.
+# 11 writes its figures under its run root, which equals BASE_DIR on the
+# primary run, the only run this stage allows.
 RUN_ROOT: str = core_io.run_root()
 
 # 11's sample code, so both stages describe the same tracts.
 E11 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_group_means")
 
-Y0, Y1 = 2023, 2024
+Y1 = 2024
 
 # --- outputs ----------------------------------------------------------------
 OUT_TABLES = os.path.join("output", "tables", "sq3", "primary")
@@ -109,12 +110,6 @@ OUT_MAJORITY = "sq3_group_means_majority.csv"
 OUT_BINS = "sq3_raw_bins.csv"
 OUT_LOWESS = "sq3_raw_lowess.csv"
 OUT_MANIFEST = "sq3_group_means_manifest.json"
-FIG_H4_TERCILES = "sq3_H4_terciles"
-FIG_H5_TERCILES = "sq3_H5_terciles"
-FIG_H4_BINS = "sq3_H4_raw_bins"
-FIG_H5_BINS = "sq3_H5_raw_bins"
-FIG_H4_LOWESS = "sq3_H4_raw_lowess"
-FIG_H5_LOWESS = "sq3_H5_raw_lowess"
 FIG_MAP_MAJORITY = f"sq3_map_majority_{Y1}"
 FIG_MAP_CRS = f"sq3_map_crs_discount_{Y1}"
 
@@ -141,7 +136,6 @@ PANEL_NAME: dict[str, str] = {"H4b": "H4b-share"}
 #: H7's tercile descriptives, the CRS discount share and depth (samples
 #: 'observed' and 'observed_crs'). Rows are appended to the tercile table only.
 CRS_PANELS: tuple[str, ...] = ("H7a", "H7b")
-CRS_TABLE_ONLY: str = "table only (H7, D-SPEC tercile descriptives)"
 
 
 def panel_name(hyp: str) -> str:
@@ -159,21 +153,6 @@ def panel_name(hyp: str) -> str:
     """
     return PANEL_NAME.get(hyp, hyp)
 
-
-# outcome column -> (glossary key, multiplier to the glossary unit)
-OUTCOME: dict[str, tuple[str, float]] = {
-    "has_policy": ("presence", 100.0),
-    "mean_cov_y1": ("coverage", 1.0),
-    "max_share_y1": ("coverage_max_share", 100.0),
-    "share_contents_y1": ("contents", 100.0),
-    "mean_dedb_y1": ("deductible_building", 1.0),
-    "CER": ("CER", 100.0),
-    "CDI": ("CDI", 100.0),
-    "CTU": ("CTU", 100.0),
-    "DII_building": ("DII_building", 100.0),
-    "crs_discount_share": ("crs_discount_share", 100.0),
-    "crs_depth": ("crs_class_depth", 1.0),
-}
 
 TERCILES: tuple[str, ...] = ("low", "middle", "high")
 
@@ -475,8 +454,7 @@ def universe_name(samp: str) -> str:
     return E11.SAMPLE_NAME[samp]
 
 
-def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
-                 lo: float, hi: float) -> list[dict]:
+def tercile_rows(samples: dict, hyps: Sequence[str], lo: float, hi: float) -> list[dict]:
     """Return the tercile means of each panel.
 
     Parameters
@@ -485,8 +463,6 @@ def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
         Estimation sample by model id.
     hyps : sequence of str
         Model ids.
-    figure : str
-        Label written in the figure column.
     lo : float
         Lower tercile cut.
     hi : float
@@ -503,7 +479,7 @@ def tercile_rows(samples: dict, hyps: Sequence[str], figure: str,
         ycol = MODEL[hyp][2]
         d = samples[hyp].assign(_terc=assign_tercile(samples[hyp]["poverty"], lo, hi).to_numpy())
         for terc in TERCILES:
-            rows.append({"figure": figure, "panel": panel_name(hyp), "tercile": terc,
+            rows.append({"panel": panel_name(hyp), "tercile": terc,
                          "cut_lo": lo, "cut_hi": hi,
                          **mean_row(d[d["_terc"] == terc], ycol)})
     return rows
@@ -543,7 +519,7 @@ def majority_rows(samples: dict, hyps: Sequence[str],
     return rows
 
 
-def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict], dict]:
+def bin_rows(samples: dict, hyps: Sequence[str]) -> tuple[list[dict], dict]:
     """Return the poverty-bin means of each panel.
 
     The bins come from `merge_bins` per model.
@@ -554,14 +530,12 @@ def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict
         Estimation sample by model id.
     hyps : sequence of str
         Model ids.
-    figure : str
-        Label written in the figure column.
 
     Returns
     -------
     rows : list of dict
-        One row per model and bin with the bin edges, the `mean_row`
-        fields and the bin's mean poverty share (_x).
+        One row per model and bin with the bin edges and the `mean_row`
+        fields.
     merges : dict
         The merged bins of `merge_bins` by model id.
     """
@@ -572,12 +546,11 @@ def bin_rows(samples: dict, hyps: Sequence[str], figure: str) -> tuple[list[dict
         merges[hyp] = merged
         for lo, hi in zip(edges[:-1], edges[1:], strict=True):
             sub = d[(d["poverty"] >= lo) & (d["poverty"] < hi)]
-            rows.append({"figure": figure, "panel": hyp, "bin_lo": lo, "bin_hi": hi,
-                         **mean_row(sub, ycol), "_x": float(sub["poverty"].mean())})
+            rows.append({"panel": hyp, "bin_lo": lo, "bin_hi": hi, **mean_row(sub, ycol)})
     return rows, merges
 
 
-def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
+def lowess_rows(samples: dict, hyps: Sequence[str]) -> list[dict]:
     """Return the LOWESS curve of each panel.
 
     Each curve is evaluated on LOWESS_GRID points from 0 to the sample's
@@ -589,8 +562,6 @@ def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
         Estimation sample by model id.
     hyps : sequence of str
         Model ids.
-    figure : str
-        Label written in the figure column.
 
     Returns
     -------
@@ -602,7 +573,7 @@ def lowess_rows(samples: dict, hyps: Sequence[str], figure: str) -> list[dict]:
         d, ycol = samples[hyp], MODEL[hyp][2]
         grid = np.linspace(0.0, float(d["poverty"].max()), LOWESS_GRID)
         curve = lowess_curve(d["poverty"], d[ycol], grid)
-        rows.extend({"figure": figure, "panel": hyp, "poverty_share": float(p),
+        rows.extend({"panel": hyp, "poverty_share": float(p),
                      "lowess": float(v), "n": len(d), "frac": LOWESS_FRAC}
                     for p, v in zip(grid, curve, strict=True))
     return rows
@@ -830,22 +801,21 @@ def main(allow_dirty: bool = False, force: bool = False,
     n_cut = len(samples["H4a"])
     print(f"  common tercile cut on H4a (n={n_cut}): {lo:.4f}, {hi:.4f}")
 
-    terc = (tercile_rows(samples, H4, FIG_H4_TERCILES, lo, hi)
-            + tercile_rows(samples, H5, FIG_H5_TERCILES, lo, hi)
-            + tercile_rows(samples, SHARE_PANEL, FIG_H4_TERCILES, lo, hi)
-            + tercile_rows(samples, CRS_PANELS, CRS_TABLE_ONLY, lo, hi))
+    terc = (tercile_rows(samples, H4, lo, hi)
+            + tercile_rows(samples, H5, lo, hi)
+            + tercile_rows(samples, SHARE_PANEL, lo, hi)
+            + tercile_rows(samples, CRS_PANELS, lo, hi))
     major = (majority_rows(samples, H4)
              + majority_rows(samples, SHARE_PANEL, head_from="H4a"))
-    b4, m4 = bin_rows(samples, H4, FIG_H4_BINS)
-    b5, m5 = bin_rows(samples, H5, FIG_H5_BINS)
-    lw4 = lowess_rows(samples, H4, FIG_H4_LOWESS)
-    lw5 = lowess_rows(samples, H5, FIG_H5_LOWESS)
+    b4, m4 = bin_rows(samples, H4)
+    b5, m5 = bin_rows(samples, H5)
+    lw4 = lowess_rows(samples, H4)
+    lw5 = lowess_rows(samples, H5)
 
     written: list[str] = []
     core_io.write_table(pd.DataFrame(terc), tables_dir, OUT_TERCILES, written, base_dir)
     core_io.write_table(pd.DataFrame(major), tables_dir, OUT_MAJORITY, written, base_dir)
-    core_io.write_table(pd.DataFrame(b4 + b5).drop(columns="_x"), tables_dir, OUT_BINS,
-                        written, base_dir)
+    core_io.write_table(pd.DataFrame(b4 + b5), tables_dir, OUT_BINS, written, base_dir)
     core_io.write_table(pd.DataFrame(lw4 + lw5), tables_dir, OUT_LOWESS, written, base_dir)
 
     # Figures 5 and 6 of the thesis, the maps.
@@ -871,7 +841,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             "output_sha256": sha,
             "sample_source": "11_SQ3_equity: build_tract_table, add_outcomes, "
                              "add_controls, add_poverty_forms, select_sample; the "
-                             "complete-case rule of fit_model (11:385-386) restated "
+                             "complete-case rule of 11_SQ3_equity.fit_model restated "
                              "in estimation_sample",
             "samples": {h: {"sample": MODEL[h][5], "outcome": MODEL[h][2],
                             "n": len(samples[h])} for h in samples},

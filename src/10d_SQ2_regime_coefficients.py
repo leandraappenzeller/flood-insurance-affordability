@@ -7,8 +7,9 @@ coefficient unrelated to the burden response. For the two thesis primaries
 (CDI and DII on FIAR with censoring controls, existence p = 0.0005) the
 p-value alone therefore does not show that the FIAR relationship changes at
 tau_hat. The stage reports each coefficient's regime difference and a joint
-Wald test per block (the FIAR pair, the controls), so a reader can see which
-block differs.
+Wald test per block (the threshold-variable pair alpha and beta, the
+controls), so a reader can see which block differs. The threshold variable
+is FIAR in some cells and the poverty rate in others.
 
 Notes
 -----
@@ -68,7 +69,6 @@ import sys
 import time
 from typing import Any
 
-import duckdb
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -171,9 +171,9 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
                 "caveat": POST_SELECTION_CAVEAT}
 
     coef_rows: list[dict[str, Any]] = []
-    # For the intercept the "mean" columns hold the regime sizes.
-    coef_rows.append(_pair("alpha1", "alpha2", "alpha",
-                           float(n_below), float(n_above)))
+    # The intercept has no regressor to average, so its mean columns are NaN;
+    # the regime sizes are in n_below and n_above.
+    coef_rows.append(_pair("alpha1", "alpha2", "alpha", np.nan, np.nan))
     coef_rows.append(_pair("beta1", "beta2", "beta",
                            float(np.mean(q[below])) if n_below else np.nan,
                            float(np.mean(q[~below])) if n_above else np.nan))
@@ -213,14 +213,14 @@ def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list,
             return (np.nan, len(pairs), np.nan)
         return (w, len(pairs), float(stats.chi2.sf(w, len(pairs))))
 
-    w_fiar, df_fiar, p_fiar = _wald([("alpha1", "alpha2"), ("beta1", "beta2")])
+    w_thr, df_thr, p_thr = _wald([("alpha1", "alpha2"), ("beta1", "beta2")])
     w_ctl, df_ctl, p_ctl = _wald([(f"{c}_1", f"{c}_2") for c in controls])
     wald_row = {**key,
                 "control_cols": "+".join(controls) if controls else "(none)",
                 "n_controls": len(controls),
-                "wald_fiar_pair_stat": w_fiar,
-                "wald_fiar_pair_df": df_fiar,
-                "wald_fiar_pair_p": p_fiar,
+                "wald_threshold_pair_stat": w_thr,
+                "wald_threshold_pair_df": df_thr,
+                "wald_threshold_pair_p": p_thr,
                 "wald_controls_stat": w_ctl,
                 "wald_controls_df": df_ctl,
                 "wald_controls_p": p_ctl,
@@ -238,7 +238,7 @@ def _print_report(out: pd.DataFrame) -> None:
     print(f"\n{'=' * 96}")
     print("JOINT WALD TESTS AT tau_hat -- which block differs across the regimes?")
     print(f"{'=' * 96}")
-    print(f"  {'cand':<8}{'outc':<5}{'specification':<19}{'FIAR W':>10}{'df':>3}"
+    print(f"  {'cand':<8}{'outc':<5}{'specification':<19}{'pair W':>10}{'df':>3}"
           f"{'p':>10}   {'ctrl W':>10}{'df':>3}{'p':>10}  primary?")
     print("  " + "-" * 92)
     for _, r in w.iterrows():
@@ -246,8 +246,9 @@ def _print_report(out: pd.DataFrame) -> None:
             return fmt.format(v) if np.isfinite(v) else "n/a"
         star = " *" if r["is_thesis_primary_cell"] else "  "
         print(f"{star}{r['threshold_variable']:<8}{r['outcome']:<5}"
-              f"{r['specification']:<19}{f(r['wald_fiar_pair_stat'], '{:.2f}'):>10}"
-              f"{int(r['wald_fiar_pair_df']):>3}{f(r['wald_fiar_pair_p'], '{:.2e}'):>10}   "
+              f"{r['specification']:<19}{f(r['wald_threshold_pair_stat'], '{:.2f}'):>10}"
+              f"{int(r['wald_threshold_pair_df']):>3}"
+              f"{f(r['wald_threshold_pair_p'], '{:.2e}'):>10}   "
               f"{f(r['wald_controls_stat'], '{:.2f}'):>10}"
               f"{int(r['wald_controls_df']):>3}{f(r['wald_controls_p'], '{:.2e}'):>10}"
               f"  {'YES' if r['is_thesis_primary_cell'] else ''}")
@@ -274,10 +275,12 @@ def manifest_read_paths(tr: Any, summary_path: str, nfip_path: str) -> list[str]
     Returns
     -------
     list of str
-        The summary, the NFIP file and 07b's two unit files (read by 10's
-        build_base_panel), in that order, keeping those that exist.
+        The summary, the NFIP file, 07b's two unit files (read by 10's
+        build_base_panel) and the two Census geography files (read by 10's
+        assemble_outcomes), in that order, keeping those that exist.
     """
-    return [p for p in (summary_path, nfip_path, *tr.unit_file_paths(RUN_ROOT))
+    return [p for p in (summary_path, nfip_path, *tr.unit_file_paths(RUN_ROOT),
+                        *tr._geo_paths(None, None))
             if os.path.exists(p)]
 
 
@@ -318,17 +321,7 @@ def main(allow_dirty: bool = False) -> None:
     print(f"Read {SUMMARY_FILENAME}: {len(summary)} cells.")
 
     print(f"\n{'=' * 70}\nRebuilding the panel (10's own builders)\n{'=' * 70}")
-    con = duckdb.connect()
-    try:
-        con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
-        df_base, _ = tr.build_base_panel(proc_dir)
-        df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
-        df = tr.build_controls(df, proc_dir)
-    finally:
-        con.close()
-    df["weight"] = df["n_policies"].astype(float)
-    df["cluster"] = df["county5"]
+    df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
 
     coef_rows: list[dict[str, Any]] = []
     mean_rows: list[dict[str, Any]] = []

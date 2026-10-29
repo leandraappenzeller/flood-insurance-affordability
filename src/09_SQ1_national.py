@@ -22,9 +22,11 @@ refuses a pass before reading anything. It refuses a dirty working tree
 unless --allow-dirty and an input changed since 07 ran unless --force,
 and the manifest records either override.
 
-The stage concludes nothing about robustness (that is 09b's), never
-writes another basis's data file (asserted) and reports no distribution
-statistic without an interval. Tests load it by path, monkeypatch
+The stage concludes nothing about robustness (that is 09b's) and never
+writes another basis's data file (asserted). Tables 02, 03 and 07 and the
+income-weighting diagnostic give every statistic a 95 % county-block
+interval; tables 05 and 06 and the income-denominator precision diagnostic
+are point estimates. Tests load it by path, monkeypatch
 _resolve_run_dirs, RUN_ROOT and FORCE, and read parts of its source text
 (tests/test_pass_safety.py) and table 04's main_limitation
 (tests/test_sq1_core.py).
@@ -77,6 +79,7 @@ output/tables/sq1/owner_income_B25119/primary/05_context_change_<year>_<year>.cs
 output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv
 output/tables/sq1/owner_income_B25119/primary/07_burden_band_comparison_<year>.csv
 output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json
+    Read by 09e.
 output/tables/sq1/primary/01_sample_and_rr2_audit.csv
     Read by 09b, 09d, 13.
 output/tables/sq1/primary/02_fiar_distribution_<year>.csv
@@ -92,7 +95,7 @@ output/tables/sq1/primary/06_fiar_percentiles_by_year.csv
 output/tables/sq1/primary/07_burden_band_comparison_<year>.csv
     Read by 09b.
 output/tables/sq1/primary/sq1_primary_manifest.json
-    Read by 09b, 09d.
+    Read by 09b, 09d, 09e.
 
 B19013 writes under output/tables/sq1/, B25119_owner under
 sq1/owner_income_B25119/, with the same file names. Logs
@@ -217,10 +220,11 @@ FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]
 
 # The second snapshot date of the CBO premium comparison. CBO's data snapshot
 # is 31 August 2016 (Box 3, p. 20); this project's primary snapshot is 31
-# December. The within-year
-# median premium moves 13-15% between June and December, so a calendar-day
-# mismatch would inject roughly 7 percentage points into an eight-year
-# comparison. The date changes no sample, ratio or verdict: the FIAR
+# December. The median premium moves within a year: in the tracked 2024 run
+# (table 03) it is $856 on 31 August and $907 on 31 December, so the real
+# difference from CBO's premium is 45.5% at the aligned date and 54.2% at the
+# primary one, a gap of 8.7 percentage points (11.3 nominal) that comes from
+# the date alone. The date changes no sample, ratio or verdict: the FIAR
 # distribution, the band comparison and H1 keep 31 December
 # (docs/preregistration_sq1.md, A8.4).
 CBO_ALIGNED_SNAPSHOT_MONTH_DAY: str = "08-31"
@@ -286,7 +290,7 @@ def set_income_basis(basis: str) -> None:
     basis : str
         Income basis, one of INCOME_BASIS_CHOICES.
     """
-    global BASIS, PATHS, SAMPLE_DEFINITION  # noqa: PLW0603 - module state set once by main()
+    global BASIS, PATHS, SAMPLE_DEFINITION  # noqa: PLW0603 - set once from the command line before main()
     BASIS = core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS)
     PATHS = core.basis_paths(basis)
     SAMPLE_DEFINITION = _sample_definition(BASIS)
@@ -362,7 +366,8 @@ def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
     FileNotFoundError
         If the matched tract file is missing.
     SystemExit
-        If the file is marked fiar_level_valid=False.
+        If the file has no fiar_level_valid column or is marked
+        fiar_level_valid=False.
     """
     path = os.path.join(
         proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
@@ -373,13 +378,20 @@ def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
     # 07 writes the level-validity flag into the file, so this stage needs no
     # vintage registry of its own and loads no sibling but 07. A year whose
     # denominator is a reused vintage has no valid level statistic, and every
-    # table this stage writes is a level.
-    if "fiar_level_valid" in df.columns and not bool(df["fiar_level_valid"].all()):
+    # table this stage writes is a level. 07 always writes the flag, so a file
+    # without it comes from a 07 that predates the flag.
+    if "fiar_level_valid" not in df.columns:
         raise SystemExit(
-            f"refusing to compute a LEVEL statistic for {year}: "
+            f"{os.path.basename(path)} carries no fiar_level_valid column: it was "
+            f"produced by a 07_acs_nfip_match.py that predates the flag. Re-run 07 "
+            f"before 09, so that the level validity of {year} is read rather than "
+            f"assumed.")
+    if not bool(df["fiar_level_valid"].all()):
+        raise SystemExit(
+            f"refusing to compute a level statistic for {year}: "
             f"{os.path.basename(path)} is marked fiar_level_valid=False, i.e. "
             f"its income denominator is a reused ACS vintage. That is "
-            f"admissible for CHANGE outcomes only "
+            f"admissible for change outcomes only "
             f"(docs/decisions_sq2.md, D-G item 3).")
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     return df
@@ -407,7 +419,7 @@ def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     Notes
     -----
     The ratios come from sq1_core.compute_fiar_ratios. The column order is
-    the shared contract with 10, 11, 13 and 14. FIAR_mean is written
+    the shared contract with every reader of fiar_tract. FIAR_mean is written
     although the primary tables do not report it, because 09b, 09d and 13
     read it. counting_unit travels from 07 among the trailing extra
     columns, so every consumer can read what n_policies counts.
@@ -416,8 +428,9 @@ def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     if "counting_unit" not in df.columns:
         raise ValueError(
             "matched tract file carries no counting_unit column — it was produced "
-            "by a pre-correction 07_acs_nfip_match.py. Re-run 07 before 09, so that "
-            "the counting unit of the analysis sample is recorded rather than assumed.")
+            "by a 07_acs_nfip_match.py that predates the counting_unit column. Re-run "
+            "07 before 09, so that the counting unit of the analysis sample is "
+            "recorded rather than assumed.")
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
         "n_policies", "mean_premium", "median_premium", "share_with_contents",
@@ -472,8 +485,9 @@ def build_sample_audit(
         rec["is_primary_h1_year"] = (year == PRIMARY_YEAR)
 
         # Unknown is pd.NA, never -1: a numeric marker would give the column
-        # two meanings, and build_attrition_table uses negative values for
-        # "removed". raw_in_force_totals_status says which a row is.
+        # two meanings, and build_attrition_table records removals as
+        # non-negative counts with direction "removed".
+        # raw_in_force_totals_status says which a row is.
         if df_counts is not None and year in df_counts.index:
             rec["n_tracts_in_force_raw"]   = int(df_counts.loc[year, "n_tracts_raw"])
             rec["n_policies_in_force_raw"] = int(df_counts.loc[year, "n_policies_raw"])
@@ -593,7 +607,7 @@ def _distribution_row(
         "valid_draws": n_valid,
         "seed": seed,
         "shared_resample": (
-            "every statistic under this weighting comes from ONE "
+            "every statistic under this weighting comes from one "
             "resample, so the intervals are mutually coherent"),
     }
 
@@ -683,9 +697,10 @@ def build_distribution_table(
 #     reconstructed and this analysis divides by the all-household ACS median.
 #     This project's ratio is inflated relative to CBO's, so a reported
 #     difference reads as an upper bound; this difference cannot be closed.
-#     (ii) The floor: 10 here against CBO's 25, by choice, with the CBO floor
-#     as a sensitivity in ROB 3. The counting unit is not a difference: both
-#     count policies in effect on one date, and only the date differs.
+#     (ii) The floor: config.MIN_POLICIES_PER_TRACT (10) here against CBO's 25,
+#     by choice, with the CBO floor as a sensitivity in ROB3. The counting
+#     unit is not a difference: both count policies in effect on one date,
+#     and only the date differs.
 #   Unknown about the source. CBO publishes no sampling uncertainty for the
 #     0.8%, so every interval here covers this study's estimate alone.
 #
@@ -813,16 +828,16 @@ def _cbo_coverage_keys(project_coverage: float, cbo_coverage: float) -> dict[str
         "coverage_difference_nominal_percent": _pct_diff_vs(project_coverage, cbo_coverage),
         "coverage_comparison_deflated": False,
         "coverage_comparison_deflation_reason": (
-            f"NOMINAL ONLY. The ${NFIP_BUILDING_COVERAGE_LIMIT:,.0f} statutory "
+            f"Nominal only. The ${NFIP_BUILDING_COVERAGE_LIMIT:,.0f} statutory "
             f"single-family building limit is a nominal cap that has never been "
             f"indexed, so this distribution is right-censored at a nominal number. "
             f"Deflating it would compare a censored quantity against a moving one"),
         "coverage_comparison_limitations": (
-            "CBO's single-family non-condominium coverage figure covers PRIMARY AND "
-            "NONPRIMARY residences together, while this project's sample is primary "
+            "CBO's single-family non-condominium coverage figure covers primary and "
+            "nonprimary residences together, while this project's sample is primary "
             "only. How CBO treated policies carrying no contents coverage is not "
             "documented; this project counts contents as zero when none was "
-            "purchased, so its figure is a median TOTAL cover per policy rather than "
+            "purchased, so its figure is a median total cover per policy rather than "
             "a median among buyers of contents cover"),
     }
 
@@ -918,10 +933,11 @@ def _benchmark_coverage_context(year: int, med_building: float, med_total: float
         f"${med_building:,.0f} and median building+contents coverage "
         f"${med_total:,.0f}; {100 * at_limit:.1f}% of policies sat at the "
         f"${NFIP_BUILDING_COVERAGE_LIMIT:,.0f} statutory single-family building "
-        f"limit and {100 * with_contents:.1f}% carried contents cover. Coverage in "
-        f"this sample is therefore close to uniform and right-censored at the "
-        f"limit, so differences in the ratio reflect price rather than how much "
-        f"insurance was bought. CBO's median coverage for single-family "
+        f"limit and {100 * with_contents:.1f}% carried contents cover. Building "
+        f"coverage is therefore concentrated at the limit, so most of the variation "
+        f"in the ratio reflects price; the contents premium is part of the premium "
+        f"and is examined separately in the no-contents check (09b, ROB2). "
+        f"CBO's median coverage for single-family "
         f"non-condominium policies is ${core.CBO_COVERAGE_SF_NONCONDO_TOTAL:,.0f} "
         f"({core.CBO_SOURCE_PREMIUMS}); the comparison is reported in the "
         f"coverage columns of this table with its two stated limitations.")
@@ -1054,7 +1070,7 @@ def build_benchmark_comparison(
     df: pd.DataFrame,
     year: int,
     coverage: dict[str, float],
-    coverage_cbo_aligned: dict[str, float],
+    coverage_cbo_aligned: dict[str, float] | None,
     cpi_u: dict[int, float],
     n_boot: int = N_BOOT,
     seed: int = RANDOM_SEED,
@@ -1070,9 +1086,9 @@ def build_benchmark_comparison(
     coverage : dict
         Policy-level record of the same year and retained sample, from
         `policy_level_premium_and_coverage`.
-    coverage_cbo_aligned : dict
-        The same at 31 August; passed to
-        `build_cbo_premium_and_coverage_comparison`.
+    coverage_cbo_aligned : dict or None
+        The same at 31 August; None when IN_FORCE_MODE has no snapshot
+        date. Passed to `build_cbo_premium_and_coverage_comparison`.
     cpi_u : dict
         CPI-U annual averages by year.
     n_boot : int, default N_BOOT
@@ -1179,6 +1195,8 @@ def _h1_thesis_sentence(cbo: pd.Series, year: int, overall: str, qualitative: st
 
     The caller screens its wording.
     """
+    relation = {"above": "higher than", "below": "lower than"}.get(
+        str(cbo["direction"]), "equal to")
     thesis = (
         f"Under fully implemented risk-based pricing ({year}), the CBO-analog "
         f"equally-weighted tract median flood-insurance burden was "
@@ -1191,7 +1209,7 @@ def _h1_thesis_sentence(cbo: pd.Series, year: int, overall: str, qualitative: st
         f"reported by CBO ({core.CBO_BENCHMARK_PUBLICATION_YEAR}) for policies in "
         f"force on {core.CBO_BENCHMARK_DATA_DATE}. {overall}. {qualitative} "
         f"The comparison is "
-        f"associational: the post-RR 2.0 measure is higher than the historical "
+        f"associational: the post-RR 2.0 measure is {relation} the historical "
         f"benchmark, which is not evidence about what produced the difference.")
     return thesis
 
@@ -1212,14 +1230,16 @@ def _denominator_clause(spec: core.BasisSpec) -> str:
                 "residences - is derived rather than published and cannot be "
                 "reconstructed, which inflates this ratio relative to CBO's and "
                 "makes any reported difference an upper bound on the true one; "
-                "and the floor is 10 here against CBO's 25, with ")
+                f"and the floor is {MIN_POLICIES_PER_TRACT} here against CBO's "
+                f"{core.CBO_MIN_POLICIES_PER_TRACT}, with ")
     return (f"this analysis divides by the {spec.fiar_denominator_phrase}, while "
             "CBO's denominator population - households in single-family residences "
             "- is derived rather than published and cannot be reconstructed, and no "
             "source used here orders that median against it, so the direction of "
             "the difference is not established for this basis and a reported "
             "difference is not established as an upper or a lower bound on the "
-            "true one; and the floor is 10 here against CBO's 25, with ")
+            f"true one; and the floor is {MIN_POLICIES_PER_TRACT} here against CBO's "
+            f"{core.CBO_MIN_POLICIES_PER_TRACT}, with ")
 
 
 def _h1_identity_keys(year: int, cbo: pd.Series, overall: str) -> dict[str, object]:
@@ -1240,13 +1260,13 @@ def _h1_identity_keys(year: int, cbo: pd.Series, overall: str) -> dict[str, obje
         "overall_h1_verdict": overall,
         "causal_claim_permitted": False,
         "main_limitation": (
-            "Benchmark comparability is a close analog, not a replication. The "
-            "source has been read, so CBO's universe, its floor of 25 policies "
-            "per tract, its income concept, its denominator population and its "
-            "counting unit (policies in effect 2016-08-31) are documented facts "
-            "(see the Box 3 constants in sq1_core). Two things DIFFER here, both "
-            "known rather than unknown: " + _denominator_clause(BASIS) +
-            "the CBO-aligned floor carried as a sensitivity in ROB 3. The "
+            "Benchmark comparability is a close analog, not a replication. CBO's "
+            f"universe, its floor of {core.CBO_MIN_POLICIES_PER_TRACT} policies per "
+            "tract, its income concept, its denominator population and its counting "
+            f"unit (policies in effect {core.CBO_DATA_SNAPSHOT}) are documented in "
+            "the source (Box 3; the constants in sq1_core). Two things differ here, "
+            "both known: " + _denominator_clause(BASIS) +
+            "the CBO-aligned floor carried as a sensitivity in ROB3. The "
             "counting unit is not one of them: both count policies in force on a "
             "single date. What remains unknown about the source is its sampling "
             "uncertainty, which CBO does not publish, so the benchmark is treated "
@@ -1352,7 +1372,7 @@ def _band_comparability(weighting: str) -> tuple[bool, str]:
     """
     comparable = (weighting == core.WEIGHT_EQUAL)
     non_comparability_reason = ("" if comparable else (
-        f"NOT comparable to the CBO reference share. CBO's two thirds is a "
+        f"Not comparable to the CBO reference share. CBO's two thirds is a "
         f"share of {core.CBO_BENCHMARK_BAND_SHARE_UNIT} "
         f"({core.CBO_SOURCE_BAND}); this row's share is a share of policies. "
         f"The two are different estimands, so their difference would measure "
@@ -1415,7 +1435,7 @@ def _band_conclusion(
             f"{100 * inside:.1f}% of the {year} in-force policies ({weighting} "
             f"weighting) sat in tracts whose ratio was inside the CBO range of "
             f"{100 * ref_lo:.1f}%-{100 * ref_hi:.1f}% of household income. This share "
-            f"is NOT differenced against CBO's roughly {100 * ref_share:.0f}% of "
+            f"is not differenced against CBO's roughly {100 * ref_share:.0f}% of "
             f"{core.CBO_BENCHMARK_BAND_SHARE_UNIT}: a share of policies and a share "
             f"of tracts are different estimands. ")
 
@@ -1514,7 +1534,7 @@ def _band_table(rows: list[dict[str, object]]) -> pd.DataFrame:
     out["table_note"] = (
         "Descriptive. The CBO range is a published range with no sampling "
         "uncertainty attached; differences from it are described, not tested. "
-        "CBO's reference share counts TRACTS, not households, so only the "
+        "CBO's reference share counts tracts, not households, so only the "
         "equal-weighted row is differenced against it; see "
         "comparable_to_reference and non_comparability_reason.")
     return out
@@ -1960,7 +1980,7 @@ def _income_weighting_row(
             f"reported here because the p. 2 sentence does not say which it "
             f"refers to"),
         "replication_scope": (
-            "a PATTERN, not a number: the sample is this project's retained "
+            "a pattern, not a number: the sample is this project's retained "
             "sample — its counting unit, its minimum-policy floor, its filters "
             "and its analysis years — and not CBO's, so a difference in "
             "magnitude against CBO is uninformative about either analysis"),
@@ -2027,11 +2047,12 @@ def build_income_weighting_replication(
 
 
 def build_percentiles_by_year(df_fiar_by_year: dict[int, pd.DataFrame]) -> pd.DataFrame:
-    """Build table 06, the percentiles by year that 09b and 13 read.
+    """Build table 06, the percentiles by year.
 
     The table serialises the statistics of table 02 (same quantile
-    function, same run) in a wide per-year shape, because
-    09b_SQ1_robustness.py and 13_figures.py index percentiles by year.
+    function, same run) in a wide per-year shape. 09b_SQ1_robustness.py
+    checks and hashes it as a required primary input, and
+    tests/test_sq1_core.py pins its columns; no stage reads its values.
 
     Parameters
     ----------
@@ -2088,8 +2109,9 @@ def build_attrition_table(
     Notes
     -----
     Each column has one meaning and every count is non-negative:
-    n_*_removed is what a step took out, n_*_remaining what is left after
-    it, direction is "removed", "restored" or "level", and value_status is
+    n_*_removed is what a step took out, n_*_restored what it put back
+    (the vintage-rescued tracts), n_*_remaining what is left after it,
+    direction is "removed", "restored" or "level", and value_status is
     "measured" or "unavailable". An unknown value is pd.NA, never 0 or -1,
     because both are real counts.
     """
@@ -2106,6 +2128,8 @@ def build_attrition_table(
             "direction": "level",
             "n_tracts_removed": pd.NA,
             "n_policies_removed": pd.NA,
+            "n_tracts_restored": pd.NA,
+            "n_policies_restored": pd.NA,
             "n_tracts_remaining": int(a["n_tracts_in_force_raw"]) if raw_known else pd.NA,
             "n_policies_remaining": int(a["n_policies_in_force_raw"]) if raw_known else pd.NA,
             "value_status": "measured" if raw_known else "unavailable",
@@ -2117,12 +2141,16 @@ def build_attrition_table(
             if (raw_known and entering_known) else pd.NA)
         rows.append({
             "year": year,
-            "stage": f"C minimum-policy floor (>= {MIN_POLICIES_PER_TRACT}, cross-year rescue)",
+            "stage": (f"C minimum-policy floor (>= {MIN_POLICIES_PER_TRACT}, "
+                      f"cross-year retention)"),
             "direction": "removed",
             "n_tracts_removed": floor_removed,
             # 07's attrition record has no policy count for the tracts the
             # floor removes, so this is unknown, not zero.
             "n_policies_removed": pd.NA,
+            # 07 does not itemise the tracts that cross-year retention keeps.
+            "n_tracts_restored": pd.NA,
+            "n_policies_restored": pd.NA,
             "n_tracts_remaining": int(entering) if entering_known else pd.NA,
             "n_policies_remaining": pd.NA,
             "value_status": "measured" if entering_known else "unavailable",
@@ -2139,6 +2167,8 @@ def build_attrition_table(
                     "direction": "restored" if restored else "removed",
                     "n_tracts_removed": 0 if restored else int(len(grp)),
                     "n_policies_removed": 0 if restored else int(grp["n_policies"].sum()),
+                    "n_tracts_restored": int(len(grp)) if restored else 0,
+                    "n_policies_restored": int(grp["n_policies"].sum()) if restored else 0,
                     "n_tracts_remaining": pd.NA,
                     "n_policies_remaining": pd.NA,
                     "value_status": "measured",
@@ -2152,6 +2182,8 @@ def build_attrition_table(
             "direction": "level",
             "n_tracts_removed": pd.NA,
             "n_policies_removed": pd.NA,
+            "n_tracts_restored": pd.NA,
+            "n_policies_restored": pd.NA,
             "n_tracts_remaining": int(a["n_tracts"]),
             "n_policies_remaining": int(a["n_policies"]),
             "value_status": "measured",
@@ -2229,7 +2261,7 @@ def build_income_moe_diagnostic(
                 "moe_source_column": (str(df["income_moe_source_column"].iloc[0])
                                       if "income_moe_source_column" in df.columns
                                       else "unknown"),
-                "role": (f"DIAGNOSTIC: measures how precisely the "
+                "role": (f"Diagnostic: measures how precisely the "
                          f"{GL.label('FIAR', False)} denominator is "
                          "estimated. No tract is excluded by this table, and no SQ1 "
                          "result depends on it."),
@@ -2268,7 +2300,7 @@ def report_sample_and_definitions(df_audit: pd.DataFrame) -> None:
     """
     print(f"\n{'-' * 70}\n1. Sample and definitions\n{'-' * 70}")
     for _, a in df_audit.iterrows():
-        role = "PRIMARY H1 YEAR" if a["is_primary_h1_year"] else "context"
+        role = "primary H1 year" if a["is_primary_h1_year"] else "context"
         print(f"  {int(a['year'])} [{role}]: {int(a['n_tracts']):,} tracts, "
               f"{int(a['n_policies']):,} policies, "
               f"{100 * float(a['share_policies_rr2']):.4f}% RR 2.0-rated "
@@ -2280,9 +2312,9 @@ def report_sample_and_definitions(df_audit: pd.DataFrame) -> None:
                   f"{int(a['n_counties']):,} counties.")
     print(f"\n  Counting unit        : {_MATCH.counting_unit_label(PRIMARY_YEAR)}")
     if IN_FORCE_MODE == "window":
-        print("  !! IN_FORCE_MODE = 'window' counts policy TERMS, not policies in")
+        print("  !! IN_FORCE_MODE = 'window' counts policy terms, not policies in")
         print("     force. Window mode is retired (docs/decisions_sq1.md D-CU) and")
-        print("     must NOT be used for thesis-facing numbers.")
+        print("     must not be used for thesis-facing numbers.")
     print(f"  Minimum-policy floor : {MIN_POLICIES_PER_TRACT} in-force policies per tract")
     print(f"  FIAR_CBO             : {core.fiar_formula(core.FIAR_DEF_CBO, BASIS)}")
     print(f"  Equal tract weighting: {core.WEIGHTING_INTERPRETATION[core.WEIGHT_EQUAL]}")
@@ -2326,7 +2358,7 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
 
     row0 = cbo.iloc[0]
     print(f"\n  n_tracts = {int(row0['n_tracts']):,}   n_policies = {int(row0['n_policies']):,}")
-    print("  The two rows are DIFFERENT estimands, not two views of one number:")
+    print("  The two rows are different estimands, not two views of one number:")
     print(f"    Tract (equal) = {core.WEIGHTING_INTERPRETATION[core.WEIGHT_EQUAL]}")
     print(f"    Policy        = {core.WEIGHTING_INTERPRETATION[core.WEIGHT_POLICY]}")
 
@@ -2357,12 +2389,12 @@ def report_benchmarks(df_bench: pd.DataFrame, mode: str) -> None:
     print(f"\n{'-' * 70}\n3. Comparison with the pre-reform benchmark\n{'-' * 70}")
     print("  Aggregation: equally-weighted median across retained tracts.")
     print(f"  {core.CBO_AGGREGATION_JUSTIFICATION}.")
-    print(f"  Inference  : 95% percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
+    print(f"  Inference  : 95 % percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
           f"{int(df_bench['bootstrap_draws'].iloc[0]):,} draws.")
-    print("  The benchmark is FIXED: the source publishes no sampling uncertainty,")
+    print("  The benchmark is fixed: the source publishes no sampling uncertainty,")
     print("  so the interval covers only this study's estimate.")
 
-    print(f"\n  {'Bench':<6} {'Role':<10} {'Estimate':>9} {'95% CI':>17} {'Bench':>7} "
+    print(f"\n  {'Bench':<6} {'Role':<10} {'Estimate':>9} {'95 % CI':>17} {'Bench':>7} "
           f"{'Diff pp':>8} {'Rel %':>7}  Reading")
     for _, r in df_bench.iterrows():
         ci = f"[{100 * float(r['ci_low']):.2f}, {100 * float(r['ci_high']):.2f}]"
@@ -2371,7 +2403,7 @@ def report_benchmarks(df_bench: pd.DataFrame, mode: str) -> None:
               f"{100 * float(r['benchmark_value']):6.2f}% "
               f"{float(r['difference_percentage_points']):+8.2f} "
               f"{float(r['relative_difference_percent']):+6.1f}%  "
-              f"{'benchmark OUTSIDE CI' if not r['benchmark_inside_ci'] else 'benchmark inside CI'}"
+              f"{'benchmark outside CI' if not r['benchmark_inside_ci'] else 'benchmark inside CI'}"
               f", {r['direction']}")
 
     for _, r in df_bench.iterrows():
@@ -2442,12 +2474,12 @@ def report_premium_and_coverage_benchmarks(df_bench: pd.DataFrame) -> None:
         print(f"    {str(r[date_col]):<26} ${float(r[val_col]):9,.0f} "
               f"{float(r[nom_col]):+15.1f}% {float(r[real_col]):+12.1f}%{tag}")
     if not bool(r["premium_comparison_aligned_available"]):
-        print(f"    CBO-aligned date NOT AVAILABLE: "
+        print(f"    CBO-aligned date not available: "
               f"{r['premium_comparison_aligned_unavailable_reason']}.")
     print(f"\n    {r['premium_comparison_snapshot_note']}.")
     print(f"    Limitations: {r['premium_comparison_limitations']}.")
 
-    print("\n  COVERAGE — median structure + contents, NOMINAL ONLY")
+    print("\n  COVERAGE — median structure + contents, nominal only")
     print(f"    CBO benchmark : ${float(r['cbo_coverage_benchmark_usd']):,.0f}")
     print(f"    this project  : ${float(r['project_median_total_coverage_usd']):,.0f} "
           f"({float(r['coverage_difference_nominal_percent']):+.1f}%)")
@@ -2472,9 +2504,9 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
     print(f"\n{'-' * 70}\n3b. Where the bulk of the distribution sits (descriptive)\n{'-' * 70}")
     print(f"  CBO reports about {100 * float(r0['reference_band_share']):.0f}% of {unit} "
           f"between {ref_lo:.1f}% and {ref_hi:.1f}% of income.")
-    print(f"  The unit is {unit.upper()}: CBO's two thirds is two thirds of the RATIOS, and a")
+    print(f"  The unit is {unit}: CBO's two thirds is two thirds of the ratios, and a")
     print("  ratio is one tract's median premium over that tract's median income.")
-    print("  This is a comparison of SPREAD and does NOT enter the H1 verdict, which")
+    print("  This is a comparison of spread and does not enter the H1 verdict, which")
     print("  is decided by the median comparison in section 3 alone.")
 
     comparable = df_band[df_band["comparable_to_reference"].astype(bool)]
@@ -2504,7 +2536,7 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
 
     if len(other):
         print("\n  NOT COMPARABLE TO THE CBO REFERENCE SHARE — reported for this")
-        print("  project's own distribution only. These rows measure a share of POLICIES;")
+        print("  project's own distribution only. These rows measure a share of policies;")
         print(f"  CBO's two thirds is a share of {unit}. The two are different estimands, so")
         print("  the 'vs CBO' cell is n/a by construction and not by absence of data.")
         print(header)
@@ -2517,13 +2549,13 @@ def report_band(df_band: pd.DataFrame, mode: str) -> None:
     print("  span relative to the CBO range; 'Overlap' is the shared span as a share of the")
     print("  combined span. The central-two-thirds interval IS comparable under both")
     print("  weightings: it is a property of this project's own distribution.")
-    print("  The CBO range is FIXED: the source publishes no uncertainty for it.")
+    print("  The CBO range is fixed: the source publishes no uncertainty for it.")
 
     for _, r in df_band.iterrows():
         label = "Tract (equal)" if r["weighting"] == core.WEIGHT_EQUAL else "Policy"
         print(f"\n  {label}: {r['conclusion']}")
         if mode in ("full", "debug"):
-            print(f"    [full] 95% CI: share in range "
+            print(f"    [full] 95 % CI: share in range "
                   f"[{100 * float(r['share_inside_reference_band_ci_low']):.1f}%, "
                   f"{100 * float(r['share_inside_reference_band_ci_high']):.1f}%]; "
                   f"lower edge [{100 * float(r['central_band_low_ci_low']):.2f}%, "
@@ -2548,7 +2580,7 @@ def report_h1(df_h1: pd.DataFrame) -> None:
     r = df_h1.iloc[0]
     print(f"\n{'-' * 70}\n4. H1 conclusion\n{'-' * 70}")
     print(f"  {HYPOTHESIS}")
-    print(f"\n  CBO (2017), {core.COMPARABILITY_CLOSE} - the ONLY benchmark deciding H1: "
+    print(f"\n  CBO (2017), {core.COMPARABILITY_CLOSE} - the only benchmark deciding H1: "
           f"H1 {r['cbo_verdict']}")
     print(f"\n  VERDICT: {r['overall_h1_verdict']}")
     print(f"\n  {r['thesis_ready_conclusion']}")
@@ -2596,12 +2628,12 @@ def report_context(df_ctx: pd.DataFrame, mode: str) -> None:
               f"{100 * float(r['share_policies_at_building_limit']):14.1f}% "
               f"{100 * float(r['share_policies_with_contents']):13.1f}% "
               f"${float(r['policy_level_median_total_coverage']):>20,.0f}")
-    print("  Coverage is NOT deflated: the statutory limit is a nominal cap.")
+    print("  Coverage is not deflated: the statutory limit is a nominal cap.")
 
-    print("\n  NOTE: 'median premium' above is the TRUE policy-level median of in-force")
+    print("\n  Note: 'median premium' above is the true policy-level median of in-force")
     print("  policyCost in the retained sample. The column")
     print("  policy_weighted_mean_of_tract_median_premiums in table 05 is a weighted")
-    print("  MEAN of tract medians - a different statistic, named accordingly.")
+    print("  mean of tract medians - a different statistic, named accordingly.")
 
 
 def report_robustness_pointer() -> None:
@@ -2750,8 +2782,8 @@ def write_manifest(
             "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
             "defined_in": "07_acs_nfip_match.in_force_predicate",
             "note": (
-                "window mode counts policy TERMS, not policies, and exists only to "
-                "reproduce pre-correction results; it must not be used for thesis "
+                "window mode counts policy terms, not policies, and is retired "
+                "(docs/decisions_sq1.md, D-CU); it must not be used for thesis "
                 "outputs"),
         },
         "fiar_definitions": core.fiar_formulas(BASIS),
@@ -2760,7 +2792,7 @@ def write_manifest(
             "definition": SAMPLE_DEFINITION,
             "min_policies_floor": MIN_POLICIES_PER_TRACT,
             "cross_year_rescue": (
-                "a tract is retained for year Y if it clears the policy floor in ANY "
+                "a tract is retained for year Y if it clears the policy floor in any "
                 "analysis year (applied in 07_acs_nfip_match.py)"),
             "vintage_rescue": (
                 "a retired 2010-vintage tract receives an income reconstructed from "
@@ -2831,7 +2863,7 @@ def write_manifest(
             "valid_draws": {str(r["benchmark_id"]): int(r["valid_draws"])
                             for _, r in df_bench.iterrows()},
             "seed": RANDOM_SEED,
-            "interval": "95% percentile bootstrap",
+            "interval": "95 % percentile bootstrap",
             "p_values": ("not reported: an ordinary bootstrap is centred on the observed "
                          "estimate, not on the null, so the share of draws beyond the "
                          "benchmark is not a valid hypothesis-test p-value"),
@@ -2889,12 +2921,11 @@ def assert_no_other_basis_written(written: list[str]) -> None:
 
 
 def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, str]]:
-    """Delete superseded outputs whose replacement exists and is owned here.
+    """Delete superseded outputs whose replacement exists.
 
-    A file is deleted only when its replacement exists, so a failed run
-    never leaves neither file, and only when this script owns the
-    replacement, so it never destroys an artefact it cannot recreate.
-    Otherwise the file is kept with a warning.
+    Each replacement is a table of this stage. A file is deleted only when
+    its replacement exists, so a failed run never leaves neither file;
+    otherwise the file is kept with a warning.
 
     Parameters
     ----------
@@ -2909,36 +2940,25 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
         One record per file considered (stale path, replacement path,
         owner, action), for the manifest.
     """
-    this_script = "09_SQ1_national.py"
-    # Retired file -> (replacement path, the script that owns it). None of
-    # these files is read.
-    superseded: dict[str, tuple[str, str]] = {
+    owner = "09_SQ1_national.py"
+    # Retired file -> its replacement path. None of these files is read.
+    superseded: dict[str, str] = {
         # superseded by primary table 06
-        "fiar_national_percentiles.csv": (
-            f"{PATHS.primary_dir}/{OUT_PERCENTILES}".replace(os.sep, "/"), this_script),
+        "fiar_national_percentiles.csv":
+            f"{PATHS.primary_dir}/{OUT_PERCENTILES}".replace(os.sep, "/"),
         # superseded by primary table 03
-        "fiar_h1_benchmark_test.csv": (
-            f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"), this_script),
+        "fiar_h1_benchmark_test.csv":
+            f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"),
     }
 
     log: list[dict[str, str]] = []
-    for name, (replacement, owner) in superseded.items():
+    for name, replacement in superseded.items():
         stale_rel = f"{PROCESSED_DATA_DIR}{name}".replace(os.sep, "/")
         path = os.path.join(base_dir, PROCESSED_DATA_DIR, name)
         if not os.path.exists(path):
             continue
 
         replacement_exists = os.path.exists(os.path.join(base_dir, replacement))
-
-        if owner != this_script:
-            warnings.append(
-                f"stale output {stale_rel} left in place: its replacement "
-                f"{replacement} is produced by {owner}, not by this script. Run "
-                f"{owner} and delete {stale_rel} there or by hand.")
-            log.append({"stale_path": stale_rel, "replacement_path": replacement,
-                        "owner": owner, "action": "kept (owned by another script)"})
-            continue
-
         if not replacement_exists:
             warnings.append(
                 f"stale output {stale_rel} left in place: its replacement "
@@ -3121,8 +3141,9 @@ def _write_tables(
 ) -> None:
     """Write every table, in the order the manifest lists them.
 
-    The income-MOE and income-weighting diagnostics are written only when
-    the MOE table is not empty.
+    Each of the income-MOE and income-weighting diagnostics is written only
+    when it is not empty; the MOE table is empty when no year carries
+    income_moe.
     """
     # ---- write --------------------------------------------------------
     core_io.write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
@@ -3135,6 +3156,7 @@ def _write_tables(
     core_io.write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
     if not df_moe.empty:
         core_io.write_table(df_moe, diag_dir, OUT_INCOME_MOE, written, base_dir)
+    if not df_incw.empty:
         core_io.write_table(df_incw, diag_dir, OUT_INCOME_WEIGHTING, written, base_dir)
 
 

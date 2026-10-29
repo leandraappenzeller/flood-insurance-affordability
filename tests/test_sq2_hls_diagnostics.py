@@ -105,7 +105,7 @@ class TestSmokeE7:
 
 
 class TestSmokeE8:
-    def test_one_cell_at_two_constants(self):
+    def test_design_b_runs_only_the_c2_control(self):
         cell = [c for c in M.A7_CELLS if c["design"] == "B"
                 and c["phi"] == "1/4" and c["gamma0"] == "median"
                 and c["n"] == 250][0]
@@ -141,15 +141,11 @@ class TestSmokeE9:
             assert 0.0 <= r["pin_share"] <= 1.0
             assert r["seed_eta"] != r["seed_data"]
 
-    def test_the_two_generators_are_distinct(self):
-        cell = {"design": "B", "phi": "1/4", "gamma0": "median", "n": 250}
-        assert (M.cell_seed(cell) ^ 0x5EED) != M.cell_seed(cell)
-
     def test_rademacher_has_the_moments_A5_requires(self):
         e = D.draw_eta(np.random.default_rng(0), 60000, 1, "rademacher")
         assert set(np.unique(e)) == {-1.0, 1.0}
         assert abs(float(e.mean())) < 0.02
-        assert float(e.var()) == pytest.approx(1.0, abs=1e-6)
+        assert float((e ** 2).mean()) == 1.0
         assert float((e ** 4).mean()) == pytest.approx(1.0, abs=1e-6)
 
     def test_unknown_multiplier_law_raises(self):

@@ -34,8 +34,8 @@ import core_io  # noqa: E402
 import labels as GL  # noqa: E402
 import sq2_core  # noqa: E402
 
-SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_for_d49")
-GM = core_io.load_sibling("11c_SQ3_group_means.py", "_sq3_group_means_for_d49")
+SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_for_h7_exit")
+GM = core_io.load_sibling("11c_SQ3_group_means.py", "_sq3_group_means_for_h7_exit")
 BY = {m[0]: m for m in SQ3.MODELS}
 
 
@@ -222,7 +222,7 @@ def test_11c_reports_h7_terciles_on_11s_samples():
     assert GM.estimation_sample(t, "H7b").index.tolist() == [1, 2]
 
 
-def test_the_three_d49_glossary_keys_and_the_exit_sign():
+def test_the_crs_and_exit_glossary_keys_and_the_exit_sign():
     for key in ("crs_discount_share", "crs_class_depth", "presence_exit"):
         assert GL.LABEL[key] and GL.UNIT[key] and GL.DEFINITION[key]
     assert "community" not in GL.DEFINITION["crs_discount_share"]

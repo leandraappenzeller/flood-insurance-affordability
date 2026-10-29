@@ -278,12 +278,20 @@ def test_a_record_without_content_on_one_side_is_compared_by_bytes(tmp_path) -> 
 
 
 def test_records_are_paired_by_path_not_position(tmp_path) -> None:
+    """Swapped records with equal content report only their positional keys.
+
+    Pairing by path matches x with x2 and y with y, so no sha256 is
+    reported. Pairing by position would compare x with y and report
+    [0]/sha256 and [1]/sha256 as well.
+    """
     x = {"path": "data/processed/x.parquet", "sha256": "1", "content_sha256": "content-v1:x"}
     y = {"path": "data/processed/y.parquet", "sha256": "2", "content_sha256": "content-v1:y"}
     x2 = dict(x, sha256="9")
     a = _write_json(tmp_path, "a.json", {"inputs": [x, y]})
-    b = _write_json(tmp_path, "b.json", {"inputs": [x2, y]})
-    assert diff_json(a, b) == set()
+    b = _write_json(tmp_path, "b.json", {"inputs": [y, x2]})
+    assert diff_json(a, b) == {
+        "/inputs[0]/path", "/inputs[0]/content_sha256",
+        "/inputs[1]/path", "/inputs[1]/content_sha256"}
 
 
 def test_an_index_wildcard_licence_covers_that_key_at_every_index() -> None:

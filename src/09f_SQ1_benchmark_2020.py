@@ -763,7 +763,10 @@ def main(allow_dirty: bool = False, allow_stale: bool = False, force: bool = Fal
     print(f"  in force {SNAPSHOT_DATE}: {counts['raw_in_force_rows']:,} rows; owner SFH "
           f"{counts['owner_sfh_rows']:,}; loaded incl. {CBO_ALIGNED_MONTH_DAY}: {len(loaded):,}")
     policies, filter_log = filter_policies(loaded, con, NFIP_PATH)
-    core_io.print_attrition_report(filter_log, counts["owner_sfh_rows"],
+    # 03 logs filters 13-26 once as "13-26" and then one by one; the table
+    # shows the combined row only, so Remaining does not jump back.
+    steps = [r for r in filter_log if not (str(r[0]).isdigit() and int(r[0]) >= 13)]
+    core_io.print_attrition_report(steps, counts["owner_sfh_rows"],
                                    int(policies["_in_force_snapshot"].sum()), unit="records")
 
     print(f"\n[2] ACS {ACS_VINTAGE - 4}-{ACS_VINTAGE} ({', '.join(ACS_TABLES)})")

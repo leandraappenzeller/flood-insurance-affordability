@@ -72,7 +72,8 @@ from regression_compare import (  # noqa: E402 - the path is set above
 # The skip reason while no baseline is captured. The baseline exists, so the
 # skip is dormant; it stays because the baseline is re-captured after every
 # accepted numeric change.
-PENDING_REASON = "sq2 baseline not yet captured by the author (Phase 2 pending)"
+PENDING_REASON = ("SQ2 baseline not captured "
+                  "(tests/baseline/sq2_current/MANIFEST.json missing)")
 
 BASELINE_PRESENT = os.path.exists(MANIFEST_PATH)
 
@@ -493,9 +494,6 @@ _DA_NO_MULTIPLICITY: tuple[LedgerEntry, ...] = (
             "carrying the 1a edits. Neither is a result."),
     ),
 )
-
-LEDGER: tuple[LedgerEntry, ...] = (
-    _STAGE07_GEOGRAPHY_UPSTREAM + _STAGE07_GEOGRAPHY_DOWNSTREAM)
 
 
 # ---------------------------------------------------------------
@@ -1344,7 +1342,6 @@ RETIRED = RETIRED + _retire(
             "(CL-1 B5 step 2 part 1), then realised in the SQ2 baseline "
             "re-captured from the same artefacts in this commit"),
 )
-LEDGER = tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
 
 # ===============================================================
 # LABELS FROM THE GLOSSARY
@@ -1617,6 +1614,7 @@ _CL513_2026_10: tuple[LedgerEntry, ...] = tuple(
     )
     for artefact in ("output/tables/sq2/primary/threshold_h3_summary.csv",
                      "output/tables/sq2/robustness/threshold_h3_robustness.csv"))
+# diff_csv reports a removed column as changed, so a "removed" entry is live.
 _CL6_2026_10: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",

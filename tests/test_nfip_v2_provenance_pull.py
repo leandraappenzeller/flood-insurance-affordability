@@ -1,7 +1,7 @@
 """Tests for the parsers and validators of the NFIP v2 re-pull script.
 
 scripts/nfip_v2_provenance_pull.py downloads a 4.9 GB file from a service
-that is deprecated and will be withdrawn on 2026-10-15. The tests pin the
+that was deprecated and scheduled for withdrawal on 2026-10-15. The tests pin the
 metadata parser, which must pick the v2 record from a list of all dataset
 versions; the provenance-JSON validator, which must reject a malformed
 document before core_io.provenance_block() embeds it in every stage
@@ -23,6 +23,7 @@ import importlib.util
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,11 @@ import pytest
 import helpers
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if helpers.SRC not in sys.path:
+    sys.path.insert(0, helpers.SRC)
+
+import core_io  # noqa: E402
+
 SCRIPT_PATH = os.path.join(REPO_ROOT, "scripts", "nfip_v2_provenance_pull.py")
 
 
@@ -208,7 +214,7 @@ class TestProvenanceSchema:
         for key in pull.REQUIRED_ENTRY_KEYS:
             assert key in good_entry
 
-    def test_the_five_D_G_fields_are_required(self):
+    def test_the_five_core_provenance_fields_are_required(self):
         """Check that the five core provenance fields are required."""
         for key in ("pull_timestamp_utc", "last_data_set_refresh", "sha256",
                     "endpoint", "filter"):
@@ -487,8 +493,4 @@ class TestPullConstants:
 
     def test_the_provenance_path_matches_core_io(self):
         """Check the path against core_io.PROVENANCE_FILE, which manifests embed."""
-        core_io_text = Path(os.path.join(REPO_ROOT, "src", "core_io.py")).read_text(
-            encoding="utf-8")
-        assert 'PROVENANCE_FILE' in core_io_text
-        assert '"data", "provenance.json"' in core_io_text
-        assert pull.PROVENANCE_RELPATH == os.path.join("data", "provenance.json")
+        assert pull.PROVENANCE_RELPATH == core_io.PROVENANCE_FILE

@@ -19,7 +19,11 @@ import core_io  # noqa: E402
 
 
 def test_write_manifest_writes_lf_on_every_platform(tmp_path):
-    """Check that a manifest is written with LF line endings, like every CSV."""
+    """Check that a manifest is written with LF line endings, like every CSV.
+
+    On Linux and macOS a text-mode write already gives LF, so the test can
+    fail only when it runs on Windows.
+    """
     path = tmp_path / "out" / "m_manifest.json"
     core_io.write_manifest(str(path), {"a": 1, "b": [1, 2]}, str(tmp_path))
     raw = path.read_bytes()

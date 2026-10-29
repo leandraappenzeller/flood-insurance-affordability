@@ -121,7 +121,7 @@ def make_no_threshold_data(
 
 
 # =============================================================
-# TEST CLASS 0 — incremental concentration vs. brute-force fit_regime_ols
+# Incremental concentration vs. brute-force fit_regime_ols
 # =============================================================
 
 class TestIncrementalConcentration:
@@ -168,7 +168,7 @@ class TestIncrementalConcentration:
 
 
 # =============================================================
-# TEST CLASS 0b — independent cross-check of the sup-LM statistic
+# Independent cross-check of the sup-LM statistic
 # =============================================================
 # A check through a different computational route from the production code:
 # a formula matching its own derivation is not evidence, agreement with an
@@ -180,14 +180,15 @@ class TestLMAgreesWithIndependentWald:
 
     _sup_lm_het() works from the null model through the FWL trick; the Wald
     test uses the full alternative fit (fit_regime_ols + hc0_vcov). The two
-    differ in finite samples but should be strongly correlated and agree on
-    rejection under both H0 and H1.
+    differ in finite samples. Under H0 they must be strongly correlated,
+    with the LM near its chi2(2) mean; under H1 they must agree on
+    rejection.
     """
 
     @staticmethod
-    def _wald_at_gamma(y, q, X, w, gamma, cluster_ids):
-        # w and cluster_ids are accepted and ignored: both the sup-LM and this
-        # Wald use equal-tract OLS with HC0, two routes to one covariance.
+    def _wald_at_gamma(y, q, X, gamma):
+        # Both the sup-LM and this Wald use equal-tract OLS with HC0, two
+        # routes to one covariance.
         fit = tr.fit_regime_ols(y, q, X, gamma)
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         names = fit["names"]
@@ -201,9 +202,9 @@ class TestLMAgreesWithIndependentWald:
         return float(delta @ np.linalg.solve(var_delta, delta))
 
     @staticmethod
-    def _lm_at_gamma(y, q, X, w, gamma, cluster_ids):
+    def _lm_at_gamma(y, q, X, gamma):
         # Hansen's per-observation heteroskedastic sup-LM (_sup_lm_het) at a
-        # single candidate; w and cluster_ids are ignored, as in _wald_at_gamma.
+        # single candidate.
         prep = tr._existence_prepare(q, X, np.array([gamma]))
         Zs, mi, order = prep["Zs"], prep["mi"], prep["order"]
         ys = y[order]
@@ -219,7 +220,7 @@ class TestLMAgreesWithIndependentWald:
         d = (q <= 0.5).astype(float)
         cluster_effect = rng.normal(0, 1.0, n_clusters_sim)[cluster_ids]
         y = d * (beta1 * q) + (1 - d) * (beta2 * q) + cluster_effect + rng.normal(0, 0.2, n)
-        return y, q, X, np.ones(n), cluster_ids
+        return y, q, X
 
     def test_null_calibration_agrees_with_wald(self) -> None:
         rng = np.random.default_rng(2024)
@@ -227,9 +228,9 @@ class TestLMAgreesWithIndependentWald:
         wald = np.empty(n_mc)
         lm = np.empty(n_mc)
         for m in range(n_mc):
-            y, q, X, w, cids = self._simulate(rng, beta1=2.0, beta2=2.0)  # true null
-            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, cids)
-            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, cids)
+            y, q, X = self._simulate(rng, beta1=2.0, beta2=2.0)  # true null
+            wald[m] = self._wald_at_gamma(y, q, X, 0.5)
+            lm[m] = self._lm_at_gamma(y, q, X, 0.5)
         corr = float(np.corrcoef(wald, lm)[0, 1])
         print(f"\n  null calibration: mean Wald={wald.mean():.2f}  mean LM={lm.mean():.2f}  "
               f"(chi2(2) ref=2)  corr={corr:.3f}")
@@ -242,9 +243,9 @@ class TestLMAgreesWithIndependentWald:
         wald = np.empty(n_mc)
         lm = np.empty(n_mc)
         for m in range(n_mc):
-            y, q, X, w, cids = self._simulate(rng, beta1=0.5, beta2=4.0)  # real effect
-            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, cids)
-            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, cids)
+            y, q, X = self._simulate(rng, beta1=0.5, beta2=4.0)  # real effect
+            wald[m] = self._wald_at_gamma(y, q, X, 0.5)
+            lm[m] = self._lm_at_gamma(y, q, X, 0.5)
         chi2_95 = 5.99
         agree_rate = float(np.mean((wald > chi2_95) == (lm > chi2_95)))
         print(f"\n  power check: Wald rejects {100 * np.mean(wald > chi2_95):.0f}%  "
@@ -289,7 +290,7 @@ class TestEmptyControlDesign:
 
 
 # =============================================================
-# TEST CLASS 1 — Hansen LR confidence set and known-threshold recovery
+# Hansen LR confidence set and known-threshold recovery
 # =============================================================
 
 class TestStage2bHansenLrConfidenceSet:
@@ -357,7 +358,8 @@ class TestStage2bHansenLrConfidenceSet:
         # LR*(tau_hat) is (SSE(tau_hat) - SSE(tau_hat))/eta = 0 in exact
         # arithmetic. The two SSEs come from different routes -- the incremental
         # concentration sweep and the final refit -- so they differ in the last
-        # bits; the tolerance is scaled to eta because the gap is divided by it.
+        # bits; an absolute 1e-6 covers the gap, divided by eta, for this
+        # fixture's eta.
         assert out["lr_robust"][i_tau] == pytest.approx(0.0, abs=1e-6)
         assert bool(out["accepted_robust"][i_tau]),             ("tau_hat must lie in its own "
                                                                  "confidence set")
@@ -411,7 +413,6 @@ class TestStage2bHansenLrConfidenceSet:
         rel = tr.regime_relationship(fit, vcov, tau)
         assert np.isfinite(tau)
         assert np.isfinite(rel["delta_beta"]) and np.isfinite(rel["slope_p_one_sided"])
-        assert tr.assign_h3_verdict(True, True, True, True, True) == tr.H3_VERDICT_SUPPORTED
 
 
 class TestHC0MatchesHansensWhiteSandwich:
@@ -512,8 +513,6 @@ class TestKnownThresholdRecovery:
         grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         result = tr.existence_test(y, q, X, grid, n_boot=200, seed=1)
         assert result["existence_p"] < 0.05
-        assert result["existence_p"] < 0.05
-        assert result["existence_p"] < 0.05
 
     def test_recovered_slopes_are_ordered_correctly(self) -> None:
         """The fitted beta2 must exceed beta1, as injected (0.3 < 4.0)."""
@@ -525,7 +524,7 @@ class TestKnownThresholdRecovery:
 
 
 # =============================================================
-# TEST CLASS 2 — no-threshold null
+# No-threshold null
 # =============================================================
 
 class TestNoThresholdNull:
@@ -536,12 +535,10 @@ class TestNoThresholdNull:
         grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         result = tr.existence_test(y, q, X, grid, n_boot=200, seed=2)
         assert result["existence_p"] > 0.05
-        assert result["existence_p"] > 0.05
-        assert result["existence_p"] > 0.05
 
 
 # =============================================================
-# TEST CLASS 2b — eta_hat^2 (Hansen 2000 S3.4, verified against thr_est.R)
+# eta_hat^2 (Hansen 2000 S3.4, verified against thr_est.R)
 # =============================================================
 
 class TestEtaHatSq:
@@ -551,8 +548,8 @@ class TestEtaHatSq:
     in q and evaluated at gamma_hat; eta_hat^2 = g2/g1. It estimates the
     error variance at gamma_hat directly and replaces sighat in the LR
     formula, so under homoskedasticity it is close to SSE(tau_hat)/n. Every
-    call passes nonpar=1, because the function defaults to nonpar=2
-    (Hansen's kernel, the primary) and this class tests the quadratic.
+    call passes nonpar=ETA_NONPAR_QUADRATIC explicitly, so the class keeps
+    testing the quadratic if the primary changes.
     """
 
     def test_close_to_sighat_under_homoskedasticity(self) -> None:
@@ -642,7 +639,7 @@ class TestEtaHatSq:
 
 
 # =============================================================
-# TEST CLASS 2c — controls switch too (Hansen's own growth.R specification)
+# Controls switch too (Hansen's own growth.R specification)
 # =============================================================
 
 class TestFullySwitchingSpec:
@@ -673,7 +670,7 @@ class TestFullySwitchingSpec:
 
 
 # =============================================================
-# TEST CLASS 3 — slope inference / discontinuity arithmetic
+# Slope inference / discontinuity arithmetic
 # =============================================================
 
 class TestSlopeInference:
@@ -715,7 +712,7 @@ class TestSlopeInference:
 
 
 # =============================================================
-# TEST CLASS 5 — re-geocoding safeguard flag
+# Re-geocoding safeguard flag
 # =============================================================
 
 class TestRegeocodingFlag:
@@ -760,7 +757,7 @@ class TestRegeocodingFlag:
 
 
 # =============================================================
-# TEST CLASS 7 — sq2_core.aggregate_outcome_year (DuckDB, real synthetic policies)
+# sq2_core.aggregate_outcome_year (DuckDB, real synthetic policies)
 # =============================================================
 
 class TestAggregateOutcomeYear:
@@ -807,8 +804,8 @@ class TestAggregateOutcomeYear:
         assert row["sfha_share"] == pytest.approx(0.5)     # one A-prefixed, one X
         assert row["prefirm_share"] == pytest.approx(0.5)  # one pre-FIRM, one post-FIRM
 
-    def test_combined_deductible_matches_08_dk_rule(self, tmp_path: Any) -> None:
-        """mean_deductible_combined must replicate 08's Dk exactly.
+    def test_combined_deductible_matches_10_indicators_dk_rule(self, tmp_path: Any) -> None:
+        """mean_deductible_combined must replicate 10_SQ2_indicators' Dk exactly.
 
         Dk is building$ plus contents$ only when contents coverage > 0. A
         NULL or unmapped contents code contributes $0, and the row still
@@ -876,95 +873,7 @@ class TestAggregateOutcomeYear:
 
 
 # =============================================================
-# TEST CLASS — income-tercile cut from a single source
-# =============================================================
-
-class TestIncomeTercileSingleSource:
-    """_income_tercile_masks() must be the single source of every tercile cut.
-
-    A per-consumer np.digitize would disagree at exact boundary ties and
-    place NaN income in the top band. 10b reaches the masks by setting
-    tr._PROC_DIR. On a plain import _PROC_DIR is None, so these tests
-    exercise the local cut, asked for with local_ok=True; without it the
-    call raises. The local cut must use the canonical quantile engine
-    (docs/preregistration_sq2.md, entry 3).
-    """
-
-    def _fixture(self):
-        rng = np.random.default_rng(3)
-        n = 400
-        q = rng.uniform(0.001, 0.03, n)
-        y = 0.2 + 0.5 * q + rng.normal(0, 0.01, n)
-        X = np.empty((n, 0))
-        w = rng.uniform(1.0, 40.0, n)
-        cluster_ids = np.array([f"c{i % 40:03d}" for i in range(n)])
-        income = rng.uniform(20_000, 200_000, n)
-        return y, q, X, w, cluster_ids, income
-
-    def test_masks_use_inclusive_lower_boundary_unlike_digitize(self) -> None:
-        # The single-source rule is inclusive-lower: inc <= lo_cut -> low,
-        # lo_cut < inc <= hi_cut -> medium, inc > hi_cut -> high. Assert the
-        # masks satisfy exactly that contract (recomputing masks on modified
-        # data is unsafe -- the quantile cut points shift with the data -- so we
-        # verify the returned masks against their own returned cut points).
-        y, q, X, w, c, inc = self._fixture()
-        masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w, local_ok=True)
-        has_inc = np.isfinite(inc)
-        assert np.array_equal(masks["low"], has_inc & (inc <= lo_cut))
-        assert np.array_equal(masks["medium"], has_inc & (inc > lo_cut) & (inc <= hi_cut))
-        assert np.array_equal(masks["high"], has_inc & (inc > hi_cut))
-        # A value exactly on lo_cut is "low" under this rule but bin 1
-        # ("medium") under np.digitize: the boundary divergence the masks avoid.
-        assert bool(lo_cut <= lo_cut)  # noqa: PLR0124 - the boundary case, stated
-        assert int(np.digitize([lo_cut], [lo_cut, hi_cut])[0]) == 1  # digitize: medium
-
-    def test_nan_income_excluded_from_all_bands(self) -> None:
-        y, q, X, w, c, inc = self._fixture()
-        inc[5] = np.nan
-        masks, _lo, _hi = tr._income_tercile_masks(inc, w, local_ok=True)
-        assert not (masks["low"][5] or masks["medium"][5] or masks["high"][5])
-        # ... and it is excluded by being NaN, not by landing in a band: the
-        # three masks must still partition every tract that has income.
-        has_inc = np.isfinite(inc)
-        covered = masks["low"] | masks["medium"] | masks["high"]
-        assert np.array_equal(covered, has_inc)
-
-    def test_the_fallback_branch_is_the_one_under_test(self) -> None:
-        # Pins the premise of the tests above: if _PROC_DIR were set at import,
-        # they would exercise the national cut instead of the fallback.
-        assert tr._PROC_DIR is None
-
-    def test_fallback_cut_uses_the_canonical_quantile_engine(self) -> None:
-        # The fallback must cut with the same engine as the canonical branch
-        # (core_stats.weighted_quantiles, stable sort), not with a second
-        # implementation whose tie order could disagree. Asserted by value.
-        _y, _q, _X, w, _c, inc = self._fixture()
-        has_inc = np.isfinite(inc)
-        expected = tr.core_stats.weighted_quantiles(
-            inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
-        _masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w, local_ok=True)
-        assert (lo_cut, hi_cut) == (expected[0], expected[1])
-
-    def test_without_proc_dir_and_without_local_ok_the_cut_raises(self) -> None:
-        # A caller that forgot tr._PROC_DIR (10b, 14) gets an error, not its own
-        # sample's terciles.
-        _y, _q, _X, w, _c, inc = self._fixture()
-        assert tr.INCOME_TERCILES_NATIONAL
-        with pytest.raises(RuntimeError, match="_PROC_DIR is None"):
-            tr._income_tercile_masks(inc, w)
-
-    def test_with_proc_dir_the_national_cut_is_used(self, monkeypatch) -> None:
-        _y, _q, _X, w, _c, inc = self._fixture()
-        seen = []
-        monkeypatch.setattr(tr, "_PROC_DIR", "proc")
-        monkeypatch.setattr(tr, "_national_income_tercile_cuts",
-                            lambda proc_dir: seen.append(proc_dir) or (50_000.0, 90_000.0))
-        _masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w)
-        assert seen == ["proc"] and (lo_cut, hi_cut) == (50_000.0, 90_000.0)
-
-
-# =============================================================
-# TEST CLASS — thin-sample guard raises the dedicated exception
+# Thin-sample guard raises the dedicated exception
 # =============================================================
 
 class TestThresholdSampleTooThin:
@@ -998,9 +907,6 @@ class TestThresholdSampleTooThin:
                                      n_boot=10, seed=1)
         assert res["estimation_ok"] is False
         assert "ThresholdSampleTooThin" in res["estimation_error"]
-        # and the row is still usable downstream: the verdict says so in words
-        assert tr.assign_h3_verdict(False, False, False, False,
-                                    False) ==             tr.H3_VERDICT_INSUFFICIENT
 
     def test_plain_valueerror_still_propagates(self, monkeypatch) -> None:
         """A plain ValueError must not become an estimation_ok=False row.

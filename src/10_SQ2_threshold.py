@@ -55,7 +55,10 @@ output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
     From sq2_hls.
 
 The mandatory points are optional, since only --mode final reads them.
-The manifest hashes every declared input.
+The stage opens neither the baseline fiar_tract nor the acs_analysis
+file: both reach it through 07b's unit panel and are declared for
+provenance and the staleness guard. The manifest hashes every declared
+input.
 
 Outputs:
 
@@ -165,7 +168,9 @@ output/tables/sq2/primary/threshold_h3_summary.csv
 
 Per-cell intermediates carry the stem
 {outcome}_{threshold_variable}_{specification}; a consumer picks its cell
-by name. Log output/logs/sq2_threshold.log.
+by name. Log output/logs/sq2_threshold.log. In a pass the stage also
+reads the primary tree's unit panel and writes pair_eligibility_delta.csv
+beside the summary.
 """
 
 
@@ -214,7 +219,6 @@ ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
 
 LOG_PATH: str = os.path.join("output", "logs", "sq2_threshold.log")
 
-ANALYSIS_STATES: str | list[str] = "ALL"   # "ALL", or a list of 2-letter state codes
 # The change window comes from the run context: (2023, 2024) on the primary
 # pass and (2024, 2025) on the replication pass, so H2 and H3 run the same
 # test on each interval.
@@ -232,7 +236,7 @@ MIN_REGIME_FRAC: float = 0.05
 # Written into every manifest, so the artefact states the rule.
 ADMISSIBILITY_RULE: str = (
     "regime-size floor only: every candidate leaves >= MIN_REGIME_FRAC of the "
-    "tracts on each side; NO quantile trim (D-B, 2026-08-20)")
+    "tracts on each side; no quantile trim (docs/decisions_sq2.md, D-B)")
 # The point estimator searches every admissible observed value, as Hansen's
 # `qs <- unique(q)` does; None means no cap. A 300-point cap moved tau_hat
 # for all three outcomes to a strictly worse SSE, and the full search costs
@@ -250,14 +254,12 @@ EXISTENCE_GRID_MAX_POINTS: int | None = None
 # has no role in the objective; it still builds the indicators and enforces
 # the sample floors. The last two state the assumptions of the primary
 # inference.
-ANALYSIS_UNIT: str = "census tract"
-REGRESSION_WEIGHTING: str = "equal; one tract = one observation"
+ANALYSIS_UNIT: str = ("07b tract unit (a 2020 tract, or 2020 tracts merged across the "
+                      "2010/2020 boundary change)")
+REGRESSION_WEIGHTING: str = "equal; one tract unit = one observation"
 DEPENDENCE_ASSUMPTION: str = "independent tracts for primary inference"
 HETEROSKEDASTICITY: str = "allowed"
-WEIGHTING: str = REGRESSION_WEIGHTING         # older column name, same value
 RANDOM_SEED: int = 42                         # the pipeline-wide seed
-# Use the national income terciles shared with the other stages.
-INCOME_TERCILES_NATIONAL: bool = True
 # Hansen's specification, the only one implemented; recorded in every output.
 MODEL_SPECIFICATION: str = "fully_switching"
 LR_CONF_LEVEL: float = 0.95                   # Hansen (2000) confidence level for the LR region
@@ -278,22 +280,16 @@ ETA_NONPAR_QUADRATIC: int = 1
 ETA_NONPAR_KERNEL: int = 2
 ETA_NONPAR_PRIMARY: int = ETA_NONPAR_QUADRATIC
 ETA_NONPAR_DIAGNOSTIC: int = ETA_NONPAR_KERNEL
-# ETA_NONPAR_KERNEL is in use: estimate_eta_hat_sq computes it beside the
-# primary on every run, sq2_validate_hansen.py reproduces Hansen's
-# Section-5 LR interval [594, 1794] with it, and tests/test_sq2_nonpar2.py
-# pins its R correspondence.
+# ETA_NONPAR_KERNEL is in use: every cell computes it beside the primary and
+# the summary reports its bandwidth (eta_diagnostic_nonpar2_bandwidth),
+# sq2_validate_hansen.py reproduces Hansen's Section-5 LR interval
+# [594, 1794] with it, and tests/test_sq2_nonpar2.py pins its R
+# correspondence.
 # Below this many observations inside the plug-in bandwidth, g2/g1 is not a
 # local average; 2 is forced, because one point cannot be averaged.
 ETA_KERNEL_MIN_IN_BANDWIDTH: int = 2
 
-ETA_METHOD_LABEL: dict[int, str] = {
-    ETA_NONPAR_QUADRATIC: ("Hansen nonpar=1 quadratic-regression nuisance scale "
-                           "(PRIMARY; thr_est.R's other published option)"),
-    ETA_NONPAR_KERNEL: ("Hansen nonpar=2 Epanechnikov kernel with plug-in bandwidth "
-                        "(DIAGNOSTIC/REPRODUCTION ONLY - degenerate on this data)"),
-}
-
-REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1" (S3.5 safeguard)
+REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1"
 # County net change below this fraction of the tract's own swing is flagged.
 REGEOCODE_OFFSET_RATIO: float = 0.50
 
@@ -310,9 +306,9 @@ CONTROL_COLS: list[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "
 #             analog; this project's main indicator, the default below).
 #   "Choi" -> FIAR_mean   = mean_premium   / median_hh_income (Choi et al.
 #             2024 analog).
-FIAR_DEFINITION_COLS: dict[str, tuple[str, str]] = {
-    "CBO":  ("FIAR_median", "median_premium"),
-    "Choi": ("FIAR_mean",   "mean_premium"),
+FIAR_DEFINITION_COLS: dict[str, str] = {
+    "CBO":  "FIAR_median",
+    "Choi": "FIAR_mean",
 }
 
 # Filenames (relative to PROCESSED_DATA_DIR unless noted)
@@ -346,8 +342,8 @@ apply_filter = core_io.apply_filter
 def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
     """Build the analysis universe of the threshold regression.
 
-    The universe is 07b's unit panel restricted to in_fiar_panel and then
-    to ANALYSIS_STATES. It supplies q = FIAR_median, the baseline
+    The universe is 07b's unit panel restricted to in_fiar_panel, with
+    national coverage. It supplies q = FIAR_median, the baseline
     n_policies, the pooled outcome inputs of both snapshots, the baseline
     censoring shares, the B19001 brackets and the ACS counts behind the
     controls.
@@ -377,18 +373,11 @@ def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
     df = up
     attrition_log: AttritionLog = []
     n_start = len(df)
-    state_mask = (
-        pd.Series(True, index=df.index) if ANALYSIS_STATES == "ALL"
-        else df["propertyState"].isin(ANALYSIS_STATES)
-    )
+    # The coverage is national; the entry records it in the attrition report.
     df = apply_filter(
-        df, state_mask,
-        "A", "national coverage (ALL)" if ANALYSIS_STATES == "ALL" else f"propertyState not in "
-                                                                        f"{ANALYSIS_STATES}",
-        attrition_log,
-    )
+        df, pd.Series(True, index=df.index), "A", "national coverage (ALL)", attrition_log)
     core_io.print_attrition_report(attrition_log, n_start, len(df))
-    print(f"\n  C20 units: {len(df):,} panel units, {int(df['is_merged'].sum()):,} of them "
+    print(f"\n  Analysis units: {len(df):,} panel units, {int(df['is_merged'].sum()):,} of them "
           f"merged tract units ({int(df.loc[df['is_merged'], 'n_tracts_2020'].sum()):,} "
           f"2020 tracts); diagnostic only: {int((df['n_policies_y1'] > 0).sum()):,} "
           f"hold a policy in both {y0} and {y1}.")
@@ -424,7 +413,7 @@ def flag_regeocoding_risk(
     A tract is flagged when |CER| is near 1 and its county's net
     policy-count change is small relative to the tract's own swing, so the
     county absorbed the swing internally (policies moved between tracts,
-    not out of the book). This is the Section 3.5 safeguard against the
+    not out of the book). This is a safeguard against the
     2010-vs-2020 tract re-geocoding (07_acs_nfip_match.py Step D).
 
     Parameters
@@ -532,7 +521,7 @@ def _geo_paths(crosswalk_path: str | None,
 #   share_at_min_deductible_2023    building deductible == $1,250
 #   share_at_max_deductible_2023    building deductible == $10,000
 #
-# The deductible floor is the EMPIRICAL MODE, NOT a statutory minimum: the
+# The deductible floor is the empirical mode, not a statutory minimum: the
 # NFIP Flood Insurance Manual is not in the repository, so the statutory
 # minimum is not reconstructed. $1,250 is the modal building deductible in
 # the 2023 in-force sample; about 2.0% of policies have $1,000, so
@@ -540,7 +529,7 @@ def _geo_paths(crosswalk_path: str | None,
 # deductible on an in-force single-family policy; nfip_universes defines
 # $15k-$50k, but none occurs.
 CENSORING_BUILDING_CAP_USD: int = nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD
-CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, NOT a statutory minimum
+CENSORING_DED_FLOOR_USD: float = 1_250.0      # empirical mode, not a statutory minimum
 CENSORING_DED_CEILING_USD: float = 10_000.0   # highest observed, not a statutory maximum
 
 
@@ -662,7 +651,7 @@ def assemble_outcomes(
     _missing = int(df[f"share_at_building_cap_{y0}"].isna().sum())
     print(f"\n  Censoring shares ({y0}): merged for {len(df) - _missing:,} of "
           f"{len(df):,} panel tracts ({_missing} missing). Floor "
-          f"${CENSORING_DED_FLOOR_USD:,.0f} is the EMPIRICAL MODE, not a "
+          f"${CENSORING_DED_FLOOR_USD:,.0f} is the empirical mode, not a "
           f"statutory minimum; ceiling ${CENSORING_DED_CEILING_USD:,.0f} is the "
           f"highest observed.")
 
@@ -674,21 +663,21 @@ def assemble_outcomes(
         "C", "no in-force policies in the later year (CDI/DII intensive-margin selection)",
         attrition_log,
     )
-    print(f"\n  Intensive-margin selection (Section 3.2 honesty note): "
+    print(f"\n  Intensive-margin selection: "
           f"{int(df['intensive_margin_sample'].sum()):,} "
           f"of {n_start:,} CER-sample tracts have >= 1 in-force policy in {y1}; full-exit tracts "
           f"(n={int((~df['intensive_margin_sample']).sum()):,}) are retained in CER but "
           f"necessarily "
           f"absent from CDI/DII. CDI/DII additionally require >= {MIN_POLICIES_BOTH_YEARS} "
-          f"policies in BOTH {OUTCOME_YEARS[0]} and {y1} (apply_outcome_base_filters, "
+          f"policies in both {OUTCOME_YEARS[0]} and {y1} (apply_outcome_base_filters, "
           f"logged per outcome as S2/S3).")
 
     # Reporting only: regeocode_flag filters nothing, and the CER sample keeps
     # every flagged tract.
     n_flagged = int(df["regeocode_flag"].sum())
-    print(f"\n  Re-geocoding safeguard (Section 3.5): {n_flagged:,} of {n_start:,} tracts FLAGGED "
+    print(f"\n  Re-geocoding safeguard: {n_flagged:,} of {n_start:,} tracts flagged "
           f"(|CER|>={REGEOCODE_CER_THRESHOLD} with a county-level offsetting swing). "
-          f"The flag is DESCRIPTIVE: it filters nothing here, and every flagged tract "
+          f"The flag is descriptive: it filters nothing here, and every flagged tract "
           f"stays in the CER estimation sample.")
 
     df["sfha_share"] = df["sfha_share"].astype(float)
@@ -698,7 +687,7 @@ def assemble_outcomes(
 
 # --- CONTROLS (homeownership, poverty; SFHA/pre-FIRM already merged above) ---
 
-def build_controls(df: pd.DataFrame, proc_dir: str) -> pd.DataFrame:
+def build_controls(df: pd.DataFrame) -> pd.DataFrame:
     """Add the homeownership rate and the poverty rate to the frame.
 
     The rates come from the B25003 and B17001 counts that
@@ -709,8 +698,6 @@ def build_controls(df: pd.DataFrame, proc_dir: str) -> pd.DataFrame:
     ----------
     df : pandas.DataFrame
         Output of `assemble_outcomes`; changed in place.
-    proc_dir : str
-        The run's data/processed directory; not read by the function.
 
     Returns
     -------
@@ -760,20 +747,20 @@ def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
     }
     if out["n_missing_any_control"]:
         print(f"  Control completeness: {out['n_missing_any_control']:,} of {n:,} tracts miss >=1 "
-              f"control (excluded by the per-outcome drop_incomplete, not here). By variable:")
+              f"variable (not used as controls; a missing poverty_rate excludes a tract "
+              f"only from the poverty cells). By variable:")
         for c in CONTROL_COLS:
             src = ("ACS B25003/B17001" if c in ("homeownership_rate", "poverty_rate")
                    else "NFIP baseline aggregate")
             print(f"     {c:20s} missing: {per_var[c]:>6,}   ({src})")
         print(f"     ACS-control missing = {out['acs_control_missing']:,} tracts: "
-              f"{join_miss:,} are ACS JOIN MISSES (no member tract in the {BASELINE_YEAR} ACS "
+              f"{join_miss:,} are ACS join misses (no member tract in the {BASELINE_YEAR} ACS "
               f"tenure/poverty extract), {present_but_missing:,} are present-but-suppressed / "
               f"zero-denominator.")
         if join_miss and not present_but_missing:
-            print("     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
+            print("     -> all are join misses: tracts in the FIAR panel (income rescued by "
                   "07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a "
-                  "VINTAGE/"
-                  "UNIVERSE mismatch, NOT value suppression.")
+                  "vintage/universe mismatch, not value suppression.")
     return out
 
 
@@ -836,8 +823,6 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
     if ctx.is_primary:
         return None
 
-    import pandas as pd
-
     primary_years = tuple(sorted(core_io.primary_years()))
     pass_years = tuple(sorted(OUTCOME_YEARS))
     shared = sorted(set(pass_years) & set(primary_years))
@@ -896,8 +881,9 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
     df.insert(1, "pair", ctx.pair)
     df["compared_on"] = "unit_id"
     df["eligibility_rule"] = "pass_specific"
-    df["decision_status"] = (f"RULED (PASS-1 R2, 2026-09-30): pass-specific eligibility, "
-                             f">=10 policies in {pass_years[0]} or {pass_years[-1]} and a "
+    df["decision_status"] = (f"ruled (PASS-1 R2 in docs/decisions_sq1.md): pass-specific "
+                             f"eligibility, >={MIN_POLICIES_PER_TRACT} policies in "
+                             f"{pass_years[0]} or {pass_years[-1]} and a "
                              f"finite unit {GL.label('FIAR', False)}")
     os.makedirs(results_dir, exist_ok=True)
     path = os.path.join(results_dir, PAIR_ELIGIBILITY_DELTA_FILENAME)
@@ -980,7 +966,7 @@ def _print_floor_weight(
 def prepare_outcome_sample(
     df: pd.DataFrame, outcome: str, q_col: str,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Build the outcome-specific sample of the bivariate model (Section 5).
+    """Build the outcome-specific sample of the bivariate model.
 
     The function applies `apply_outcome_base_filters` and then drops rows
     with a missing outcome or threshold variable, and nothing else: a
@@ -1072,12 +1058,20 @@ def prepare_cell_sample(
     sub : pandas.DataFrame
         The cell's estimation sample.
     meta : dict of {str : int}
-        The counts from `prepare_outcome_sample`.
+        The counts from `prepare_outcome_sample`, with
+        n_full_exit_retained recounted on the final sample, and
+        n_dropped_controls, the rows the control filter removed (0 for a
+        bivariate cell).
     """
     sub, meta = prepare_outcome_sample(df, outcome, q_col)
+    meta = {**meta, "n_dropped_controls": 0}
     if controls:
         log: AttritionLog = []
+        n_before_controls = len(sub)
         sub = drop_incomplete(sub, list(controls), f"H3-{outcome}-CTRL", log)
+        meta["n_dropped_controls"] = int(n_before_controls - len(sub))
+        meta["n_full_exit_retained"] = int(
+            (~sub["intensive_margin_sample"].to_numpy(dtype=bool)).sum())
     return sub, meta
 
 
@@ -1101,7 +1095,7 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
     -------
     pandas.DataFrame
         One row per unit: the base panel, the outcomes, the controls, and
-        the columns weight (n_policies) and cluster (county5).
+        the column cluster (county5).
     """
     con = duckdb.connect()
     try:
@@ -1115,11 +1109,10 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
         df, _ = assemble_outcomes(df_base, con, nfip_path)
         if announce:
             print(f"\n{'=' * 70}\nControls\n{'=' * 70}")
-        df = build_controls(df, proc_dir)
+        df = build_controls(df)
     finally:
         con.close()
 
-    df["weight"] = df["n_policies"].astype(float)
     df["cluster"] = df["county5"]
     return df
 
@@ -1134,8 +1127,8 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
 # Stage 1 (existence_test), stage 2a (estimate_threshold), stage 2b
 # (estimate_eta_hat_sq, lr_sequence_and_ci) and the stage 3 covariance
 # (hc0_vcov). regime_relationship() assembles stages 3, 4A and 4B further
-# below. The only resampling in the primary H3 analysis is stage 1's wild
-# bootstrap.
+# below. The primary H3 analysis resamples twice: stage 1's wild bootstrap
+# and the stage 2b HLS grid bootstrap.
 # =============================================================
 
 class ThresholdSampleTooThin(ValueError):
@@ -1531,7 +1524,8 @@ def hc0_vcov(Z: np.ndarray, resid: np.ndarray) -> np.ndarray:
     """Return the White HC0 covariance of an OLS fit.
 
     V = (Z'Z)^-1 Z' diag(e_i^2) Z (Z'Z)^-1, Hansen's heteroskedastic branch
-    of thr_est.R (h==1, L107-110), without small-sample correction.
+    of thr_est.R (h==1, L107-109; the per-regime form is L171-176), without
+    small-sample correction.
 
     Parameters
     ----------
@@ -1593,8 +1587,9 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
     Var(delta_beta) = V[b2,b2] + V[b1,b1] - 2 V[b1,b2]. Treating tau_hat as
     known is justified by Hansen's Lemma A.12 (the slopes are
     asymptotically normal "as if gamma were known"); the threshold's own
-    uncertainty is reported separately, by the LR confidence set of Stage
-    2, rather than folded into this standard error.
+    uncertainty is reported separately, by the stage 2b sets (the HLS
+    grid-bootstrap set, with the Hansen LR set as the comparison), rather
+    than folded into this standard error.
 
     The intercept difference alpha_above - alpha_below is not the
     discontinuity: each intercept is its line's value at q = 0, so the
@@ -1628,15 +1623,15 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
     # coefficients, so Var(J) = g' V g with g = (-1, +1, -tau_hat, +tau_hat)
     # over (alpha1, alpha2, beta1, beta2); one-sided, H1: J > 0.
     #
-    # It is NOT a test for the PRESENCE of a discontinuity. The
+    # It is not a test for the presence of a discontinuity. The
     # unrestricted fit is discontinuous almost surely even when the true function
-    # is continuous (Hidalgo, Lee & Seo 2019, p. 295). Under a KINK -- a
+    # is continuous (Hidalgo, Lee & Seo 2019, p. 295). Under a kink -- a
     # continuous function with a slope change -- the threshold estimate converges
     # at rate n^(-1/3) and is not asymptotically normal (ibid., Prop. 1 and
-    # Remark 1). tau is also treated as KNOWN (Hansen 2000, Lemma A.12); its own
+    # Remark 1). tau is also treated as known (Hansen 2000, Lemma A.12); its own
     # uncertainty is Stage 2b's, not folded in here.
     #
-    # It therefore never reaches a verdict; tests/test_sq2_iut.py checks this.
+    # It therefore never reaches a verdict; tests/test_sq2_method_lock.py checks this.
     g = np.zeros(len(names), dtype=float)
     g[i_a1], g[i_a2] = -1.0, 1.0
     g[i_b1], g[i_b2] = -tau_hat, tau_hat
@@ -1649,7 +1644,7 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
         # Stage 3
         "alpha_below": alpha_below, "alpha_above": alpha_above,
         "beta_below": beta_below, "beta_above": beta_above,
-        # Stage 4A (confirmatory) -- the INTERSECTION-UNION pair
+        # Stage 4A (confirmatory) -- the intersection-union pair
         "delta_beta": delta_beta, "delta_beta_se": se_delta_beta,
         "delta_beta_z": float(z) if np.isfinite(z) else float("nan"),
         "slope_p_one_sided": p_one_sided,
@@ -1840,7 +1835,8 @@ def hansen_kernel_eta_hat_sq(
     no fifth root, unlike the textbook plug-in; it is reproduced as
     distributed, with no floor, substitute rule or fallback. It is not
     dimensionless in q, so the result depends on the units of q
-    (tests/test_sq2_nonpar2.py::TestScaleEquivariance). Validated against
+    (tests/test_sq2_nonpar2.py::TestScaleDiagnostic::
+    test_the_distributed_plug_in_bandwidth_is_NOT_scale_equivariant). Validated against
     Hansen (2000) Section 5: his published 95% LR interval [594, 1794] and
     40 countries inside it, both reproduced.
     """
@@ -1914,7 +1910,7 @@ def hansen_kernel_eta_hat_sq(
             f"Reported as a property of the distributed nonpar=2 formula on this "
             f"data, NOT repaired (no bandwidth floor, no rule substitution, no "
             f"fallback to nonpar=1).",
-            g1=float(np.mean(kh * r1)), g2=float(np.mean(kh * r2)), **common)
+            g1=g1, g2=g2, **common)
     if not (np.isfinite(g1) and np.isfinite(g2)) or g1 <= 0 or g2 <= 0:
         which = []
         if not (np.isfinite(g1) and np.isfinite(g2)):
@@ -1942,8 +1938,8 @@ def estimate_eta_hat_sq(
     nonpar=1, the default and the primary method, is his quadratic
     regression; nonpar=2, a diagnostic, delegates to
     `hansen_kernel_eta_hat_sq`. There is no fallback between them:
-    estimate_outcome_h3 computes both, and the nonpar=2 values appear only
-    under `*_diagnostic_nonpar2` columns.
+    estimate_outcome_h3 computes both, and of the nonpar=2 values only its
+    bandwidth reaches the summary, as eta_diagnostic_nonpar2_bandwidth.
 
     Parameters
     ----------
@@ -2011,8 +2007,8 @@ def estimate_eta_hat_sq(
 
     gh = (gamma_hat - q_mean) / q_sd
     qh = np.array([1.0, gh, gh ** 2])
-    g1 = float(qh @ coef_r1)            # thr_est.R L190
-    g2 = float(qh @ coef_r2)            # thr_est.R L191
+    g1 = float(qh @ coef_r1)            # thr_est.R L191
+    g2 = float(qh @ coef_r2)            # thr_est.R L192
 
     # No fallback. A parabola through non-negative points can still dip below
     # zero at gamma_hat. Then stage 2b fails for this outcome only; another
@@ -2029,7 +2025,7 @@ def estimate_eta_hat_sq(
                 "failure_reason": "quadratic nuisance-scale estimate invalid ("
                                   + ", ".join(which) + ")", "nonpar": ETA_NONPAR_QUADRATIC}
 
-    eta_sq = g2 / g1                    # thr_est.R L206
+    eta_sq = g2 / g1                    # thr_est.R L208
     if not np.isfinite(eta_sq) or eta_sq <= 0:
         return {"eta_hat_sq": float("nan"), "g1": g1, "g2": g2, "ok": False,
                 "failure_reason": "quadratic nuisance-scale estimate invalid "
@@ -2161,25 +2157,8 @@ def lr_sequence_and_ci(
     }
 
 # #####################################################################
-# 4  INCOME TERCILES
+# 4  SHARED INPUTS
 # #####################################################################
-
-
-# Set once by main() so that _income_tercile_masks can find fiar_tract
-# without every caller passing proc_dir. While it is None,
-# _income_tercile_masks raises unless the caller passes local_ok=True.
-_PROC_DIR: str | None = None
-
-
-def _national_income_tercile_cuts(proc_dir: str) -> tuple[float, float]:
-    """Return the project-wide income-tercile cut points.
-
-    The definition lives in core_stats.national_income_tercile_cuts; this
-    wrapper only resolves the file through `tercile_cut_source`, which
-    keeps the cuts national-primary in every pass.
-    """
-    path, _ = tercile_cut_source(proc_dir)
-    return core_stats.national_income_tercile_cuts(path)
 
 
 def shared_input(proc_dir: str, name: str) -> str:
@@ -2203,92 +2182,6 @@ def shared_input(proc_dir: str, name: str) -> str:
     if core_io.run_context().is_primary:
         return os.path.join(proc_dir, name)
     return core_io.primary_input(PROCESSED_DATA_DIR + name)
-
-
-def tercile_cut_source(proc_dir: str) -> tuple[str, dict]:
-    """Return the file the income terciles are cut on, with a manifest block.
-
-    The cuts are national-primary in every pass: the primary run reads
-    proc_dir/fiar_tract_B19013_<BASELINE_YEAR>.parquet, and a pass reads the
-    primary tree's file for the primary baseline year. Otherwise a tract
-    could change band between the two side-by-side intervals only because
-    the cut points moved (docs/decisions_sq4.md, D-J item 3).
-
-    Parameters
-    ----------
-    proc_dir : str
-        The run's data/processed directory.
-
-    Returns
-    -------
-    path : str
-        The fiar_tract file the cuts come from.
-    block : dict
-        Manifest entries recording the source, its scope and the pass role.
-    """
-    ctx = core_io.run_context()
-    if ctx.is_primary:
-        path = os.path.join(
-            proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR))
-        note = "primary run: the cuts come from this run's own baseline file"
-    else:
-        primary_base = min(core_io.primary_years())
-        path = os.path.join(
-            ctx.repo_root, "data", "processed",
-            FIAR_TRACT_FILENAME_TMPL.format(year=primary_base))
-        note = (f"pass run ({ctx.pass_role}): the income-tercile cuts "
-                f"are read from the PRIMARY tree's {primary_base} baseline, so "
-                f"a tract's income band does not depend on which pass looked "
-                f"at it")
-    return path, {
-        "income_tercile_cuts_source":
-            core_io.project_relative(path, ctx.repo_root),
-        "income_tercile_cuts_scope": "national-primary",
-        "income_tercile_cuts_note": note,
-        "pass_role": ctx.pass_role,
-    }
-
-
-def _income_tercile_masks(
-    inc: np.ndarray, w: np.ndarray, *, local_ok: bool = False,
-) -> tuple[dict[str, np.ndarray], float, float]:
-    """Assign tracts to policy-weighted income terciles.
-
-    The terciles of tract median household income (B19013) are weighted by
-    baseline in-force policies, as in 10_SQ2_indicators'
-    assign_income_groups. No stage output calls the function; 10b can reach
-    it after setting _PROC_DIR.
-
-    Raises
-    ------
-    RuntimeError
-        If INCOME_TERCILES_NATIONAL is set, _PROC_DIR is None and
-        `local_ok` is False.
-
-    Notes
-    -----
-    With INCOME_TERCILES_NATIONAL set and _PROC_DIR recorded, the cut points
-    come from the national baseline panel, so a subsample reuses the
-    national dollar cuts. Both branches use core_stats.weighted_quantiles
-    and so share one tie order.
-    """
-    has_inc = np.isfinite(inc)
-    if INCOME_TERCILES_NATIONAL and _PROC_DIR is not None:
-        lo_cut, hi_cut = _national_income_tercile_cuts(_PROC_DIR)
-    elif INCOME_TERCILES_NATIONAL and not local_ok:
-        raise RuntimeError(
-            "_income_tercile_masks: INCOME_TERCILES_NATIONAL is set but _PROC_DIR is None, "
-            "so the one national tercile cut cannot be read. Set tr._PROC_DIR (main() does), "
-            "or pass local_ok=True to cut this sample on its own terciles deliberately.")
-    else:
-        lo_cut, hi_cut = core_stats.weighted_quantiles(
-            inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
-    masks = {
-        "low":    has_inc & (inc <= lo_cut),
-        "medium": has_inc & (inc > lo_cut) & (inc <= hi_cut),
-        "high":   has_inc & (inc > hi_cut),
-    }
-    return masks, float(lo_cut), float(hi_cut)
 
 
 # #####################################################################
@@ -2343,13 +2236,11 @@ CENSORING_CONTROLS: dict[str, list[str]] = {
             f"share_at_max_deductible_{BASELINE_YEAR}"],
 }
 
-# Comparison controls answer "does this control matter here?". CER, which
-# has no censoring control of its own, takes the cap share so that its
-# censoring specification still differs from the bivariate one.
+# The fallback of controls_for for an outcome without a censoring control of
+# its own. Only CER has none; it takes the cap share so that its censoring
+# specification still differs from the bivariate one.
 COMPARISON_CONTROLS: dict[str, list[str]] = {
     "CER": [f"share_at_building_cap_{BASELINE_YEAR}"],
-    "CDI": [],
-    "DII": [f"share_at_building_cap_{BASELINE_YEAR}"],
 }
 
 # The two threshold candidates. Hansen (2000) Section 5
@@ -2486,12 +2377,11 @@ def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
 # rule and no omnibus p-value. The four labels below describe the fitted
 # shape and decide nothing. Each opens with the same marker, so a reader
 # who meets one without context can tell it is not a verdict.
-H3_PATTERN_PREFIX: str = "DESCRIPTIVE (not an H3 verdict): "
+H3_PATTERN_PREFIX: str = "Descriptive (not an H3 verdict): "
 
 # Appended to every pattern that mentions a level shift.
 LEVEL_SHIFT_DESCRIPTIVE_CLAUSE: str = (
-    "this level shift is descriptive because no separate formal continuity test "
-    "is conducted")
+    "this level shift is descriptive and reaches no H3 verdict")
 
 H3_PATTERN_LEVEL_AND_SLOPE: str = (
     H3_PATTERN_PREFIX
@@ -2513,7 +2403,8 @@ H3_PATTERN_NEITHER: str = (
       "does not show the adverse form anticipated by H3")
 
 # A fitted level shift at or below this value, in outcome ratio units, is
-# not called adverse by the descriptive label; it gates no test.
+# not called adverse by the descriptive label or the level-shift note; it
+# gates no test.
 H3_LEVEL_SHIFT_NEGLIGIBLE: float = 1e-4
 
 
@@ -2535,18 +2426,27 @@ def describe_level_shift(level_shift: float,
     -------
     str
         The sentence, with the magnitude in percentage points.
+
+    Notes
+    -----
+    The direction uses the H3_LEVEL_SHIFT_NEGLIGIBLE cut of
+    `describe_threshold_pattern`, so the sentence and the pattern label
+    agree; a shift within the cut of zero is called negligible. The word
+    "nevertheless" marks only an adverse shift without slope evidence.
     """
     if not np.isfinite(level_shift):
         return "Fitted level shift at the estimated threshold: not available."
     pp = outcome_ratio_to_pp(level_shift)
-    direction = "positive" if level_shift > 0 else (
-        "negative" if level_shift < 0 else "zero")
+    direction = ("positive" if level_shift > H3_LEVEL_SHIFT_NEGLIGIBLE else (
+        "negative" if level_shift < -H3_LEVEL_SHIFT_NEGLIGIBLE else "negligible"))
     slope_clause = ("Formal evidence of post-threshold slope steepening is "
                     "detected." if slope_increase_supported else
                     "No formal evidence of post-threshold slope steepening is "
                     "detected.")
+    nevertheless = ("nevertheless "
+                    if direction == "positive" and not slope_increase_supported else "")
     return (f"{slope_clause} The fitted model "
-            f"{'nevertheless ' if not slope_increase_supported else ''}displays a "
+            f"{nevertheless}displays a "
             f"{direction} level shift of approximately {abs(pp):.2f} percentage "
             f"points at the estimated threshold; "
             f"{LEVEL_SHIFT_DESCRIPTIVE_CLAUSE}.")
@@ -2614,9 +2514,15 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
 
 # Carried in every summary row beside the fitted discontinuity.
 LEVEL_SHIFT_INFERENTIAL_STATUS: str = (
-    "DESCRIPTIVE ONLY - no formal continuity/jump test is conducted; the fitted "
-    "level shift carries no p-value, no standard error, no confidence interval "
-    "and no multiplicity correction, and it reaches no H3 verdict")
+    "descriptive: the fitted level shift reaches no H3 verdict; on bivariate rows "
+    "a conditional delta-method jump test is reported in the level_jump_*_jumpspec "
+    "columns (docs/decisions_sq2.md, D-D), which is not a test for the presence "
+    "of a discontinuity and decides nothing")
+
+# What the fitted discontinuity is, beside the jump test of D-D.
+LEVEL_DISCONTINUITY_INFERENCE: str = (
+    "no verdict; conditional jump test in level_jump_*_jumpspec "
+    "(bivariate rows only, docs/decisions_sq2.md, D-D)")
 
 # The jump-test caveat, carried as a column on every row so that it travels
 # with the number.
@@ -2628,7 +2534,7 @@ LEVEL_JUMP_NOTE: str = (
     "estimate converges at rate n^(-1/3) and is not asymptotically normal "
     "(Hidalgo, Lee & Seo 2019, Prop. 1, Remark 1 and p. 295)")
 LEVEL_JUMP_NOTE_CONTROLLED: str = (
-    "NOT COMPUTED for a controlled specification: with controls in the design "
+    "not computed for a controlled specification: with controls in the design "
     "the fitted value at tau depends on where the controls are evaluated, and "
     "this stage fixes no such convention. " + LEVEL_JUMP_NOTE)
 
@@ -2702,7 +2608,9 @@ def compute_weak_id_flags(
     fired = [reasons[k] for k in reasons if flags.get(k)]
     flags["weak_identification_flag"] = bool(fired)
     flags["weak_identification_reason"] = "; ".join(fired) if fired else ""
-    # Problems that make the regime split itself untrustworthy -> verdict D.
+    # Problems that make the regime split itself untrustworthy give the
+    # verdict H3_VERDICT_INSUFFICIENT. All three flags count as such, so this
+    # flag always equals weak_identification_flag.
     flags["weak_identification_hard"] = bool(
         flags["threshold_at_grid_boundary"] or flags["objective_profile_flat"]
         or flags["insufficient_common_support"])
@@ -2769,27 +2677,38 @@ H3_OUTCOME_LABEL: dict[str, str] = {k: GL.label(k, False) for k in ("CER", "CDI"
 # Margin descriptions without counts; _sample_definition_string appends the
 # realised counts, so no string asserts a property the run's data lacks.
 H3_OUTCOME_SAMPLE: dict[str, str] = {
-    "CER": "extensive margin: baseline tracts with >=1 baseline policy",
+    "CER": (f"extensive margin: baseline tracts with >=1 baseline policy, within the "
+            f"FIAR panel (>= {MIN_POLICIES_PER_TRACT} policies in either year, finite FIAR)"),
     "CDI": (f"intensive margin: survivor tracts with >= {MIN_POLICIES_BOTH_YEARS} "
-            f"in-force policies in BOTH {OUTCOME_YEARS[0]} and {OUTCOME_YEARS[1]}"),
+            f"in-force policies in both {OUTCOME_YEARS[0]} and {OUTCOME_YEARS[1]}"),
     "DII": (f"intensive margin: survivor tracts with >= {MIN_POLICIES_BOTH_YEARS} "
-            f"in-force policies in BOTH {OUTCOME_YEARS[0]} and {OUTCOME_YEARS[1]}"),
+            f"in-force policies in both {OUTCOME_YEARS[0]} and {OUTCOME_YEARS[1]}"),
 }
 
 
 def _sample_definition_string(
     outcome: str, n_tracts: int, n_before_completeness_filter: int, n_full_exit_retained: int,
-    threshold_variable: str = "FIAR",
+    threshold_variable: str = "FIAR", n_dropped_controls: int = 0,
 ) -> str:
-    """Build the sample_definition string from the realised counts."""
+    """Build the sample_definition string from the realised counts.
+
+    Notes
+    -----
+    A controlled cell also drops rows with a missing control; when it
+    drops any, the string names that filter and its count.
+    """
     base = H3_OUTCOME_SAMPLE[outcome]
+    q_name = _q_name(threshold_variable)
+    missing = (f"missing outcome, {q_name} or control; {n_dropped_controls:,} of them "
+               f"for a missing control" if n_dropped_controls > 0
+               else f"missing outcome or {q_name}")
     counts = (f"{n_tracts:,} tracts estimated "
               f"(of {n_before_completeness_filter:,} before dropping rows with a "
-              f"missing outcome or {_q_name(threshold_variable)})")
+              f"{missing})")
     if outcome == "CER":
         exit_note = (f"{n_full_exit_retained:,} full-market-exit tracts (CER=1) retained"
                      if n_full_exit_retained > 0
-                     else "NO full-market-exit tracts survive into the estimation sample in "
+                     else "no full-market-exit tracts survive into the estimation sample in "
                           "this run -- CER identified off partial exit only")
         return f"{base}; {counts}; {exit_note}"
     return f"{base}; {counts}"
@@ -2806,7 +2725,7 @@ def _realised_estimand(outcome: str, n_full_exit_retained: int) -> str:
         if n_full_exit_retained > 0:
             return (f"policy-count decline including {n_full_exit_retained:,} complete "
                     f"tract-level exit(s) (CER=1): extensive + intensive margin")
-        return ("proportional policy-count decline ONLY; NO complete tract-level exits are "
+        return ("proportional policy-count decline only; no complete tract-level exits are "
                 "represented (no full-exit tract survives the completeness filter)")
     if outcome == "CDI":
         return "per-policy coverage decline among survivor tracts (intensive margin)"
@@ -2818,14 +2737,6 @@ def _q_name(threshold_variable: str) -> str:
     return GL.label("poverty", False) if threshold_variable == "poverty" else "FIAR"
 
 
-def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
-    """Return the glossary label of an outcome.
-
-    The label asserts no margin; realised_estimand states whether CER keeps
-    complete exits.
-    """
-    return H3_OUTCOME_LABEL[outcome]
-
 # #####################################################################
 # 6  OUTPUT LAYOUT
 # #####################################################################
@@ -2835,8 +2746,8 @@ def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
 # data/processed/. results_dir (output/tables/sq2/primary, version-tracked)
 # holds the summary, the two HLS tables and the manifest; proc_dir holds the
 # per-cell panels, LR profiles and residual diagnostics, which are large
-# figure inputs. Smoke mirrors the layout under data/processed/smoke/, so a
-# smoke run never lands on a citable path.
+# figure inputs. Smoke mirrors the layout and the log under
+# data/processed/smoke/, so a smoke run never lands on a citable path.
 SQ2_RESULTS_SUBDIR: str = os.path.join("output", "tables", "sq2", "primary")
 SMOKE_SUBDIR: str = os.path.join("data", "processed", "smoke")
 
@@ -2873,6 +2784,34 @@ def resolve_out_dirs(mode: str, base_dir: str) -> dict[str, str]:
             for k, p in final.items()}
 
 
+def resolve_log_path(mode: str, base_dir: str) -> str:
+    """Return the path of this stage's log.
+
+    Parameters
+    ----------
+    mode : str
+        "final" or "smoke".
+    base_dir : str
+        Root the log sits under (RUN_ROOT when run as a script).
+
+    Returns
+    -------
+    str
+        LOG_PATH under `base_dir`; under smoke it is mirrored below
+        data/processed/smoke/, so a smoke run cannot replace the final log.
+
+    Raises
+    ------
+    ValueError
+        If `mode` is neither "final" nor "smoke".
+    """
+    if mode not in ("smoke", "final"):
+        raise ValueError(f"mode must be 'smoke' or 'final', got {mode!r}")
+    if mode == "final":
+        return os.path.join(base_dir, LOG_PATH)
+    return os.path.join(base_dir, SMOKE_SUBDIR, LOG_PATH)
+
+
 PAIR_ELIGIBILITY_DELTA_FILENAME = "pair_eligibility_delta.csv"
 
 
@@ -2886,28 +2825,34 @@ THRESHOLD_H3_HLS_GRID_FILENAME = core_io.THRESHOLD_H3_HLS_GRID_TABLE
 HLS_SET_HEADER_COMMENT: str = (
     "# threshold_h3_hls_set.csv - Hidalgo, Lee & Seo (2019) grid-bootstrap "
     "95 % confidence set for the threshold, one row per cell.\n"
-    "# Definitions (author decision 2026-08-23):\n"
-    "#   hls_set_low / hls_set_high  OUTER HULL: min and max of the accepted "
+    "# Definitions:\n"
+    "#   hls_set_low / hls_set_high  outer hull: min and max of the accepted "
     "gamma, the Hansen LR convention already used by tau_ci_low/high. When "
-    "hls_n_components > 1 some gamma between them was REJECTED.\n"
-    "#   hls_set_width_pp            MEASURE of the accepted region: the sum "
-    "of the component widths, NOT hls_set_high - hls_set_low. The two differ "
-    "on a disconnected set and the measure is the honest one.\n"
-    "#   hls_n_components            number of connected components; the "
-    "components themselves are derivable from threshold_h3_hls_grid.csv.\n"
+    "hls_n_components > 1 some gamma between them was rejected.\n"
+    "#   hls_set_width               measure of the accepted region, in the "
+    "units of the threshold variable (a ratio; x 100 for pp): the sum "
+    "of the component widths, not hls_set_high - hls_set_low. The two differ "
+    "on a disconnected set, where only the measure leaves out the rejected "
+    "gaps.\n"
+    "#   hls_n_components            number of connected components of the set "
+    "accepted on the full Stage-2 grid. The components come from that "
+    "acceptance (the route of 13_figures and sq2_slopes); "
+    "threshold_h3_hls_grid.csv holds only the bootstrap grid points, a "
+    "reporting view that reproduces none of the components, the hull and "
+    "the measure.\n"
     "#   mandatory_points_coincident survivors that coincide with a reference-grid "
     "point (or with each other) and are counted once in the union, so that "
-    "G = n_reference + n_survivors - mandatory_points_coincident exactly (X-019).\n"
+    "G = n_reference + n_survivors - mandatory_points_coincident exactly.\n"
     "# Set = {gamma on the full Stage-2 grid : QLR_n(gamma)/xi_hat <= "
-    "interpolated F*_n(0.95|gamma)}; xi_hat once at tau_hat (A.4 READING); "
-    "STEP 2 = V1 (A.5 DEVIATION); bandwidth = 2.344 s_q n^(-1/5) (A.3).\n")
+    "interpolated F*_n(0.95|gamma)}; xi_hat once at tau_hat (algorithm "
+    "document, A.4); STEP 2 = V1 (algorithm document, A.5); bandwidth = "
+    "2.344 s_q n^(-1/5) (A.3).\n")
 
 
 THRESHOLD_H3_MANIFEST_FILENAME = "threshold_h3_manifest.json"
 THRESHOLD_H3_PANEL_TMPL = core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL
 # Residual diagnostics of the final two-regime fit and the per-regime VIF
-# table; 13_figures reads them for the per-regime QQ and Tukey-Anscombe
-# panels.
+# table; both are inspection files that no stage reads.
 THRESHOLD_H3_RESID_DIAG_TMPL = "threshold_h3_residual_diagnostics_{stem}.parquet"
 THRESHOLD_H3_REGIME_VIF_TMPL = "threshold_h3_regime_vif_{stem}.csv"
 # Hansen (2000) concentrated objective over the grid the argmin was taken on:
@@ -2957,8 +2902,7 @@ FINAL_N_BOOT: int = 2000     # final mode: thesis bootstrap draws
 # influence, the regime split and block Moran's I of the residuals; the
 # Moran statistic is a reported caveat, because the primary analysis
 # assumes independent tracts. Normality is not tested, since neither the
-# HC0 normal approximation nor the wild bootstrap assumes Gaussian errors;
-# 13_figures draws per-regime QQ plots from the export as an outlier screen.
+# HC0 normal approximation nor the wild bootstrap assumes Gaussian errors.
 
 def vif(target: np.ndarray, X: np.ndarray) -> float:
     """Return the variance inflation factor of a column given the others.
@@ -3186,16 +3130,18 @@ def _cell_row_header(outcome: str, q_col: str, n_boot: int, seed: int,
     """Return the keys every cell row carries, success or failure."""
     return {
         "outcome": outcome,
-        "outcome_label": _realised_outcome_label(outcome, meta["n_full_exit_retained"]),
+        # The label asserts no margin; realised_estimand states whether CER
+        # keeps complete exits.
+        "outcome_label": H3_OUTCOME_LABEL[outcome],
         "sample_definition": _sample_definition_string(
             outcome, n, meta["n_before_completeness_filter"], meta["n_full_exit_retained"],
-            threshold_variable),
+            threshold_variable, meta.get("n_dropped_controls", 0)),
         "realised_estimand": _realised_estimand(outcome, meta["n_full_exit_retained"]),
         "n_before_completeness_filter": meta["n_before_completeness_filter"],
         "n_full_exit_retained": meta["n_full_exit_retained"],
         "n_tracts": n, "n_counties": int(len(np.unique(c))),
-        "model_specification": MODEL_SPECIFICATION, "weighting": WEIGHTING,
-        "fiar_definition": "CBO",
+        "model_specification": MODEL_SPECIFICATION, "weighting": REGRESSION_WEIGHTING,
+        "fiar_definition": "CBO" if threshold_variable == "FIAR" else "n/a",
         "bootstrap_draws_requested": n_boot, "seed": seed,
         # What was estimated, on the row itself.
         "specification": specification,
@@ -3241,9 +3187,6 @@ def _estimate_cell_stages(outcome: str, y: np.ndarray, q: np.ndarray,
           if eta["ok"] else None)
     eta_diag = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
                                    nonpar=ETA_NONPAR_DIAGNOSTIC)
-    lr_diag = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n,
-                                  eta_diag["eta_hat_sq"])
-               if eta_diag["ok"] else None)
     # Stage 2b primary: the HLS grid-bootstrap set on the same grid; the
     # Hansen LR set above is the comparison (algorithm document, A.9).
     hls = _hls_set_for_cell(y, q, X, grid, sse_seq, tau_hat,
@@ -3258,7 +3201,7 @@ def _estimate_cell_stages(outcome: str, y: np.ndarray, q: np.ndarray,
     weak = compute_weak_id_flags(tau_hat, grid, sse_seq, sse_null, n_low, n_high)
     return {"grid": grid, "grid_existence": grid_existence, "tau_hat": tau_hat,
             "sse_seq": sse_seq, "fit": fit, "eta": eta, "eta_sq": eta_sq,
-            "lr": lr, "eta_diag": eta_diag, "lr_diag": lr_diag, "hls": hls,
+            "lr": lr, "eta_diag": eta_diag, "hls": hls,
             "exist": exist, "rel": rel, "below": below,
             "resid_diag": resid_diag, "n_low": n_low, "n_high": n_high,
             "weak": weak}
@@ -3286,8 +3229,6 @@ def _stage1_and_location_keys(stages: dict[str, Any]) -> dict[str, Any]:
     return {
         # --- STAGE 1: threshold existence -----------------------------
         "existence_p_raw": exist["existence_p"],
-        "existence_supLM": exist["supLM"],
-        "existence_tau_at_sup": exist["tau_at_sup"],
         # --- STAGE 2: threshold location ------------------------------
         "tau_hat": float(stages["tau_hat"]),
         # --- Stage 2b primary: the HLS set, carried for the set table ---
@@ -3331,38 +3272,17 @@ def _hansen_lr_keys(stages: dict[str, Any], y: np.ndarray, n: int) -> dict[str, 
                  or np.isclose(lr["tau_ci_high"], float(grid[-1])))),
         # The outcome's dispersion, against which the jump can be read.
         "outcome_sd": float(np.std(y, ddof=1)) if n > 1 else float("nan"),
-        # --- Stage 2b provenance: which method produced the Hansen set ---
-        "tau_ci_nonpar": ETA_NONPAR_PRIMARY,
-        "tau_ci_eta_method": ETA_METHOD_LABEL[ETA_NONPAR_PRIMARY],
-        "eta_bandwidth": eta.get("hband", float("nan")),
-        "eta_bandwidth_pilot": eta.get("hband_pilot", float("nan")),
-        "eta_n_in_bandwidth": eta.get("n_in_band", -1),
     }
 
 
 def _nonpar2_diagnostic_keys(stages: dict[str, Any]) -> dict[str, Any]:
-    """Return the keys of Hansen's nonpar=2 kernel diagnostic.
+    """Return the key of Hansen's nonpar=2 kernel diagnostic.
 
-    The keys let a reader see what his distributed default does on this
-    data; they are never primary and never a fallback.
+    Its bandwidth lets a reader see what his distributed default does on
+    this data; it is never primary and never a fallback.
     """
-    eta_diag, lr_diag = stages["eta_diag"], stages["lr_diag"]
-    return {
-        "eta_hat_sq_diagnostic_nonpar2": eta_diag["eta_hat_sq"],
-        "eta_diagnostic_nonpar2_ok": bool(eta_diag["ok"]),
-        "eta_diagnostic_nonpar2_failure_reason": eta_diag["failure_reason"],
-        "eta_diagnostic_nonpar2_bandwidth": eta_diag.get("hband", float("nan")),
-        "eta_diagnostic_nonpar2_bandwidth_pilot": eta_diag.get("hband_pilot", float("nan")),
-        "eta_diagnostic_nonpar2_n_in_bandwidth": eta_diag.get("n_in_band", -1),
-        "tau_ci_low_diagnostic_nonpar2": lr_diag["tau_ci_low"] if lr_diag else float("nan"),
-        "tau_ci_high_diagnostic_nonpar2": lr_diag["tau_ci_high"] if lr_diag else float("nan"),
-        "tau_ci_n_accepted_diagnostic_nonpar2": lr_diag["n_accepted_robust"] if lr_diag else 0,
-        "tau_ci_n_components_diagnostic_nonpar2": lr_diag["n_components_robust"] if lr_diag else 0,
-        "tau_ci_disconnected_diagnostic_nonpar2": lr_diag["disconnected_robust"] if lr_diag
-        else False,
-        "tau_ci_covers_full_support_diagnostic_nonpar2": (
-            lr_diag["covers_full_support_robust"] if lr_diag else False),
-    }
+    return {"eta_diagnostic_nonpar2_bandwidth":
+            stages["eta_diag"].get("hband", float("nan"))}
 
 
 def _regime_and_slope_keys(stages: dict[str, Any]) -> dict[str, Any]:
@@ -3406,9 +3326,11 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
     fit, below, lr, grid = stages["fit"], stages["below"], stages["lr"], stages["grid"]
     sse_seq, resid_diag, tau_hat = stages["sse_seq"], stages["resid_diag"], stages["tau_hat"]
     return {
-        # The panel carries the fitted value AND the regime line each tract
+        # The panel carries the fitted value and the regime line each tract
         # sits on, so 13_figures can draw the two fitted equations directly
-        # rather than re-deriving them from coefficients.
+        # rather than re-deriving them from coefficients. Here and in the
+        # *_per_0p1pp_fiar columns, "fiar" names the threshold variable q,
+        # which is poverty_rate in the poverty cells.
         "_panel": pd.DataFrame({
             "unit_id": sub["unit_id"].to_numpy(), "fiar": q, "outcome_value": y,
             "fitted": fit["fitted"], "regime_below": below.astype(int),
@@ -3430,15 +3352,8 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
         **dict(zip(("resid_moran_I", "resid_moran_E", "resid_moran_z",
                     "resid_moran_p"),
                    core_stats.morans_i_block_residuals(fit["resid"], c), strict=True)),
-        # sum_i r_i^2 / (n - k), the residual variance of the unweighted fit.
-        "resid_sigma2_unweighted": resid_diag["sigma2"],
         "resid_leverage_max": float(resid_diag["leverage"].max()),
         "resid_cooks_d_max": float(resid_diag["cooks_d"].max()),
-        "reset_note": ("not computed by design: the threshold IS the modelled "
-                       "nonlinearity, so a pooled-linear RESET would reject "
-                       "where the model is right. Specification is carried by "
-                       "the sup-LM existence test and the switching-restriction "
-                       "Wald test."),
         # The LR profile, one acceptance flag per candidate. When stage 2b
         # failed the LR columns are NaN or False and the SSE curve is still
         # exported.
@@ -3462,7 +3377,6 @@ def _cell_failure_keys(exc: Exception) -> dict[str, Any]:
         "estimation_ok": False,
         "estimation_error": f"{type(exc).__name__}: {exc}",
         "slope_hypothesis": SLOPE_HYPOTHESIS,
-        "bootstrap_draws_valid": 0,
         "weak_identification_flag": True,
         "weak_identification_reason": f"estimation failed ({type(exc).__name__})",
         "weak_identification_hard": True,
@@ -3594,7 +3508,6 @@ def run_h3_analysis(
         r["threshold_supported"] = bool(r["estimation_ok"]
                                         and np.isfinite(r["existence_p_raw"])
                                         and r["existence_p_raw"] < H3_ALPHA)
-        r["slope_hypothesis"] = SLOPE_HYPOTHESIS
         r["slope_increase_supported"] = bool(r["estimation_ok"]
                                              and np.isfinite(r["slope_p_one_sided"])
                                              and r["slope_p_one_sided"] < H3_ALPHA)
@@ -3605,7 +3518,7 @@ def run_h3_analysis(
             and r["beta_above_p_one_sided"] < H3_ALPHA)
         r["multiplicity_correction"] = MULTIPLICITY_CORRECTION
 
-    # --- descriptive pattern + the FIVE-branch verdict ---
+    # --- descriptive pattern + the five-branch verdict ---
     for r in all_rows:
         r["pattern_label"] = (describe_slope_pattern(r["beta_below"], r["beta_above"])
                               if r["estimation_ok"] else "n/a")
@@ -3620,7 +3533,8 @@ def run_h3_analysis(
                                  bool(r["slope_increase_supported"]))
             if r["estimation_ok"] else "n/a")
         # No input of the verdict derives from level_jump_*
-        # (tests/test_sq2_iut.py checks this).
+        # (tests/test_sq2_method_lock.py checks this through assign_h3_verdict's
+        # signature).
         r["outcome_h3_verdict"] = assign_h3_verdict(
             estimation_ok=r["estimation_ok"],
             identification_ok=not r.get("weak_identification_hard", False),
@@ -3681,7 +3595,6 @@ def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
                     "tau_ci_n_accepted", "tau_ci_n_components",
                     "tau_ci_covers_full_support"):
             lr_df[col] = r[col]
-        lr_df["lr_critical_value"] = LR_CRITICAL_VALUE
         lr_df.to_parquet(
             os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(stem=stem)),
             index=False)
@@ -3734,8 +3647,7 @@ def _hls_set_for_cell(
         mandatory = sq2_hls.load_mandatory_points(
             RUN_ROOT, threshold_variable, outcome, specification)
         out = sq2_hls.hls_confidence_set(
-            y, q, X, grid, sse_seq, tau_hat, mandatory, MIN_REGIME_FRAC,
-            seed=cell_seed, b=b)
+            y, q, X, grid, sse_seq, tau_hat, mandatory, seed=cell_seed, b=b)
     # The failures sq2_hls raises on purpose (ValueError, a missing points
     # artefact) and numerical ones are recorded; a programming error raises.
     except (ValueError, OSError, np.linalg.LinAlgError, FloatingPointError,
@@ -3784,9 +3696,10 @@ def _describe_tau_ci(r: dict[str, Any]) -> str:
                 "confidence-set procedure.")
     if r.get("tau_ci_disconnected", False):
         return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
-                f"accepted in {n_comp} DISCONNECTED components. "
+                f"accepted in {n_comp} disconnected components. "
                 f"[{lo:.6f}, {hi:.6f}] is an outer envelope for convenience only "
-                f"-- interior values were REJECTED and it is not an interval.")
+                f"-- some values between the bounds were rejected, so it is not an "
+                f"interval.")
     return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
             f"accepted, forming 1 connected component [{lo:.6f}, {hi:.6f}].")
 
@@ -3811,7 +3724,7 @@ def _report_hls_sets(hls_set: pd.DataFrame) -> None:
         print(f"  {r['threshold_variable']:<8}{r['outcome']:<5}"
               f"{r['specification']:<20}"
               f"hull [{r['hls_set_low']:.4g}, {r['hls_set_high']:.4g}]  "
-              f"measure {r['hls_set_width_pp']:.4g} pp  "
+              f"measure {100 * r['hls_set_width']:.4g} pp  "
               f"{int(r['hls_n_components'])} component(s)  "
               f"G={int(r['G'])}  "
               + ("touches grid bound: " + "+".join(touch)
@@ -3836,10 +3749,12 @@ def build_hls_set_table(all_rows: list[dict[str, Any]]) -> pd.DataFrame:
     -----
     hls_set_low and hls_set_high are the outer hull of the accepted gamma;
     with more than one component some gamma between them was rejected.
-    hls_set_width_pp is the measure of the accepted region, the sum of the
-    component widths. The components themselves are in
-    threshold_h3_hls_grid.csv. The bandwidth is bandwidth_a alone
-    (algorithm document, A.3).
+    hls_set_width is the measure of the accepted region, the sum of the
+    component widths, in the units of the threshold variable. The set, its
+    components included, is accepted on the full Stage-2 grid;
+    threshold_h3_hls_grid.csv holds only the bootstrap grid points and is a
+    reporting view from which the components cannot be derived. The
+    bandwidth is bandwidth_a alone (algorithm document, A.3).
     """
     rows: list[dict[str, Any]] = []
     for r in all_rows:
@@ -3860,7 +3775,7 @@ def build_hls_set_table(all_rows: list[dict[str, Any]]) -> pd.DataFrame:
             "G": h.get("G", 0), "B": h.get("B", 0),
             "hls_set_low": h.get("set_low", float("nan")),
             "hls_set_high": h.get("set_high", float("nan")),
-            "hls_set_width_pp": h.get("width_pp", float("nan")),
+            "hls_set_width": h.get("width", float("nan")),
             "hls_n_components": h.get("n_components", 0),
             "hls_full_support": h.get("full_support", False),
             "hls_touches_floor_low": h.get("touches_floor_low", False),
@@ -3887,7 +3802,8 @@ def build_hls_set_table(all_rows: list[dict[str, Any]]) -> pd.DataFrame:
 def build_hls_grid_table(all_rows: list[dict[str, Any]]) -> pd.DataFrame:
     """Build the HLS grid table, one row per cell and bootstrap grid point.
 
-    The set's components can be derived from this table.
+    The table is a reporting view: the set is accepted on the full Stage-2
+    grid, so its hull, measure and components cannot be derived from it.
 
     Parameters
     ----------
@@ -4031,12 +3947,13 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             "delta_beta_z": r.get("delta_beta_z", nan),
             "slope_p_one_sided": r.get("slope_p_one_sided", nan),
             "slope_increase_supported": r.get("slope_increase_supported", False),
-            # --- STAGE 4B: DESCRIPTIVE fitted-value discontinuity ---------
-            #     No p-value, SE, interval or significance flag, by decision.
+            # --- Stage 4B: descriptive fitted-value discontinuity ---------
+            #     It reaches no verdict; the conditional jump test of D-D
+            #     (bivariate rows) is in the level_jump_*_jumpspec columns.
             "fitted_below_at_tau": r.get("fitted_below_at_tau", nan),
             "fitted_above_at_tau": r.get("fitted_above_at_tau", nan),
             "estimated_level_discontinuity": r.get("estimated_level_discontinuity", nan),
-            "level_discontinuity_inference": "none - descriptive estimate only",
+            "level_discontinuity_inference": LEVEL_DISCONTINUITY_INFERENCE,
             # --- STAGE 5: verdict + descriptive pattern -------------------
             "outcome_h3_verdict": r["outcome_h3_verdict"],
             "pattern_label": r.get("pattern_label", "n/a"),
@@ -4109,6 +4026,8 @@ def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
                     if results[o]["outcome_h3_verdict"] == H3_VERDICT_NO_THRESHOLD]
     no_slope = [o for o in H3_OUTCOMES
                 if results[o]["outcome_h3_verdict"] == H3_VERDICT_NO_SLOPE_INCREASE]
+    not_adverse = [o for o in H3_OUTCOMES
+                   if results[o]["outcome_h3_verdict"] == H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE]
     failed = [o for o in H3_OUTCOMES
               if results[o]["outcome_h3_verdict"] == H3_VERDICT_INSUFFICIENT]
 
@@ -4123,6 +4042,11 @@ def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
         verb = "has" if len(no_slope) == 1 else "have"
         parts.append(f"{', '.join(no_slope)} {verb} a supported threshold but no "
                      f"evidence of slope steepening above it.")
+    if not_adverse:
+        verb = "has" if len(not_adverse) == 1 else "have"
+        parts.append(f"{', '.join(not_adverse)} {verb} a supported threshold and a slope "
+                     f"increase above it, but beta_above is not positive, so deterioration "
+                     f"does not rise with the threshold variable above it.")
     if no_threshold:
         verb = "does" if len(no_threshold) == 1 else "do"
         parts.append(f"{', '.join(no_threshold)} {verb} not support a threshold.")
@@ -4163,13 +4087,13 @@ def print_cell_matrix(summary: pd.DataFrame) -> None:
     print("  " + "-" * 96)
     print("  * = the cell the thesis reports as primary for that outcome "
           "(FIAR candidate, PRIMARY_SPECIFICATION).")
-    print(f"  Stage 4A is an INTERSECTION-UNION test: H3 is supported only when "
-          f"BOTH b_abv p and dbeta p are < {H3_ALPHA}.")
+    print(f"  Stage 4A is an intersection-union test: H3 is supported only when "
+          f"both b_abv p and dbeta p are < {H3_ALPHA}.")
 
     # The jump test, reported apart from the verdict table so it cannot be read
     # as one of its inputs.
-    print("\n  Stage 4B -- level jump J(tau_hat), BIVARIATE ROWS ONLY, "
-          "DESCRIPTIVE + one-sided delta-method p:")
+    print("\n  Stage 4B -- level jump J(tau_hat), bivariate rows only, "
+          "descriptive + one-sided delta-method p:")
     print(f"  {'cand':<8} {'outc':<5} {'specification':<19} {'J (pp)':>10} "
           f"{'SE':>10} {'z':>7} {'p':>9}")
     print("  " + "-" * 76)
@@ -4186,11 +4110,10 @@ def print_cell_matrix(summary: pd.DataFrame) -> None:
               f"{r['level_jump_z_jumpspec']:>7.2f} {jp:>9.4f}")
     print("  " + "-" * 76)
     print(f"  {LEVEL_JUMP_NOTE}")
-    print("  It reaches NO verdict: assign_h3_verdict does not take it.")
+    print("  It reaches no verdict: assign_h3_verdict does not take it.")
 
 
-def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str,
-                     n_boot: int) -> None:
+def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str) -> None:
     """Print the primary H3 console report in stage order.
 
     The report reads stored statistics and recomputes nothing. Stage 2
@@ -4206,8 +4129,6 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str,
         Threshold variable column, named in the design section.
     mode : str
         "final" or "smoke"; smoke output is marked invalid for inference.
-    n_boot : int
-        Not read.
     """
     print(f"\n{'=' * 78}\nH3 -- FIAR thresholds and changes in coverage responses"
           f"{'  [SMOKE -- NOT VALID FOR INFERENCE]' if mode == 'smoke' else ''}\n{'=' * 78}")
@@ -4268,7 +4189,8 @@ def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
     print("\n2. STAGE 2 -- Where is the threshold, and how well is it located?")
     print("   2a  point estimate: tau_hat = argmin SSE(gamma) over the admissible "
           "observed-value grid")
-    print(f"   2b  uncertainty    : {TAU_CI_METHOD}")
+    print("   2b  primary set    : HLS grid-bootstrap set (printed above, one line per cell)")
+    print(f"   2b  comparison set : {TAU_CI_METHOD}")
     print(f"       confidence level {TAU_CI_CONFIDENCE_LEVEL:.2f}, "
           f"critical value c = {LR_CRITICAL_VALUE:.6f}")
     for o in H3_OUTCOMES:
@@ -4281,7 +4203,7 @@ def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
               f"({r.get('n_below', 0):,} tracts below / {r.get('n_above', 0):,} above)")
         if not r.get("tau_ci_ok", False):
             # Only stage 2b failed; everything else about this outcome stands.
-            print(f"      95% LR confidence set: NOT AVAILABLE "
+            print(f"      95% Hansen LR comparison set: not available "
                   f"({r.get('tau_ci_failure_reason', 'unknown')})")
             print( "      tau_hat, the existence test and the slope test are unaffected.")
             continue
@@ -4289,20 +4211,20 @@ def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
         n_cand = r.get("tau_ci_n_candidates", 0)
         n_comp = r.get("tau_ci_n_components", 0)
         if r.get("tau_ci_covers_full_support", False):
-            print( "      95% LR confidence set covers the FULL admissible threshold "
-                   "support;")
-            print(f"      threshold location is NOT localised by the LR criterion "
+            print( "      95% Hansen LR comparison set covers the full admissible "
+                   "threshold support;")
+            print(f"      threshold location is not localised by the LR criterion "
                   f"({n_acc:,}/{n_cand:,} candidates accepted).")
             print(f"      outer bounds [{pct(r['tau_ci_low'])}, {pct(r['tau_ci_high'])}] "
-                  f"are the support itself, NOT a precise interval.")
+                  f"are the support itself, not a precise interval.")
         elif r.get("tau_ci_disconnected", False):
-            print(f"      95% LR accepted set has {n_comp} connected components "
+            print(f"      95% Hansen LR comparison set has {n_comp} connected components "
                   f"({n_acc:,}/{n_cand:,} candidates accepted)")
             print(f"      outer bounds: [{pct(r['tau_ci_low'])}, {pct(r['tau_ci_high'])}]  "
-                  f"-- values in between were REJECTED;")
+                  f"-- some values in between were rejected;")
             print( "      see the LR profile for the exact accepted regions.")
         else:
-            print(f"      Hansen heteroskedastic LR 95% CI: "
+            print(f"      95% Hansen heteroskedastic LR comparison set: "
                   f"[{pct(r['tau_ci_low'])}, {pct(r['tau_ci_high'])}]")
             print(f"      quadratic nuisance scale (nonpar=1), "
                   f"{n_acc:,}/{n_cand:,} candidates accepted, 1 component")
@@ -4346,8 +4268,8 @@ def _report_h3_stage4b(results: dict[str, dict[str, Any]]) -> None:
     """Print section 4B of the report, the fitted values at tau_hat."""
     pp = _report_pp
     print("\n4B. STAGE 4B -- DESCRIPTIVE: fitted values at tau_hat  (outcome pp)")
-    print("    NO inference is attached to these numbers. The discontinuity below is an")
-    print("    ESTIMATED fitted-value difference, NOT a tested or significant jump.")
+    print("    The discontinuity below is an estimated fitted-value difference and")
+    print("    reaches no verdict; the conditional jump test of D-D is reported below.")
     print(f"   {'Outcome':<8} {'fitted below':>14} {'fitted above':>14} {'discontinuity':>15}")
     print("   " + "-" * 56)
     for o in H3_OUTCOMES:
@@ -4377,7 +4299,7 @@ def write_run_manifest(
     git: dict[str, Any], stale: list[dict[str, Any]],
     declared: list[dict[str, Any]],
 ) -> None:
-    """Write the run's reproducibility manifest as JSON (Section 16).
+    """Write the run's reproducibility manifest as JSON.
 
     core_io.stage_manifest builds it, so every stage's manifest has the
     same shape.
@@ -4447,24 +4369,30 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
     Notes
     -----
     The NFIP file and 07b's unit files are the run's own. In a pass the
-    baseline fiar_tract and acs_analysis files and the income-tercile cut
-    file come from the primary tree, without depends_on, because the pass
-    neither rebuilds them nor dates them against its own NFIP extract.
+    baseline fiar_tract and acs_analysis files come from the primary tree,
+    without depends_on, because the pass neither rebuilds them nor dates
+    them against its own NFIP extract. The stage opens neither file: both
+    are transitive inputs through 07b's unit panel, declared for
+    provenance and the staleness guard. A pass also reads the primary
+    tree's unit panel for pair_eligibility_delta.csv; it is optional,
+    because a missing panel gives a NOT COMPARABLE row.
     """
     proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
-    primary = core_io.run_context().is_primary
-    cut = ([] if primary else [core_io.StageInput(
-        path=tercile_cut_source(proc)[0],
-        produced_by="09_SQ1_national.py --income-basis B19013 (primary tree)")])
+    ctx = core_io.run_context()
+    primary = ctx.is_primary
+    primary_panel = ([] if primary else [core_io.StageInput(
+        path=_UNITS.unit_panel_path(ctx.repo_root, tuple(sorted(core_io.primary_years()))),
+        produced_by="07b_tract_units.py (primary tree)", optional=True)])
     return [
         core_io.StageInput(path=nfip, produced_by="03_nfip_filters_applied.py"),
+        # Transitive input: 07b's unit panel carries its values.
         core_io.StageInput(
             path=shared_input(proc, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
             produced_by="09_SQ1_national.py --income-basis B19013",
             depends_on=(nfip,) if primary else ()),
-        *cut,
+        # Transitive input: 07b's unit panel carries its ACS counts.
         core_io.StageInput(
             path=shared_input(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
             produced_by="06_acs_filters_applied.py"),
@@ -4486,6 +4414,7 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
         core_io.StageInput(
             path=os.path.join(run_root or base_dir, sq2_hls.MANDATORY_POINTS_RELPATH),
             produced_by="sq2_hls.py (Part B)", optional=True),
+        *primary_panel,
     ]
 
 
@@ -4561,7 +4490,6 @@ def main(mode: str = "final", n_boot: int | None = None,
         If `mode` is neither "smoke" nor "final".
     """
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
-    global _PROC_DIR  # noqa: PLW0603 - module state set once by main()
     if mode not in ("smoke", "final"):
         raise ValueError(f"mode must be 'smoke' or 'final', got {mode!r}")
     t0 = time.perf_counter()
@@ -4576,7 +4504,6 @@ def main(mode: str = "final", n_boot: int | None = None,
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(results_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
-    _PROC_DIR = proc_dir
 
     # Outputs that match no commit cannot be reproduced, and a stale input
     # describes a sample that no longer exists; both are checked first.
@@ -4587,7 +4514,7 @@ def main(mode: str = "final", n_boot: int | None = None,
     stale = core_io.assert_inputs_not_stale(_stage_inputs, base_dir, force,
                                             "10_SQ2_threshold.py")
 
-    q_col, premium_col = FIAR_DEFINITION_COLS["CBO"]
+    q_col = FIAR_DEFINITION_COLS["CBO"]
     print(f"Script started (mode={mode}, n_boot={n_boot}, spec={MODEL_SPECIFICATION}, "
           f"FIAR=CBO/{q_col}).")
     if mode == "smoke":
@@ -4624,7 +4551,7 @@ def main(mode: str = "final", n_boot: int | None = None,
           f"{os.path.relpath(hls_grid_path, base_dir)}")
     _report_hls_sets(hls_set)
 
-    print_h3_summary(results, q_col, mode, n_boot)
+    print_h3_summary(results, q_col, mode)
     print_cell_matrix(summary)
 
     # Every estimated cell wrote its intermediates, so each is declared; a
@@ -4636,12 +4563,20 @@ def main(mode: str = "final", n_boot: int | None = None,
                   for t in (THRESHOLD_H3_PANEL_TMPL, THRESHOLD_H3_LR_PROFILE_TMPL,
                             THRESHOLD_H3_RESID_DIAG_TMPL, THRESHOLD_H3_REGIME_VIF_TMPL)
                   for st in _written])
+    # The cell matrix: every threshold variable is crossed with every outcome
+    # and both specifications, each with the controls controls_for gives.
     config = {
         "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": MODEL_SPECIFICATION,
-        "weighting": WEIGHTING, "fiar_definition": "CBO", "q_col": q_col,
+        "weighting": REGRESSION_WEIGHTING, "fiar_definition": "CBO",
+        "threshold_candidates": dict(THRESHOLD_CANDIDATES),
+        "specifications": [SPEC_BIVARIATE, SPEC_CENSORING],
+        "controls": {outcome: {spec: controls_for(outcome, spec)
+                               for spec in (SPEC_BIVARIATE, SPEC_CENSORING)}
+                     for outcome in H3_OUTCOMES},
+        "primary_specification": dict(PRIMARY_SPECIFICATION),
         "baseline_year": BASELINE_YEAR, "outcome_years": list(OUTCOME_YEARS),
         "admissibility_rule": ADMISSIBILITY_RULE, "min_regime_frac": MIN_REGIME_FRAC,
-        "grid_max_points": GRID_MAX_POINTS, "controls": [], "alpha": H3_ALPHA,
+        "grid_max_points": GRID_MAX_POINTS, "alpha": H3_ALPHA,
     }
     # The manifest hashes exactly what stage_inputs declares.
     inputs = manifest_inputs(_stage_inputs, base_dir)
@@ -4655,11 +4590,12 @@ def main(mode: str = "final", n_boot: int | None = None,
     warnings = [f"{o}: {results[o].get('estimation_error', '')}"
                 for o in H3_OUTCOMES if not results[o]["estimation_ok"]]
     manifest_path = os.path.join(results_dir, THRESHOLD_H3_MANIFEST_FILENAME)
+    log_path = resolve_log_path(mode, RUN_ROOT)
     write_run_manifest(manifest_path, base_dir, inputs, config,
-                       outputs + [os.path.join(RUN_ROOT, LOG_PATH)],
+                       outputs + [log_path],
                        time.perf_counter() - t0, warnings, git, stale, declared)
     print(f"Saved {THRESHOLD_H3_MANIFEST_FILENAME} (runtime {time.perf_counter() - t0:.1f}s)")
-    print(f"  Log: {LOG_PATH.replace(os.sep, '/')}")
+    print(f"  Log: {os.path.relpath(log_path, RUN_ROOT).replace(os.sep, '/')}")
     print("\nScript finished.")
 
 
@@ -4682,7 +4618,7 @@ if __name__ == "__main__":
                              "was derived from. The manifest records which.")
     args = parser.parse_args()
 
-    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, resolve_log_path(args.mode, RUN_ROOT))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

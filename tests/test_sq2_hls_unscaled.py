@@ -10,14 +10,17 @@ coverage_scaled_first200 is a reproduction check.
 Notes
 -----
 Simulated samples only. tests/fixtures/hls_mc_kernel_golden.json holds the
-kernel path's output captured before the `scale` option existed; results
-are compared exactly (floats round-trip through JSON). Runner writes go to
-tmp_path.
+kernel path's output captured before the `scale` option existed. Results
+are compared through `same`: structure, integers and flags exactly, floats
+to the golden tolerances, because BLAS builds differ in the last digits.
+The random stream position after each call is compared exactly. Runner
+writes go to tmp_path.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import sys
 
@@ -67,6 +70,51 @@ def plain(x):
     return x
 
 
+#: Floats in the golden comparisons agree to these tolerances. The kernel
+#: path goes through BLAS, whose last digits depend on the build, so an exact
+#: pin would tie the suite to the machine the fixture was captured on. The
+#: QLR is n times a difference of two SSEs, so the cancellation leaves an
+#: absolute error near 1e-11 on values close to zero; the absolute
+#: tolerance covers that, and both stay far below any change a code edit
+#: would cause.
+GOLDEN_REL_TOL: float = 1e-9
+GOLDEN_ABS_TOL: float = 1e-9
+
+
+def same(got, want) -> bool:
+    """Compare a result with its golden value, floats to the golden tolerances.
+
+    Parameters
+    ----------
+    got : object
+        The result, after `plain`.
+    want : object
+        The golden value from the fixture.
+
+    Returns
+    -------
+    bool
+        True when the structures match, every int, bool, str and None is
+        equal, and every float agrees to GOLDEN_REL_TOL or GOLDEN_ABS_TOL
+        (NaN matches NaN).
+    """
+    if isinstance(want, dict):
+        return (isinstance(got, dict) and got.keys() == want.keys()
+                and all(same(got[k], want[k]) for k in want))
+    if isinstance(want, list):
+        return (isinstance(got, list) and len(got) == len(want)
+                and all(same(g, w) for g, w in zip(got, want, strict=True)))
+    if isinstance(want, float) or isinstance(got, float):
+        if isinstance(got, bool) or isinstance(want, bool):
+            return False
+        if not isinstance(got, (int, float)) or not isinstance(want, (int, float)):
+            return False
+        if math.isnan(got) or math.isnan(want):
+            return math.isnan(got) and math.isnan(want)
+        return math.isclose(got, want, rel_tol=GOLDEN_REL_TOL, abs_tol=GOLDEN_ABS_TOL)
+    return type(got) is type(want) and got == want
+
+
 def _cell(design, phi, g0, n):
     """Return a Monte Carlo cell specification."""
     return {"design": design, "phi": phi, "gamma0": g0, "n": n}
@@ -84,7 +132,7 @@ class TestKernelGolden:
         res = M.run_cell(g["cell"], seed=M.cell_seed(g["cell"]), r=g["r"],
                          n_boot=NB, **kw)
         res.pop("seconds")
-        assert plain(res) == g["result"]
+        assert same(plain(res), g["result"])
 
     @pytest.mark.parametrize("i", range(len(GOLDEN["run_cell_long"])))
     def test_run_cell_long(self, i):
@@ -94,7 +142,7 @@ class TestKernelGolden:
         res = M.run_cell(g["cell"], seed=M.cell_seed(g["cell"]), r=g["r"],
                          n_boot=NB)
         res.pop("seconds")
-        assert plain(res) == g["result"]
+        assert same(plain(res), g["result"])
 
     @pytest.mark.parametrize("i", range(len(GOLDEN["one_replication"])))
     def test_one_replication(self, i):
@@ -103,7 +151,7 @@ class TestKernelGolden:
         rng = np.random.default_rng(M.cell_seed(c))
         res = M.one_replication(c["design"], c["phi"], c["gamma0"], c["n"], rng,
                                 n_boot=NB)
-        assert plain(res) == g["result"]
+        assert same(plain(res), g["result"])
         assert float(rng.random()) == g["rng_after"]
 
     def test_f_star(self):
@@ -115,25 +163,20 @@ class TestKernelGolden:
             r2 = np.random.default_rng(12)
             F, pin = D._f_star(q, W, y, st["resid"], st["grid"], grids[g["grid"]],
                                st["a"], NB, r2, "V1", "normal", st["coef_hat"])
-            assert plain(F) == g["F"] and pin == g["pin"]
+            assert same(plain(F), g["F"]) and same(plain(pin), g["pin"])
             assert float(r2.random()) == g["rng_after"]
-
-    def test_run_e7(self):
-        g = GOLDEN["run_e7"]
-        rows, _ = D.run_e7(r=g["r"], progress=False, cell=g["cell"], n_boot=NB)
-        assert plain(rows) == g["rows"]
 
     @pytest.mark.parametrize("key", ["run_e7", "run_e7_long"])
     def test_run_e7_long(self, key):
         g = GOLDEN[key]
         rows, _ = D.run_e7(r=g["r"], progress=False, cell=g["cell"], n_boot=NB)
-        assert plain(rows) == g["rows"]
+        assert same(plain(rows), g["rows"])
 
     @pytest.mark.parametrize("key", ["run_e9_cell", "run_e9_cell_long"])
     def test_run_e9_cell(self, key):
         g = GOLDEN[key]
         res = D.run_e9_cell(g["cell"], g["r"], g["variant"], g["law"], n_boot=NB)
-        assert plain(res) == g["result"]
+        assert same(plain(res), g["result"])
 
     def test_the_fixture_was_captured_on_the_pre_switch_source(self):
         assert GOLDEN["captured_at"].startswith("8081334")

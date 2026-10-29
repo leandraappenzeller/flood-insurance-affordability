@@ -3,8 +3,9 @@
 hansen_kernel_eta_hat_sq translates the nonpar==2 branch of the vendored
 hansen/thr_est.R (L193-207), the default of Hansen's distributed code.
 Here it is a diagnostic: the primary Stage-2b scale is the nonpar=1
-quadratic, because this kernel's plug-in bandwidth degenerates on all
-three thesis outcomes (pinned by tests/test_sq2_method_lock.py). The tests
+quadratic (pinned by tests/test_sq2_method_lock.py), because this
+kernel's plug-in bandwidth degenerates on all three thesis outcomes
+(docs/decisions_sq2.md, D7 finding). The tests
 pin that the kernel is reproduced faithfully and never repaired, that
 neither option falls back to the other, and they measure how the
 distributed bandwidth behaves when q is a ratio or in percentage points.
@@ -310,7 +311,7 @@ class TestNoFallbackAndHonestFailure:
         p = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)   # default
         assert k["nonpar"] == 2, "an explicit kernel request must give the kernel"
         assert p["nonpar"] == tr.ETA_NONPAR_PRIMARY == 1, (
-            "the DEFAULT must be the primary method, nonpar=1 since D8")
+            "the default must be the primary method, nonpar=1")
         qd = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                     nonpar=tr.ETA_NONPAR_QUADRATIC)
         assert qd["nonpar"] == 1
@@ -337,16 +338,12 @@ class TestNoFallbackAndHonestFailure:
         tau, _sse, fit = tr.estimate_threshold(y, q, X, grid)
         k = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                    nonpar=tr.ETA_NONPAR_KERNEL)
-        qd = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
-                                    nonpar=tr.ETA_NONPAR_QUADRATIC)
         if k["ok"]:
             pytest.skip("kernel did not degenerate on this synthetic draw")
         assert np.isnan(k["eta_hat_sq"]), "a failed kernel must not carry a value"
         assert k["nonpar"] == 2, "the failure must still be attributed to nonpar=2"
         assert "degenerate" in k["failure_reason"] or "invalid" in k["failure_reason"]
         assert "n_in_band" in k, "the failure must expose why it failed"
-        if qd["ok"]:
-            assert k["eta_hat_sq"] is not qd["eta_hat_sq"]
 
     def test_the_degeneracy_message_names_the_bandwidth_and_the_count(self):
         """Check that the failure reason explains itself without a re-run."""

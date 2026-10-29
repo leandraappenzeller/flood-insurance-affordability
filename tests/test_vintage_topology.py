@@ -258,20 +258,29 @@ class TestTheGate:
         assert eq.VINTAGE_REQUIRES_ALLOCATION in set(rest["vintage_outcome"])
         assert "fail" not in eq.VINTAGE_REQUIRES_ALLOCATION.lower()
 
+
+class TestTheRefusals:
+    """Check the two refusals of the rescue, which raise before any file is read.
+
+    They need neither the Census files nor the ACS frame, so they run in
+    every checkout.
+    """
+
+    _UNUSED_PATH = "unused_crosswalk.txt"
+
     def test_the_gate_refuses_to_run_without_a_topology(self):
-        eq = self._eq()
+        eq = _load_stage("07_acs_nfip_match.py", "_vt_eq_refusal")
         df = pd.DataFrame({"fips11": ["01001020100"], "n_policies": [1.0]})
         with pytest.raises(ValueError, match="requires the topology table"):
-            eq.rescue_vintage_tracts(df, self._acs(), XWALK, True,
-                                     ct_relationship_path=CTREL)
+            eq.rescue_vintage_tracts(df, pd.DataFrame(), self._UNUSED_PATH, True,
+                                     topology=None)
 
     def test_the_withdrawn_median_average_estimator_raises(self):
-        eq = self._eq()
+        eq = _load_stage("07_acs_nfip_match.py", "_vt_eq_refusal")
         df = pd.DataFrame({"fips11": ["01001020100"], "n_policies": [1.0]})
-        topo = core_geo.classify_vintage_topology(XWALK, CTREL)
         with pytest.raises(ValueError, match="area-weighted average"):
-            eq.rescue_vintage_tracts(df, self._acs(), XWALK, False,
-                                     ct_relationship_path=CTREL, topology=topo)
+            eq.rescue_vintage_tracts(df, pd.DataFrame(), self._UNUSED_PATH, False,
+                                     topology=None)
 
 
 def eq_method():
@@ -329,21 +338,15 @@ class TestConnecticutInteraction:
         assert set(rest["fips11"]) == set(ids) - pure
 
 
-@needs_census
-class TestNothingElseMoved:
-    """Check that the rescue bases did not change.
-
-    The tests reach only what is visible without re-running the stage.
-    """
-
+class TestOnlyB19013IsVintageRescued:
+    """Check that B19013 is the only income basis that may be vintage-rescued."""
 
     def test_only_b19013_may_be_vintage_rescued(self):
         eq = _load_stage("07_acs_nfip_match.py", "_vt_bases")
         assert eq.VINTAGE_RESCUE_BASES == frozenset({"B19013"})
         assert "B25119_owner" not in eq.VINTAGE_RESCUE_BASES, (
-            "B25119_owner has no owner-occupied bracket table, so its rescue "
-            "averaged successor MEDIANS by area - an estimator with an "
-            "allocation assumption, which is what this repair removes")
+            "B25119_owner has no bracket table, so an area-weighted median "
+            "average is refused")
 
 
 class TestConsumersOfTheCategoryVocabulary:

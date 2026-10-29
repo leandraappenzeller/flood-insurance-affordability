@@ -253,7 +253,7 @@ class TestDDenominatorAgreement:
     def _units(keys: list[str]) -> pd.DataFrame:
         return pd.DataFrame({"code": keys, "unit_id": keys})
 
-    def test_connecticut_now_agrees(self, tmp_path):
+    def test_harmonised_connecticut_passes_the_guard(self, tmp_path):
         legacy, planning = _one_real_ct_pair()
         path = _nfip_parquet(tmp_path, [legacy, "12086010200"], per_tract=2)
         con = duckdb.connect()

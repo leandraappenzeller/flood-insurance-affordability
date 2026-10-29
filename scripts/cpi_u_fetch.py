@@ -14,7 +14,8 @@ Run::
     python scripts/cpi_u_fetch.py --year YYYY | --verify [--file PATH]
     python scripts/cpi_u_fetch.py --file PATH --append --year YYYY ...
 
-Run --verify before a CPI row is added and before 13 or 15 are re-run.
+Run --verify before a CPI row is added and before 09, 09b, 09f or 15 are
+re-run.
 
 The unauthenticated v1 JSON API ignores startyear/endyear and serves only
 recent years under a success status: asked for 2022, it returned an
@@ -380,7 +381,7 @@ def fetch_bulk(tries: int = 5) -> list[str]:
         except Exception as exc:                          # noqa: BLE001
             last = f"{type(exc).__name__} {getattr(exc, 'code', '')}"
             if attempt < tries - 1:
-                print(f"  {last} — throttled; retrying in {delay:.0f}s")
+                print(f"  attempt failed ({last}); retrying in {delay:.0f}s")
                 time.sleep(delay)
                 delay = min(delay * 2, 300.0)
     raise RuntimeError(
@@ -403,6 +404,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     int
         Exit code: 0 on success, 1 if --verify finds a row that does not
         reproduce or --append refuses to write.
+
+    Raises
+    ------
+    ValueError
+        If the bulk file has no annual-average row for SERIES_ID.
     """
     ap = argparse.ArgumentParser(
         description="Fetch and verify CPI-U annual averages against BLS.")
@@ -430,6 +436,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     rows = parse_bulk(read_bulk_file(args.file) if args.file else fetch_bulk())
     published = {int(r["year"]): float(r["value"])
                  for r in rows if r["period"] == ANNUAL_PERIOD}
+    if not published:
+        raise ValueError(
+            f"the bulk file has no {ANNUAL_PERIOD} (annual average) row for "
+            f"{SERIES_ID}. The annual average is not the mean of the monthly "
+            f"values; refusing to compute one.")
     print(f"annual averages  : {len(published)} years, "
           f"{min(published)}–{max(published)}")
 

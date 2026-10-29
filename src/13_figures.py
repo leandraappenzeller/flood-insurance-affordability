@@ -30,7 +30,7 @@ Appendix placement is a manuscript decision, not a folder. In a pass only
 stems starting with PASS_FIGURE_PREFIXES are drawn; the rest are recorded
 as PASS_SKIPPED.
 
-Every GEOID is padded, cut and joined through core_geo. Tests read this
+Every GEOID is padded and cut through core_geo. Tests read this
 file's text, docstrings included: they pin the _SQ2T_FIG_* assignments,
 the require_clean_working_tree call, one call site of the in-force
 wrapper, and no path literal in a function or GEOID handling outside
@@ -94,7 +94,7 @@ output/tables/sq2/primary/threshold_h3_hls_set.csv
 output/tables/sq2/primary/threshold_h3_summary.csv
     From 10_SQ2_threshold.
 pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet
-    Unknown source.
+    From 03.
 
 Declared per figure in FIGURES (section 12).
 
@@ -347,10 +347,9 @@ def _cols(inp: Input, *columns: str) -> Input:
     return replace(inp, columns=tuple(columns))
 
 
-def _per_year(key: str, inp: Input, years=None) -> dict[str, Input]:
-    """Return one input per year, with {year} filled in its path."""
-    return {f"{key}_{y}": replace(inp, path=inp.path.format(year=y))
-            for y in (YEARS if years is None else years)}
+def _per_year(key: str, inp: Input) -> dict[str, Input]:
+    """Return one input per year of YEARS, with {year} filled in its path."""
+    return {f"{key}_{y}": replace(inp, path=inp.path.format(year=y)) for y in YEARS}
 
 
 # #####################################################################
@@ -421,24 +420,22 @@ _SQ2T_FIG_CANDIDATE = "FIAR"
 _SQ2T_FIG_SPEC = "bivariate"
 
 
+#: The summary columns sq2t_fig2_cer_regime_level_shift reads.
 SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
-    "threshold_supported",
-    "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
     "delta_beta_per_0p1pp_fiar",
     "fitted_below_at_tau_pp", "fitted_above_at_tau_pp",
     "estimated_level_discontinuity_pp",
     "beta_above_p_one_sided", "beta_above_supported",
     "slope_p_one_sided", "slope_increase_supported",
-    "level_jump_p_one_sided_jumpspec",
-    "model_specification", "fiar_definition", "n_tracts",
+    "level_jump_p_one_sided_jumpspec", "n_tracts",
 )
 
 
 # #####################################################################
-# 6  GEOMETRY HELPERS (pure; the caller passes the declared file)
+# 6  GEOMETRY HELPERS (used by 11b, not by any figure here; the readers
+#    read the file the caller passes)
 # #####################################################################
-_CONUS_LON, _CONUS_LAT = (-125.0, -66.5), (24.0, 49.5)
 # AK, HI and the territories: outside every CONUS window.
 _NONCONTIG_FIPS: tuple[str, ...] = ("02", "15", "60", "66", "69", "72", "78")
 
@@ -533,7 +530,9 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         n_supp = int((u["category"] == "suppressed").sum())
         n_vint = int(u["category"].isin(UNMATCHED_VINTAGE_FAMILY).sum())
         n_resc = int((u["category"] == "vintage_rescued").sum())
-        # post-C count, worked backwards: final + everything lost in D and not rescued
+        # Tracts left after 07's policy floor (its step C), worked backwards from
+        # the final sample plus everything the ACS match (07's step D) lost and
+        # did not rescue.
         n_post_c = n_final + n_terr + n_ct + n_supp + (n_vint - n_resc)
         att[yr] = dict(n_raw=n_raw, n_post_c=n_post_c, n_c_rem=n_raw - n_post_c,
                        n_terr=n_terr, n_ct=n_ct, n_supp=n_supp, n_vint=n_vint,
@@ -779,13 +778,13 @@ def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
 # 8  SQ1 FIGURES (group sq1): the static affordability burden
 # #####################################################################
 
-# The FEMA National Risk Index release named in two subtitles. A dataset
-# vintage, not a result: no number in those figures is computed from NRI.
-_NRI_VINTAGE = "v1.20.0"
+#: The source line of the two Choi et al. (2024) comparison figures, printed
+#: with their caption note.
+_CHOI_SOURCE_NOTE: str = ("One dot is one Census tract; income is the ACS 5-year "
+                          "median household income (table B19013).")
 
 
 def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: str,
-                        pin_origin: bool, panel_title_size: "float | None",
                         legend_size: float, ylabel: str, title: str) -> None:
     """Draw tract median income against FIAR, one panel per year.
 
@@ -801,16 +800,12 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
         FIAR column to plot.
     color : str
         Scatter colour.
-    pin_origin : bool
-        Start both axes at 0.
-    panel_title_size : float or None
-        Panel title size; the rcParams default when None.
     legend_size : float
         Legend font size.
     ylabel : str
         Y-axis label.
     title : str
-        Figure title.
+        Figure title, printed as a caption note.
     """
     fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
@@ -833,19 +828,14 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
                 label=f"OLS  r = {r:.2f}, {p_label}")
 
         ax.set_xlabel(f"{GL.label('income', False)} ({GL.USD_THOUSAND})")
-        title_kw = {} if panel_title_size is None else {"fontsize": panel_title_size}
-        ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts", **title_kw)
+        ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts")
         ax.legend(loc="upper right", fontsize=legend_size)
         ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
         ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
-        if pin_origin:
-            # Both data sets start just above zero, so without this neither
-            # origin gets a tick on a figure about burden falling with income.
-            ax.set_xlim(left=0.0)
-            ax.set_ylim(bottom=0.0)
 
     axes[0].set_ylabel(ylabel)
-    fig.suptitle(title, y=1.02)
+    _caption_note(title)
+    _caption_note(_CHOI_SOURCE_NOTE)
     fig.tight_layout()
     _save(fig, out_path)
 
@@ -868,7 +858,7 @@ def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: st
     ylabel : str
         Y-axis label.
     title : str
-        Figure title.
+        Figure title, printed as a caption note.
     """
     palette = {
         "has_contents": (f"{GL.label('contents', False)} > 0", "#e07b39", 0.05),
@@ -908,13 +898,10 @@ def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: st
         ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
 
     axes[0].set_ylabel(ylabel)
-    fig.suptitle(title + "\n(B19013 × NFIP, one dot = one Census tract  |  "
-                 f"FEMA NRI: {_NRI_VINTAGE})", y=1.02)
+    _caption_note(title)
+    _caption_note(_CHOI_SOURCE_NOTE)
     fig.tight_layout()
     _save(fig, out_path)
-
-
-ACS_SPAN_YEARS: int = 5
 
 
 #: The FIAR bands of h1_fiar_policies_by_band, in % of household income: bands
@@ -1168,8 +1155,10 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
     ax.tick_params(axis="y", labelsize=GL.STYLE_TICK)
     ax.legend(fontsize=GL.STYLE_LEGEND, framealpha=0.88, edgecolor="none", loc="lower right")
     ax.spines[["top", "right"]].set_visible(False)
-    foot = (f"Census tracts with at least 10 owner single-family policies in force on "
-            f"31 December, each counted once; {GL.abbr('FIAR')} = tract median premium / ACS "
+    foot = (f"Census tracts with at least {MIN_POLICIES_PER_TRACT} owner single-family "
+            f"policies in force on 31 December ({yr0}: in that year; {yr1}: in that year "
+            f"or in the other analysis year, by 07's cross-year retention), each counted "
+            f"once; {GL.abbr('FIAR')} = tract median premium / ACS "
             f"5-year median household income of the same vintage. Points and bars: median "
             f"with 95 % county-block bootstrap interval. {yr0}: {n_alloc:,} tracts needing a "
             f"2010-to-{yr0} allocation excluded (table 04).")
@@ -1197,7 +1186,7 @@ def _units_merged(units_path: str, geo_keys) -> int:
 # 10a  SQ2 FIGURES: H2 CONTEXT (h2_)
 # #####################################################################
 
-#: Section 4.3, H2 context: the snapshot years shown. All three are read from
+#: Section 4.2, H2 context: the snapshot years shown. All three are read from
 #: the 2024->2025 pass tree's analysis file, the one file that holds the 2025
 #: snapshot; its 2023 and 2024 counts equal the primary file's.
 H2_CONTEXT_YEARS: tuple[int, ...] = (2023, 2024, 2025)
@@ -1388,22 +1377,20 @@ def h3_estimate_is_drawable(row, required: "tuple[str, ...]" = ()) -> bool:
 def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
     """Return the summary row of the drawn cell for one outcome.
 
+    Returns None when the row is not drawable (`h3_estimate_is_drawable`).
+
     Raises
     ------
     ValueError
-        If more than one row carries the stem.
+        If not exactly one row of the outcome carries the drawn cell's stem.
     """
-    sel = summary[summary["outcome"] == outcome]
-    if "intermediates_stem" in sel.columns:
-        want = _sq2t_stem(outcome)
-        owner = sel[sel["intermediates_stem"].astype(str) == want]
-        if len(owner) > 1:
-            raise ValueError(f"{outcome}: {len(owner)} summary rows carry the stem "
-                             f"{want!r}; a stem identifies exactly one cell")
-        sel = owner if len(owner) == 1 else sel
-    if sel.empty:
-        return None
-    row = sel.iloc[0]
+    want = _sq2t_stem(outcome)
+    owner = summary[(summary["outcome"] == outcome)
+                    & (summary["intermediates_stem"].astype(str) == want)]
+    if len(owner) != 1:
+        raise ValueError(f"{outcome}: {len(owner)} summary rows carry the stem "
+                         f"{want!r}; a stem identifies exactly one cell")
+    row = owner.iloc[0]
     if not h3_estimate_is_drawable(row, ("tau_hat",)):
         return None
     return row
@@ -1765,8 +1752,6 @@ HLS_LBL_SET: str = "95 % confidence set"
 HLS_LBL_TILDE: str = "estimate with an imposed kink"
 HLS_LBL_MIN: str = "local minima added to the grid"
 HLS_LBL_HANSEN: str = "95 % set of Hansen (2000)"
-HLS_SPEC_WORDS: dict[str, str] = {"bivariate": "without controls",
-                                  "censoring_controls": "with censoring controls"}
 
 
 def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) -> dict:
@@ -1781,6 +1766,8 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
     ------
     ValueError
         If the set table does not hold exactly one row for the cell.
+    AssertionError
+        If the derived curve or the recomputed set disagrees with the tables.
 
     Notes
     -----
@@ -1801,9 +1788,11 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
 
     at_nodes = np.interp(gsub["gamma_j"].to_numpy(float), gam, qlr)
     d_curve = float(np.max(np.abs(at_nodes - gsub["qlr_scaled"].to_numpy(float))))
-    assert d_curve <= _HLS_TOL, (
-        f"{cell}: the sse-derived QLR/xi disagrees with threshold_h3_hls_grid.csv by "
-        f"{d_curve:.3e} (tolerance {_HLS_TOL:.0e}); n={n}, sse(tau_hat)={sse_tau!r}")
+    # Explicit raises, not assert statements, so the checks hold under python -O.
+    if not d_curve <= _HLS_TOL:
+        raise AssertionError(
+            f"{cell}: the sse-derived QLR/xi disagrees with threshold_h3_hls_grid.csv by "
+            f"{d_curve:.3e} (tolerance {_HLS_TOL:.0e}); n={n}, sse(tau_hat)={sse_tau!r}")
 
     crit = np.interp(gam, gsub["gamma_j"].to_numpy(float), gsub["bootstrap_q95"].to_numpy(float))
     acc = qlr <= crit
@@ -1811,14 +1800,19 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
     hull_lo = float(gam[acc].min()) if acc.any() else float("nan")
     hull_hi = float(gam[acc].max()) if acc.any() else float("nan")
     meas = float(sum(hi - lo for lo, hi, _ in comps))
-    assert hull_lo == float(row.hls_set_low), (
-        f"{cell}: recomputed hull low {hull_lo!r} != table {row.hls_set_low!r}")
-    assert hull_hi == float(row.hls_set_high), (
-        f"{cell}: recomputed hull high {hull_hi!r} != table {row.hls_set_high!r}")
-    assert len(comps) == int(row.hls_n_components), (
-        f"{cell}: recomputed {len(comps)} components != table {int(row.hls_n_components)}")
-    assert meas == float(row.hls_set_width_pp), (
-        f"{cell}: recomputed measure {meas!r} != table {row.hls_set_width_pp!r}")
+    if hull_lo != float(row.hls_set_low):
+        raise AssertionError(
+            f"{cell}: recomputed hull low {hull_lo!r} != table {row.hls_set_low!r}")
+    if hull_hi != float(row.hls_set_high):
+        raise AssertionError(
+            f"{cell}: recomputed hull high {hull_hi!r} != table {row.hls_set_high!r}")
+    if len(comps) != int(row.hls_n_components):
+        raise AssertionError(
+            f"{cell}: recomputed {len(comps)} components != table "
+            f"{int(row.hls_n_components)}")
+    if meas != float(row.hls_set_width):
+        raise AssertionError(
+            f"{cell}: recomputed measure {meas!r} != table {row.hls_set_width!r}")
 
     s = 100.0                                  # proportion -> percent, display only
     col = MARGIN_COLORS.get(cell[0], "#4c72b0")
@@ -1909,7 +1903,7 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
                "mandatory": inputs["mandatory"]}
         d = _hls_panel(ax, sub, cell, legend=False)
         ax.set_title(f"{'abc'[k]}   {GL.cap(GL.label(o, False))}, "
-                     f"{HLS_SPEC_WORDS[SQ2T_PRIMARY_SPEC[o]]}",
+                     f"{GL.label('spec_' + SQ2T_PRIMARY_SPEC[o])}",
                      loc="left", fontsize=GL.STYLE_PANEL)
         notes.append(f"({'abc'[k]}) " + _hls_note(cell, d))
         for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
@@ -2209,7 +2203,8 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
         f"grid-bootstrap set (threshold_h3_hls_set). " + "; ".join(sets) + ".",
         "y clipped to the 1st-99th percentile of each outcome; points outside not shown: "
         + ", ".join(f"{GL.abbr(o)} {d['n_outside']:,}" for o, d in drawn.items())
-        + ". Bin means and LOWESS use every unit.",
+        + f". Bin means use every unit; LOWESS uses every unit within the 1st-99th "
+        f"percentile of {xname}, whatever its y.",
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
     _caption_note(note)
@@ -2367,62 +2362,36 @@ _ATTR_2020 = Input(_BENCH2020_DIR + "sq1_benchmark_04_attrition_2020.csv",
 # The unit map gives each 07b tract unit its county and its member 2020 tracts.
 #: The 2024->2025 pass tree's analysis file: it holds the 2025 snapshot (H2 context).
 _REPLICATION_PAIR = "2024_2025"       # the core_io.PAIR_YEARS key of the replication window
+# The columns the H2 SQL names. The in-force predicate is 07's; its
+# cancellation-date column, read only when 07 excludes cancelled policies, is
+# not declared here.
 _NFIP_PASS = Input(f"pairs/{_REPLICATION_PAIR}/data/processed/"
-                   f"{core_io.NFIP_ANALYSIS_FILENAME}", (), _P03)
+                   f"{core_io.NFIP_ANALYSIS_FILENAME}",
+                   ("totalBuildingInsuranceCoverage", "totalContentsInsuranceCoverage",
+                    "buildingDeductibleCode", "policyEffectiveDate",
+                    "policyTerminationDate"), _P03)
 _UNITS = Input(f"data/processed/tract_units_{min(YEARS)}_{max(YEARS)}.parquet",
-               ("unit_id", "code", "nfip_code", "code_side", "is_merged", "county"), _P07B)
+               ("unit_id", "county", "is_merged"), _P07B)
 
+#: The keys that identify a threshold cell in the SQ2 tables (`_cell_rows`).
+_CELL_KEYS: tuple[str, ...] = ("threshold_variable", "outcome", "specification")
 _SUMMARY = Input(f"output/tables/sq2/primary/{core_io.THRESHOLD_H3_SUMMARY_TABLE}", (), _P10T)
 _HLS_SET = Input(f"output/tables/sq2/primary/{core_io.THRESHOLD_H3_HLS_SET_TABLE}",
-                 ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
-                  "hls_set_high", "hls_set_width_pp", "hls_n_components",
-                  "hls_full_support", "hansen_set_low", "hansen_set_high",
-                  "hansen_set_n_components", "hansen_set_failure_reason"), _P10T)
+                 (*_CELL_KEYS, "tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+                  "hls_set_high", "hls_set_width", "hls_n_components",
+                  "hls_full_support", "hansen_set_low", "hansen_set_high"), _P10T)
 _HLS_GRID = Input(f"output/tables/sq2/primary/{core_io.THRESHOLD_H3_HLS_GRID_TABLE}",
-                  ("gamma_j", "bootstrap_q95", "qlr_scaled"), _P10T)
+                  (*_CELL_KEYS, "gamma_j", "bootstrap_q95", "qlr_scaled"), _P10T)
 _MANDATORY = Input("output/tables/sq2/diagnostics/hls_mandatory_points/"
                    f"{core_io.SQ2_HLS_MANDATORY_POINTS_TABLE}",
-                   ("gamma", "kind"), "sq2_hls.py (Part B mandatory points)")
+                   (*_CELL_KEYS, "gamma", "kind"), "sq2_hls.py (Part B mandatory points)")
 
 #: The two per-cell intermediates of 10, as project-relative path templates.
 _PANEL_PATH_TMPL = f"data/processed/{core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL}"
 _LR_PROFILE_PATH_TMPL = f"data/processed/{core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL}"
 
-#: The regime panels of the drawn cell (FIAR x bivariate), one per outcome.
-_PANEL = {
-    "CER": Input(_PANEL_PATH_TMPL.format(stem="CER_FIAR_bivariate"), (), _P10T),
-    "CDI": Input(_PANEL_PATH_TMPL.format(stem="CDI_FIAR_bivariate"), (), _P10T),
-    "DII": Input(_PANEL_PATH_TMPL.format(stem="DII_FIAR_bivariate"), (), _P10T),
-}
-
-#: The twelve HLS cells, (outcome, threshold variable, specification), with
-#: their Stage-2 SSE profiles.
-_LR_PROFILE = {
-    ("CER", "FIAR", "bivariate"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CER_FIAR_bivariate"),
-    ("CER", "FIAR", "censoring_controls"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CER_FIAR_censoring_controls"),
-    ("CDI", "FIAR", "bivariate"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CDI_FIAR_bivariate"),
-    ("CDI", "FIAR", "censoring_controls"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CDI_FIAR_censoring_controls"),
-    ("DII", "FIAR", "bivariate"):
-        _LR_PROFILE_PATH_TMPL.format(stem="DII_FIAR_bivariate"),
-    ("DII", "FIAR", "censoring_controls"):
-        _LR_PROFILE_PATH_TMPL.format(stem="DII_FIAR_censoring_controls"),
-    ("CER", "poverty", "bivariate"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CER_poverty_bivariate"),
-    ("CER", "poverty", "censoring_controls"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CER_poverty_censoring_controls"),
-    ("CDI", "poverty", "bivariate"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CDI_poverty_bivariate"),
-    ("CDI", "poverty", "censoring_controls"):
-        _LR_PROFILE_PATH_TMPL.format(stem="CDI_poverty_censoring_controls"),
-    ("DII", "poverty", "bivariate"):
-        _LR_PROFILE_PATH_TMPL.format(stem="DII_poverty_bivariate"),
-    ("DII", "poverty", "censoring_controls"):
-        _LR_PROFILE_PATH_TMPL.format(stem="DII_poverty_censoring_controls"),
-}
+#: The regime panel of the drawn CER cell (FIAR x bivariate).
+_PANEL_CER = Input(_PANEL_PATH_TMPL.format(stem="CER_FIAR_bivariate"), (), _P10T)
 
 
 def _unmatched(*columns: str) -> dict[str, Input]:
@@ -2466,11 +2435,10 @@ FIGURES: tuple[Figure, ...] = (
     Figure("tract_corr_income_vs_fiar_choi", "sq1",
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean")),
            functools.partial(draw_income_vs_fiar, fiar_col="FIAR_mean", color="darkorange",
-                             pin_origin=False, panel_title_size=None, legend_size=9,
+                             legend_size=9,
                              ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
                              title=f"Tract-level correlation: {GL.label('income', False)} "
-                                   f"vs the {GL.label('FIAR', False)}, mean premium\n"
-                                   f"(B19013 × NFIP, one dot = one Census tract)")),
+                                   f"vs the {GL.label('FIAR', False)}, mean premium")),
     Figure("tract_corr_income_vs_fiar_choi_by_contents", "sq1",
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean",
                                    "share_with_contents")),
@@ -2494,7 +2462,7 @@ FIGURES: tuple[Figure, ...] = (
                  for o in _SQ2T_OUTCOMES},
               "summary": _cols(_SUMMARY, "outcome", "threshold_variable", "specification",
                                "sample_definition", "tau_hat"),
-              "hls_set": _cols(_HLS_SET, "hls_set_low", "hls_set_high",
+              "hls_set": _cols(_HLS_SET, *_CELL_KEYS, "hls_set_low", "hls_set_high",
                                "hls_n_components", "hls_full_support"),
               "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
              functools.partial(draw_raw_relationship, variable=v))
@@ -2520,17 +2488,17 @@ FIGURES: tuple[Figure, ...] = (
            draw_regime_fits_primary),
     Figure("sq2t_fig2_cer_regime_level_shift", "sq2",
            {"summary": _cols(_SUMMARY, *SQ2T_FIG2_SUMMARY_COLUMNS),
-            "panel_CER": _cols(_PANEL["CER"], "unit_id", "fiar", "fitted", "outcome_value",
+            "panel_CER": _cols(_PANEL_CER, "unit_id", "fiar", "fitted", "outcome_value",
                                "regime_below", "alpha_below", "alpha_above", "beta_below",
                                "beta_above", "tau_hat"),
             "units": _UNITS},
            draw_cer_regime_fit),
     Figure("sq2t_hls_sets_primary", "sq2",
-           {**{f"lr_profile_{o}": Input(_LR_PROFILE[(o, _SQ2T_FIG_CANDIDATE,
-                                                      SQ2T_PRIMARY_SPEC[o])],
-                                        ("gamma", "sse"), _P10T) for o in _SQ2T_OUTCOMES},
+           {**{f"lr_profile_{o}": Input(
+                   _LR_PROFILE_PATH_TMPL.format(stem=_sq2t_primary_stem(o)),
+                   ("gamma", "sse"), _P10T) for o in _SQ2T_OUTCOMES},
             "hls_set": _HLS_SET, "hls_grid": _HLS_GRID, "mandatory": _MANDATORY,
-            "summary": _cols(_SUMMARY, "n_tracts", "intermediates_stem",
+            "summary": _cols(_SUMMARY, *_CELL_KEYS, "n_tracts", "intermediates_stem",
                              "is_thesis_primary_cell")},
            draw_hls_sets_primary),
 )

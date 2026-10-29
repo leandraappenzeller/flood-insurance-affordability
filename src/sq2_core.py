@@ -3,9 +3,9 @@
 The module defines once how a tract's coverage and deductible outcomes are
 aggregated from the in-force NFIP records (with the Connecticut key
 harmonised on request), the six change indicators and their roll-ups, and
-the resampling and rank statistics the indicator stages share. Stages 07b,
-10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 14, two SQ2 diagnostic
-scripts and several test modules use it.
+the resampling and rank statistics the indicator stages share. Stages
+10_SQ2_indicators, 10_SQ2_threshold, 11 and 11b and several test modules
+import it.
 
 Notes
 -----
@@ -364,15 +364,14 @@ INDICATORS: list[str] = list(INDICATOR_META)
 # 4  INDICATOR FORMULAS, the single computation site
 # =============================================================
 # Several stages need the same formulas; a private symbol in one stage that
-# others use would mean loading that stage by path. An FL-vs-AZ CER in 14
-# from a second implementation could differ from the national CER for
-# reasons of code, not of the states.
+# others use would mean loading that stage by path, and a second
+# implementation could give a subgroup indicator that differs from the
+# national one for reasons of code, not of the data.
 #
-# Every consumer (the geo roll-up ratio_of_sums_indicators, both
+# Every consumer (the geo roll-up ratio_of_sums_indicators and both
 # county-cluster bootstraps 10_SQ2_indicators.county_bootstrap and
-# cluster_bootstrap_ci, and the case-study contrasts of 14) routes through
-# indicators_from_component_sums. To add or retire an indicator, edit that
-# function and INDICATORS.
+# cluster_bootstrap_ci) routes through indicators_from_component_sums. To add
+# or retire an indicator, edit that function and INDICATORS.
 #
 # The code is shape-agnostic: numpy arrays (one value per geo unit) and
 # scalar sums (one bootstrap resample) get the same formulas and NaN rules.
@@ -430,7 +429,7 @@ def indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any,
     sums : dict or pandas.DataFrame
         Component sums of the CDI/DII/CTU sample keyed "{col}_y0" and
         "{col}_y1" for col in SUM_COLS. When one sample feeds every
-        indicator (the geo roll-up, the per-state bootstrap), pass the same
+        indicator (the geo roll-up, the subset bootstrap), pass the same
         policy counts here and as `cer_p0`, `cer_p1`.
     dii_sign : float, default DII_SIGN
         Sign of the DII indicators; a parameter only so the formulas can be
@@ -690,16 +689,16 @@ def cluster_bootstrap_ci(sub: pd.DataFrame, cluster_col: str, indicator: str,
     return float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
 
 
-def state_county_bootstrap(panel: pd.DataFrame, mask: pd.Series, indicator: str,
-                           n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
-    """Return a within-state county-cluster bootstrap CI for one indicator.
+def county_cluster_bootstrap_ci(panel: pd.DataFrame, mask: pd.Series, indicator: str,
+                                n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
+    """Return a county-cluster bootstrap CI for one indicator on a row subset.
 
     Parameters
     ----------
     panel : pandas.DataFrame
         Tract panel of component sums.
     mask : pandas.Series
-        Boolean mask of the rows of one state.
+        Boolean mask of any row subset, such as one income group.
     indicator : str
         Indicator name (CER, CDI, ...).
     n_boot : int
@@ -711,7 +710,7 @@ def state_county_bootstrap(panel: pd.DataFrame, mask: pd.Series, indicator: str,
     -------
     tuple of float
         Lower and upper 95% percentile bounds from `cluster_bootstrap_ci`,
-        resampling counties (county_fips) within the state.
+        resampling counties (county_fips) among the rows of the subset.
     """
     return cluster_bootstrap_ci(panel[mask], "county_fips", indicator, n_boot, rng)
 
@@ -774,7 +773,7 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     Non-finite values are stripped from each group before ranking,
     because an indicator is NaN wherever its denominator was zero. This is
     the project's only Mann-Whitney implementation (10_SQ2_indicators,
-    income terciles); 13_figures.py reads the p-values from the CSVs.
+    income terciles).
     """
     x = x[np.isfinite(x)]
     y = y[np.isfinite(y)]

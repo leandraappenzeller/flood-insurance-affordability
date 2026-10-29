@@ -41,7 +41,6 @@ import argparse
 import contextlib
 import json
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -53,6 +52,7 @@ _SRC = os.path.join(REPO_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
+import core_io  # noqa: E402
 from core_io import sha256_file  # noqa: E402 - one copy of the file digest
 
 BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq2_current")
@@ -65,8 +65,8 @@ COPY = "copy"
 HASH_SHAPE = "hash_shape"
 
 # The SQ2 artefact set, project-relative, tables first. A missing entry is an
-# error, because a baseline that describes eleven of twelve artefacts would
-# let the twelfth drift unnoticed.
+# error, because a baseline that misses one artefact would let it drift
+# unnoticed.
 ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("output/tables/sq2/robustness/threshold_h2_year_change.csv", COPY),
     ("output/tables/sq2/primary/sq2_indicators_manifest.json", COPY),
@@ -83,8 +83,8 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("data/processed/dyn_decomposition_tercile_national.csv", COPY),
     ("data/processed/dyn_zone_contrast_national.csv", COPY),
     ("data/processed/dyn_panel_tract.parquet", HASH_SHAPE),
-    # The CHANGE outcomes run on 07b's tract units; dyn_panel_tract.parquet
-    # above is the LEVEL input. 07b's manifest records the unit rule's counts
+    # The change outcomes run on 07b's tract units; dyn_panel_tract.parquet
+    # above is the level input. 07b's manifest records the unit rule's counts
     # (n units, merged, sizes, cross-state).
     ("data/processed/dyn_panel_unit.parquet", HASH_SHAPE),
     ("data/processed/dyn_panel_unit_zone.parquet", HASH_SHAPE),
@@ -126,8 +126,7 @@ def environment_info() -> tuple[dict[str, object], str]:
 
     The function uses core_io.environment_info, which every run manifest
     under output/ uses, so the baseline's environment block is comparable
-    with a run's. This module already imports core_io at load time, so the
-    sys/platform fallback is not reached in practice.
+    with a run's.
 
     Returns
     -------
@@ -136,16 +135,7 @@ def environment_info() -> tuple[dict[str, object], str]:
     source : str
         Where the description came from.
     """
-    src = os.path.join(REPO_ROOT, "src")
-    if src not in sys.path:
-        sys.path.insert(0, src)
-    try:
-        import core_io
-        return core_io.environment_info(), "core_io.environment_info"
-    except (ImportError, AttributeError) as exc:  # an unimportable core_io only
-        return ({"python_version": sys.version.split()[0],
-                 "platform": platform.platform()},
-                f"sys+platform fallback ({type(exc).__name__})")
+    return core_io.environment_info(), "core_io.environment_info"
 
 
 def git_info() -> dict[str, object]:
@@ -197,8 +187,9 @@ def verify_present() -> None:
         raise FileNotFoundError(
             "The SQ2 baseline cannot be captured — these artefact(s) are absent:\n"
             + "\n".join(f"    {m}" for m in missing)
-            + "\nRun the SQ2 chain (10_SQ2_indicators, 10_SQ2_threshold, "
-              "10b_SQ2_robustness) before capturing a baseline.")
+            + "\nRun the stages that write them (07b_tract_units, 09_SQ1_national, "
+              "10_SQ2_indicators, 10_SQ2_threshold, 10b_SQ2_robustness) before "
+              "capturing a baseline.")
 
 
 def describe(path: str) -> dict[str, object]:

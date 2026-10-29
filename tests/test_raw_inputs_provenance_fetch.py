@@ -287,7 +287,7 @@ class TestEmptyRegisterGuard:
                         "--compare-only", "--only", "acs"])
 
         assert "refusing to write an empty register" in str(exc.value)
-        assert "MAIN TREE" in str(exc.value)
+        assert "main tree" in str(exc.value)
         # The register is unchanged.
         assert register.read_text(encoding="utf-8") == before
 
@@ -326,7 +326,7 @@ class TestEmptyRegisterGuard:
 
 class TestStandingNotes:
 
-    def test_the_bls_finding_is_emitted_on_every_run(self):
+    def test_the_bls_finding_is_declared(self):
         """Check that the generator declares the BLS standing note.
 
         A hand-written line in a generated file lasts only until the next

@@ -106,5 +106,5 @@ capture timestamp, the commit and the interpreter, because a baseline is a
 citable-state record and is produced in the author's environment (Python 3.12.13,
 conda-forge win-64 — `docs/decisions_sq1.md`, D9). Until that capture exists the
 directory is absent, and every test in `test_sq2_regression.py` SKIPS with the
-reason `sq2 baseline not yet captured by the author (Phase 2 pending)` — it never
-passes vacuously.
+reason `SQ2 baseline not captured (tests/baseline/sq2_current/MANIFEST.json
+missing)` — it never passes vacuously.

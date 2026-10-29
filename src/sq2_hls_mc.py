@@ -31,6 +31,10 @@ instead of O(B G n k^2); tests/test_sq2_hls_mc.py checks it against a
 per-draw computation. The `scale` option ("kernel", "none", "both") is
 described at SCALES.
 
+In the coverage table, `gated` marks a row that has a published HLS
+comparator, n = 100 included. A.7 gates only the cells at n = 250 and 500
+(GATE_N); the +-0.02 band (TOLERANCE) is a per-cell flag.
+
 Inputs:
 
 docs/sq2_hls_grid_bootstrap_algorithm.md
@@ -74,8 +78,16 @@ B_BOOTSTRAP: int = 399
 N_BOOTSTRAP_GRID: int = 10
 #: A.7 coverage protocol: the three nominal levels of Tables 1-3.
 ZETAS: tuple[float, ...] = (0.90, 0.95, 0.99)
-#: A.7 (author decision): +-0.02 around the published bootstrap coverage.
+#: A.7 (author decision): +-0.02 around the published bootstrap coverage. It
+#: is a per-cell flag, not the gate; the gate is the two limbs below.
 TOLERANCE: float = 0.02
+#: A.7 gates only the published cells at these sample sizes; n = 100 is
+#: reported, not gated.
+GATE_N: tuple[int, ...] = (250, 500)
+#: A.7 gate, limb (i): no gated comparison with |d| above this, at any zeta.
+GATE_MAX_ABS_DIFF: float = 0.04
+#: A.7 gate, limb (ii): the mean signed deviation of each design within +-this.
+GATE_MAX_MEAN_SIGNED: float = 0.01
 
 #: Which statistic the region compares. "kernel" (the default) is A.4 as
 #: validated: xi_hat^-1 QLR_n against the quantiles of xi_hat*^-1 QLR*.
@@ -556,7 +568,7 @@ def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
         xi = H.xi_hat(q, W, delta_hat, resid, float(np.mean(resid ** 2)), gamma_hat, a)
         if not xi["ok"]:
             return {"ok": False, "reason": f"xi_hat: {xi['failure_reason']}",
-                    "a": a, "at_edge": False}
+                    "a": a}
         xi_hat_val = float(xi["xi_hat"])
 
     # QLR_n exactly at gamma_0, not read off the grid: coverage asks whether
@@ -595,14 +607,14 @@ def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
     hits_raw = [bool(qlr_g0 <= float(np.interp(gamma0, bgrid, fraw[:, zi])))
                 for zi in range(len(ZETAS))] if scale != "kernel" else []
     if scale == "none":
-        return {"ok": True, "hits": hits_raw, "a": a, "at_edge": False,
+        return {"ok": True, "hits": hits_raw, "a": a,
                 "n_a3": n * a ** 3, "xi_hat": xi_hat_val, "gamma_hat": gamma_hat,
                 "qlr_g0": qlr_g0}
     hits = []
     for zi in range(len(ZETAS)):
         crit = float(np.interp(gamma0, bgrid, fstar[:, zi]))
         hits.append(bool(qlr_g0 / xi_hat_val <= crit))
-    out = {"ok": True, "hits": hits, "a": a, "at_edge": False,
+    out = {"ok": True, "hits": hits, "a": a,
            "n_a3": n * a ** 3, "xi_hat": xi_hat_val, "gamma_hat": gamma_hat}
     if scale == "both":
         out.update(hits_unscaled=hits_raw, qlr_g0=qlr_g0)
@@ -638,7 +650,7 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
     -------
     dict
         The keys coverage, n_valid, R, the medians of a and n*a^3, c,
-        production_structure, share_at_c_grid_edge, failures, seconds and
+        production_structure, failures, seconds and
         seed. Unless `scale` is "kernel", also "scale" and "n_dropped_xi";
         with "both", "coverage" is the kernel arm and "coverage_unscaled"
         the raw arm over the same valid replications.
@@ -647,7 +659,7 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
     rng = np.random.default_rng(seed)
     hits = np.zeros(len(ZETAS), dtype=int)
     hits_u = np.zeros(len(ZETAS), dtype=int)
-    n_valid, n_edge, avals, reasons = 0, 0, [], {}
+    n_valid, avals, reasons = 0, [], {}
     na3 = []
     prod = bool(cell.get("production_structure", False))
     t0 = time.perf_counter()
@@ -658,7 +670,6 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
         if np.isfinite(res.get("a", np.nan)):
             avals.append(res["a"])
             na3.append(res.get("n_a3", np.nan))
-            n_edge += int(res["at_edge"])
         if not res["ok"]:
             reasons[res["reason"]] = reasons.get(res["reason"], 0) + 1
             continue
@@ -683,7 +694,6 @@ def run_cell(cell: dict[str, Any], seed: int, r: int = R_REPLICATIONS,
         "median_n_a3": float(np.nanmedian(na3)) if na3 else float("nan"),
         "c": float(c),
         "production_structure": prod,
-        "share_at_c_grid_edge": (float(n_edge) / len(avals)) if avals else float("nan"),
         "failures": reasons, "seconds": time.perf_counter() - t0, "seed": seed,
     }
 
@@ -751,7 +761,15 @@ COVERAGE_MANIFEST_RELPATH: str = os.path.join(
 def _rows_for(cell: dict[str, Any], res: dict[str, Any],
               published: list[float] | None,
               block: str = "gated") -> list[dict[str, Any]]:
-    """Build the coverage-table rows of one cell, one per nominal level."""
+    """Build the coverage-table rows of one cell, one per nominal level.
+
+    Notes
+    -----
+    The `gated` column means that the row has a published HLS comparator
+    (`published` is filled), so it is True for all thirty A.7 cells,
+    n = 100 included. A.7 gates only the cells at n = 250 and 500 (GATE_N);
+    `_print_gate_limbs` applies the gate to those rows.
+    """
     rows = []
     for zi, z in enumerate(ZETAS):
         ours = float(res["coverage"][zi])
@@ -781,6 +799,32 @@ def _rows_for(cell: dict[str, Any], res: dict[str, Any],
     return rows
 
 
+def _print_gate_limbs(published_rows: Any) -> None:
+    """Print the two limbs of the A.7 gate over the rows at n = 250 and 500.
+
+    Notes
+    -----
+    `published_rows` is the coverage table restricted to rows with a
+    published comparator. Limb (i) holds when no row at GATE_N deviates by
+    more than GATE_MAX_ABS_DIFF; limb (ii) holds for a design when the mean
+    signed deviation (ours minus published) of its rows at GATE_N lies within
+    +-GATE_MAX_MEAN_SIGNED. Designs are not pooled, because opposite-signed
+    biases would cancel (A.7). The limbs go to the console only; the manifest
+    records the rule.
+    """
+    g = published_rows[published_rows["n"].isin(GATE_N)]
+    signed = g["ours"].astype(float) - g["published"].astype(float)
+    n_ok = int((signed.abs() <= GATE_MAX_ABS_DIFF).sum())
+    print("gate limb (i): %d/%d gated comparisons (n = 250, 500) within +-%.2f  %s"
+          % (n_ok, len(g), GATE_MAX_ABS_DIFF,
+             "pass" if n_ok == len(g) else "fail"))
+    for design, dev in signed.groupby(g["design"]):
+        mean = float(dev.mean())
+        print("gate limb (ii): design %s mean signed deviation %+.4f  %s"
+              % (design, mean,
+                 "pass" if abs(mean) <= GATE_MAX_MEAN_SIGNED else "fail"))
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run the A.7 cells and the large-n checks and write the coverage table.
 
@@ -804,16 +848,12 @@ def main(argv: list[str] | None = None) -> None:
 
     trim = _opt("--trim", float, TRIM_PER_SIDE)
     r_req = _opt("--r", int, R_REPLICATIONS)
-    only = _opt("--cells", str, "")
-    skip_large = "--no-large-n" in argv
-    if only or skip_large:
+    if "--cells" in argv or "--no-large-n" in argv:
         raise SystemExit("sq2_hls_mc: --cells / --no-large-n are refused: the "
                          "coverage table is written whole, and a partial run "
-                         "would replace the committed CSV with a subset (F-31).")
+                         "would replace the committed CSV with a subset.")
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    sys.path.insert(0, os.path.join(base_dir, "src"))
-    import core_io
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
 
     # --- the two assertions that precede any arithmetic -------------------
@@ -824,9 +864,7 @@ def main(argv: list[str] | None = None) -> None:
           % (trim, r_req, B_BOOTSTRAP, N_BOOTSTRAP_GRID))
 
     started = time.time()
-    cells = A7_CELLS if not only else [
-        c for c in A7_CELLS
-        if "%s%d" % (c["design"], c["n"]) in {t.strip() for t in only.split(",")}]
+    cells = A7_CELLS
 
     rows, seeds = [], {}
     for k, cell in enumerate(cells, 1):
@@ -839,53 +877,50 @@ def main(argv: list[str] | None = None) -> None:
         worst = max(abs(res["coverage"][i] - cell["cov"][i])
                     for i in range(len(ZETAS)))
         print("[%2d/%d] %s phi=%-4s %-13s n=%-6d cov %s   pub %s   "
-              "worst |d| %.3f  %s   a~%.4f edge %.2f  %.1f min"
+              "worst |d| %.3f  %s   a~%.4f  %.1f min"
               % (k, len(cells), cell["design"], str(cell["phi"]),
                  cell["gamma0"], cell["n"],
                  "/".join("%.3f" % v for v in res["coverage"]),
                  "/".join("%.3f" % v for v in cell["cov"]),
-                 worst, "PASS" if worst <= TOLERANCE else "FAIL",
-                 res["median_a"], res["share_at_c_grid_edge"],
-                 res["seconds"] / 60.0), flush=True)
+                 worst, "in band" if worst <= TOLERANCE else "flagged",
+                 res["median_a"], res["seconds"] / 60.0), flush=True)
         if res["failures"]:
             print("        replication failures: %r" % (res["failures"],),
                   flush=True)
 
-    if not skip_large and not only:
-        for cell in UNGATED_CELLS:
-            seed = cell_seed(cell)
-            res = run_cell(cell, seed=seed, r=int(cell["R"]), trim=trim)
-            seeds["UNGATED|%s|%s|%d" % (cell["design"], cell["gamma0"],
-                                        cell["n"])] = seed
-            rows.extend(_rows_for(cell, res, None, block="ungated_production"))
-            dev = [res["coverage"][i] - ZETAS[i] for i in range(len(ZETAS))]
-            print("[ungated] A (1,x,q) phi=1/8 3rd quartile n=%-6d "
-                  "cov %s   vs nominal %s   signed %s   a~%.4f n*a^3 %.1f  "
-                  "%.1f min"
-                  % (cell["n"],
-                     "/".join("%.3f" % v for v in res["coverage"]),
-                     "/".join("%.3f" % v for v in ZETAS),
-                     "/".join("%+.3f" % v for v in dev),
-                     res["median_a"], res["median_n_a3"],
-                     res["seconds"] / 60.0), flush=True)
-            if res["failures"]:
-                print("        replication failures: %r" % (res["failures"],),
-                      flush=True)
-
-        seed = cell_seed(LARGE_N_CELL)
-        res = run_cell(LARGE_N_CELL, seed=seed, r=LARGE_N_REPLICATIONS,
-                       trim=trim)
-        seeds["LARGE_N"] = seed
-        rows.extend(_rows_for(LARGE_N_CELL, res, None, block="large_n_setting_c"))
-        print("[large-n] C 3rd quartile n=%d  cov %s   (not gated)   "
-              "a~%.4f edge %.2f  %.1f min"
-              % (LARGE_N_CELL["n"],
+    for cell in UNGATED_CELLS:
+        seed = cell_seed(cell)
+        res = run_cell(cell, seed=seed, r=int(cell["R"]), trim=trim)
+        seeds["UNGATED|%s|%s|%d" % (cell["design"], cell["gamma0"],
+                                    cell["n"])] = seed
+        rows.extend(_rows_for(cell, res, None, block="ungated_production"))
+        dev = [res["coverage"][i] - ZETAS[i] for i in range(len(ZETAS))]
+        print("[ungated] A (1,x,q) phi=1/8 3rd quartile n=%-6d "
+              "cov %s   vs nominal %s   signed %s   a~%.4f n*a^3 %.1f  "
+              "%.1f min"
+              % (cell["n"],
                  "/".join("%.3f" % v for v in res["coverage"]),
-                 res["median_a"], res["share_at_c_grid_edge"],
+                 "/".join("%.3f" % v for v in ZETAS),
+                 "/".join("%+.3f" % v for v in dev),
+                 res["median_a"], res["median_n_a3"],
                  res["seconds"] / 60.0), flush=True)
         if res["failures"]:
             print("        replication failures: %r" % (res["failures"],),
                   flush=True)
+
+    seed = cell_seed(LARGE_N_CELL)
+    res = run_cell(LARGE_N_CELL, seed=seed, r=LARGE_N_REPLICATIONS,
+                   trim=trim)
+    seeds["LARGE_N"] = seed
+    rows.extend(_rows_for(LARGE_N_CELL, res, None, block="large_n_setting_c"))
+    print("[large-n] C 3rd quartile n=%d  cov %s   (not gated)   "
+          "a~%.4f  %.1f min"
+          % (LARGE_N_CELL["n"],
+             "/".join("%.3f" % v for v in res["coverage"]),
+             res["median_a"], res["seconds"] / 60.0), flush=True)
+    if res["failures"]:
+        print("        replication failures: %r" % (res["failures"],),
+              flush=True)
 
     out = pd.DataFrame(rows)
     path = os.path.join(core_io.run_root(), COVERAGE_RELPATH)
@@ -895,14 +930,16 @@ def main(argv: list[str] | None = None) -> None:
 
     gated = out[out["published"] != ""]
     n_pass = int((gated["within_tolerance"] == True).sum())  # noqa: E712
-    print("gate: %d/%d gated rows within +-%.2f" % (n_pass, len(gated),
-                                                    TOLERANCE))
+    print("flag: %d/%d published rows within +-%.2f (a per-cell flag, not "
+          "the gate)" % (n_pass, len(gated), TOLERANCE))
+    _print_gate_limbs(gated)
 
     manifest = core_io.stage_manifest(
         analysis=("HLS grid bootstrap, Part D: Monte Carlo validation of the "
                   "grid bootstrap against the thirty published coverage cells "
-                  "of A.7 (Tables 1-3), plus one un-gated behaviour check at "
-                  "the production sample size"),
+                  "of A.7 (Tables 1-3), plus four ungated checks: setting A "
+                  "with the production structure at n = 2,000, 5,000 and "
+                  "23,000, and setting C at n = 23,000"),
         script="src/sq2_hls_mc.py",
         base_dir=base_dir,
         input_paths=[os.path.join(base_dir, "docs", core_io.HLS_ALGORITHM_DOC)],
@@ -930,9 +967,8 @@ def main(argv: list[str] | None = None) -> None:
                 "null gamma_j, residuals from the STEP 1 fit at gamma_hat. "
                 "Implemented once, in sq2_hls.v1_bootstrap_sample."),
             "bandwidth_rule": (
-                "a = c * 2.344 * s_q * n^(-1/5) with c = %.1f (A.3, 2026-08-21). "
-                "The leave-one-out CV rule is withdrawn; cv_bandwidth is "
-                "retained in sq2_hls but not called." % H.ROT_C),
+                "a = c * 2.344 * s_q * n^(-1/5) with c = %.1f (A.3, 2026-08-21)."
+                % H.ROT_C),
             "estimated_design_per_setting": (
                 "B, C: x_t = (1, q_t)'. A: x_t = (1, x_t)', q_t NOT a regressor "
                 "(Hansen 2000 Sec. 4.2). All coefficients switch. The ungated "
@@ -943,9 +979,8 @@ def main(argv: list[str] | None = None) -> None:
                 "a per-cell flag, not a gate."),
             "ungated_cells": UNGATED_CELLS,
             "cell_seeds": seeds,
-            "large_n_cell": None if (skip_large or only) else LARGE_N_CELL,
-            "large_n_replications": (None if (skip_large or only)
-                                     else LARGE_N_REPLICATIONS),
+            "large_n_cell": LARGE_N_CELL,
+            "large_n_replications": LARGE_N_REPLICATIONS,
             "large_n_gated": False,
             "n_gated_rows": int(len(gated)),
             "n_gated_rows_within_tolerance": n_pass,

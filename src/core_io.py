@@ -6,7 +6,7 @@ artefact, and builds the manifest that records it. It also holds the
 layering rule, the CPI-U reference loader, the file names several modules
 share and the filter-attrition helpers. It knows files, hashes, git, the
 interpreter and the console, and nothing about what a stage computes.
-Every stage, the family cores and the scripts import it.
+Every stage, the family cores and most scripts import it.
 
 Notes
 -----
@@ -16,8 +16,8 @@ functions that need it. When called, helpers read
 data/reference/cpi_u_reference.csv, data/provenance.json, the environment
 files, git and the files a caller hashes. Tests monkeypatch PAIR_YEARS,
 validate_inputs, require_clean_working_tree, load_cpi_u,
-assert_producer_inputs_current, write_table and write_manifest, so stages
-read them through this module at call time.
+assert_producer_inputs_current and table_content_digest, so stages read
+them through this module at call time.
 """
 
 from __future__ import annotations
@@ -341,11 +341,12 @@ def assert_not_primary_tree(path: str, ctx: RunContext | None = None) -> str:
 ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/")
 
 
-#: Stages defined for the primary pass only. The pass chain does not run them,
-#: and paths that merely resolve do not make a design specified for a pass, so
-#: they abort at start. 09 and 09b mix roots; 11b and 11c are outside the pass
-#: chain.
+#: Stages defined for the primary pass only. The pass chain does not run them.
+#: These stages have no design for a pass, even where their paths would
+#: resolve, so they abort at start. 09 and 09b mix roots; 11b and 11c are
+#: outside the pass chain.
 PRIMARY_ONLY_STAGES: tuple[str, ...] = (
+    "04b_acs_race_load",
     "09_SQ1_national",
     "09b_SQ1_robustness",
     "09d_benchmark_appendix",
@@ -509,6 +510,11 @@ def _canonical_column(series: pd.Series) -> pd.Series:
     same content; -0.0 becomes 0.0 and every NaN one canonical NaN. Other
     values become text, with one sentinel for missing values. Integers
     beyond 2**53 lose precision; the project's identifiers are strings.
+
+    Known limitation, kept so that recorded digests stay valid: pyarrow
+    returns a nullable bool column as object in a batch that holds a null
+    and as bool otherwise, so the digest of a table with such a column
+    depends on the batch boundaries (batch_rows).
     """
     import numpy as np
     import pandas as pd
@@ -803,10 +809,13 @@ def tracked_digest(base_dir: str, pathspec: str = "output/tables"
 #     stages       (00-15)                 sit above both
 #
 #     stages 00-15 may import the core layer.
-#     Only these stages import sq1_core: 07b, 09, 09b, 09d, 09e, 13.
-#     Only these stages import sq2_core: 07b, 10_SQ2_threshold,
+#     Only these stages import sq1_core: 07b, 09, 09b, 09d, 09e.
+#     Only these stages import sq2_core: 10_SQ2_threshold,
 #     10_SQ2_indicators, 11, 11b.
 #     Stages never import each other's private symbols.
+#     One exception runs downward: sq2_core loads stage 07_acs_nfip_match.py
+#     (load_sibling) for the in-force predicate, so that family core depends
+#     on a stage.
 #
 # A stage outside SQ1 that imports sq1_core would make SQ1's benchmarks and
 # verdicts reachable, and changeable, from outside SQ1; the same holds for
@@ -967,7 +976,7 @@ def require_clean_working_tree(
     if allow_dirty:
         state["reproducibility_status"] = (
             "DIRTY working tree, permitted by --allow-dirty: the outputs correspond "
-            "to the recorded commit PLUS uncommitted changes and must not be cited "
+            "to the recorded commit plus uncommitted changes and must not be cited "
             "as reproducible from that commit")
         return state
 
@@ -1081,9 +1090,10 @@ def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, obj
     for name in ENVIRONMENT_FILES:
         rec = file_provenance(os.path.join(base_dir, name), base_dir)
         if rec.get("status") == "absent":
-            rec["note"] = ("not captured; see the environment section of README.md "
-                           "for the two commands that produce these files, so the "
-                           "manifest can identify the package versions used")
+            rec["note"] = ("not captured; write the two files with `conda env export "
+                           "--no-builds > environment.yml` (then delete its prefix "
+                           "line) and `conda list --explicit > requirements.lock.txt`, "
+                           "so the manifest can identify the package versions used")
         env.append(rec)
 
     upstream_path = os.path.join(base_dir, PROVENANCE_FILE)
@@ -1095,17 +1105,17 @@ def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, obj
             "status": "absent",
             "path": PROVENANCE_FILE.replace(os.sep, "/"),
             "unrecorded_acquisition_facts": [
-                "the OpenFEMA NFIP download date and dataset version (established "
-                "by 00_nfip_data_load.py, not written down)",
-                "the ACS API call date (established by 04_acs_data_load.py, not "
-                "written down)",
+                "the OpenFEMA NFIP download date and dataset version",
+                "the ACS API call date",
                 "the Census 2020<->2010 tract relationship file's date and download "
-                "source (a manual download)",
+                "source",
             ],
-            "note": ("capturing these is a change to 00 and 04, which are outside "
-                     "the scope of the SQ1 pass that added this block. Until then "
-                     "this manifest can identify the FILES its numbers came from, "
-                     "by digest, but not WHEN those files were obtained."),
+            "note": ("data/provenance.json is absent; run "
+                     "scripts/nfip_v2_provenance_pull.py and "
+                     "scripts/raw_inputs_provenance_fetch.py to record the "
+                     "acquisition facts. Without it this manifest identifies the "
+                     "files its numbers came from, by digest, but not when they "
+                     "were obtained."),
         }
 
     return {
@@ -1227,6 +1237,21 @@ class StageInput:
 TRACKED_REFERENCE_ORIGIN: str = "(version-controlled reference table; nothing to run)"
 
 
+def _producer_hint(produced_by: str) -> str:
+    """Return the remedy for a missing input, as `validate_inputs` prints it.
+
+    Notes
+    -----
+    A producer whose first word is a .py file is a stage, and the hint is
+    its run command. Any other producer is a download or reference note,
+    which is printed as it stands.
+    """
+    words = produced_by.split()
+    if words and words[0].endswith(".py"):
+        return f"run `python src/{produced_by}`"
+    return produced_by
+
+
 def validate_inputs(inputs: Sequence[StageInput], base_dir: str) -> list[dict[str, object]]:
     """Check that every non-optional declared input exists.
 
@@ -1251,7 +1276,7 @@ def validate_inputs(inputs: Sequence[StageInput], base_dir: str) -> list[dict[st
     missing = [i for i in inputs if not i.optional and not os.path.exists(i.path)]
     if missing:
         lines = [f"    {project_relative(i.path, base_dir)}"
-                 f"  <- run `python src/{i.produced_by}`" for i in missing]
+                 f"  <- {_producer_hint(i.produced_by)}" for i in missing]
         raise FileNotFoundError(
             "Missing required input(s):\n" + "\n".join(lines))
 
@@ -1667,7 +1692,9 @@ def figure_hashes(paths: Sequence[str], base_dir: str) -> dict[str, str]:
     """Return the SHA-256 of every figure that exists.
 
     output/figures/ is gitignored, so the manifest is the only record of
-    which PNG a run produced. Every figure writer calls this.
+    which PNG a run produced. 11, 11b, 15 and scripts/stakeholder_map.py
+    call this; 13_figures and sq2_segmented hash their PNGs with
+    `sha256_file` directly.
 
     Parameters
     ----------
@@ -1846,15 +1873,15 @@ def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, f
 # =============================================================
 # 11. ARTEFACT NAMES
 # =============================================================
-# File names that more than one module uses, each defined once; the writer
-# and every reader take the name from here. Names only: which tree a stage
+# File names shared across modules, or kept here with their siblings, each
+# defined once; the writer and every reader take the name from here. Names only: which tree a stage
 # reads from stays with the stage. A template's fields are filled where it
 # is used.
 
 # --- data/raw ---------------------------------------------------------------
 #: The Census 2020 <-> 2010 tract relationship file (07's vintage rescue).
 CROSSWALK_FILENAME: str = "tab20_tract20_tract10_natl.txt"
-#: The FEMA National Risk Index tract table (08, 14).
+#: The FEMA National Risk Index tract table (08).
 NRI_TABLE_FILENAME: str = "NRI_Table_CensusTracts.csv"
 
 # --- data/processed ---------------------------------------------------------
@@ -1902,7 +1929,7 @@ HLS_ALGORITHM_DOC: str = "sq2_hls_grid_bootstrap_algorithm.md"
 # =============================================================
 # 12. FILTER ATTRITION
 # =============================================================
-# Shared by 03, 06, 07 and 10_SQ2_threshold. A stage applies each filter with
+# Shared by 03, 06, 07, 09f and 10_SQ2_threshold. A stage applies each filter with
 # apply_filter, which logs the step, and prints the table once with
 # print_attrition_report, whose parameters cover the stages' formatting.
 

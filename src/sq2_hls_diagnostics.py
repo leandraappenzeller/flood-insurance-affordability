@@ -1,8 +1,8 @@
 """Reproduce the Monte Carlo evidence behind the HLS method decisions.
 
 The script is a diagnostic, not a pipeline stage: only the tests import it
-and nothing downstream reads its tables. The A.3, A.5, A.6, A.7 and A.10
-paragraphs of the algorithm document cite E7, E8 and E9 as the evidence
+and nothing downstream reads its tables. The A.6, A.7 and A.10 paragraphs
+of the algorithm document cite E7, E8 and E9 as the evidence
 for the author's method decisions, and cited evidence must be reproducible
 by someone other than its author. MC-U compares the grid bootstrap with
 and without the kernel scale and applies its decision rule in code.
@@ -68,11 +68,6 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import core_io  # noqa: E402
-
-# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
-# data/processed, output/tables and output/logs move under the pass tree
-# (core_io.run_root).
-RUN_ROOT: str = core_io.run_root()
 import sq2_hls as H  # noqa: E402
 import sq2_hls_mc as M  # noqa: E402
 
@@ -196,7 +191,21 @@ def _step1(y, q, W, c, need_xi=True):
 # ---------------------------------------------------------------------------
 # E7
 # ---------------------------------------------------------------------------
-def e7_grids(q, grid, sse_seq, gamma_hat, y, g_ref=E7_G_REF):
+def _clse_controls(W, q):
+    """Return the columns of `W` that clse_gamma_tilde takes as controls.
+
+    Notes
+    -----
+    clse_gamma_tilde adds the constant and q itself, so both are dropped.
+    For W = [1, q] (designs B and C) no control remains; for W = [1, x]
+    (design A) x remains, as the cell controls do in production.
+    """
+    keep = [j for j in range(W.shape[1])
+            if np.ptp(W[:, j]) > 0 and not np.array_equal(W[:, j], q)]
+    return W[:, keep]
+
+
+def e7_grids(q, grid, sse_seq, gamma_hat, y, g_ref=E7_G_REF, W=None):
     """Build E7's three bootstrap grids for one sample.
 
     Parameters
@@ -213,6 +222,11 @@ def e7_grids(q, grid, sse_seq, gamma_hat, y, g_ref=E7_G_REF):
         Outcome.
     g_ref : int, default E7_G_REF
         Number of reference quantiles.
+    W : numpy.ndarray or None, default None
+        Full regressor matrix of the sample. Its columns other than the
+        constant and q enter gamma_tilde as controls, as in production.
+        None fits gamma_tilde without controls, which is exact when
+        W = [1, q].
 
     Returns
     -------
@@ -223,7 +237,8 @@ def e7_grids(q, grid, sse_seq, gamma_hat, y, g_ref=E7_G_REF):
     """
     g0 = M.bootstrap_grid(grid)
     g1 = np.unique(np.concatenate([g0, [gamma_hat]]))
-    clse = H.clse_gamma_tilde(y, q, np.empty((q.size, 0)), grid)
+    X = np.empty((q.size, 0)) if W is None else _clse_controls(W, q)
+    clse = H.clse_gamma_tilde(y, q, X, grid)
     gamma_tilde = float(clse["gamma_tilde"])
     ref = H.build_reference_grid(grid, g_ref)
     groups: dict[int, list[int]] = {}
@@ -266,7 +281,7 @@ def _e7_replications(cell, r, c, n_boot, scale="kernel",
         curve = {"kernel": raw_curve / st["xi"], "none": raw_curve}
         T = {"kernel": raw_T / st["xi"], "none": raw_T}
         step = float(np.mean(np.diff(grid)))
-        built = e7_grids(q, grid, sse, st["gamma_hat"], y)
+        built = e7_grids(q, grid, sse, st["gamma_hat"], y, W=W)
         rec = {}
         for name in E7_GRID_ORDER:
             bg = built[name]

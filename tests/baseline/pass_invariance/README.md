@@ -14,12 +14,9 @@ blocks); §7 (never assert a file hash) is kept — see the test module's docstr
 This directory stays tracked, with this README only, so the old location explains
 itself. Nothing placed here arms anything.
 
-**Who measures the pins:** the author, from the final primary runs:
-`scripts/c20_measure_pins.py` for the pins C20 moved or created (CL-4.7), and
-`scripts/d2_author_steps.py repin` for the two summary tables (D2); both scripts
-were deleted in CL-5.3 (2026-10-28) and are in the history before that commit. An artefact
-without a pin skips with its reason, and `test_the_baseline_directory_is_declared`
-prints when nothing is armed.
+**Who measures the pins:** the author, from the final primary runs, with
+`fingerprint(path, key)` in `tests/test_pass_invariance.py`; its `per_column`
+entry shows which columns moved. An artefact without a pin skips with its reason.
 
 The 13 pins as `PINS` holds them today, with the row key each is measured on:
 

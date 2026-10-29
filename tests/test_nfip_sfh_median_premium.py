@@ -78,7 +78,7 @@ def extract(tmp_path) -> str:
     str
         Path of the parquet file, with forward slashes.
     """
-    rows = [_row(c) for c in (100, 200, 300)]                    # median 200
+    rows = [_row(c) for c in (100, 200, 300)]                    # with 150 below: median 175
     rows += [_row(150, buildingDescriptionCode=None)]            # kept (NULL)
     rows += [_row(9000, condominiumCoverageTypeCode="U"),        # condo
              _row(9000, rentalPropertyIndicator=True),           # rental

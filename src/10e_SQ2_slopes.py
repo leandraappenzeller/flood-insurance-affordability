@@ -2,12 +2,13 @@
 
 10_SQ2_threshold.py reports the two regime slopes at tau_hat, and tau_hat
 has a confidence set around it (Stage 2b, Hidalgo-Lee-Seo) that is wide
-and disconnected on several cells. Scope A refits the production model at
-every gamma the set accepts, so a reader can see whether the reported
+and disconnected on several cells. The sweep refits the production model
+at every gamma the set accepts, so a reader can see whether the reported
 slope pattern is a property of the set or of the point. The stage assigns
-no verdict and restates none: 10 decides the H3 verdicts once, and Scope
-A's two shares are descriptive sensitivity over candidate thresholds. It
-writes the slopes per accepted gamma, a summary per cell and a manifest.
+no verdict and restates none: 10 decides the H3 verdicts once, and the
+sweep's two shares are descriptive sensitivity over candidate thresholds.
+It writes the slopes per accepted gamma, a summary per cell and a
+manifest.
 
 Notes
 -----
@@ -202,12 +203,12 @@ def _summary_row_for(summary: pd.DataFrame, key: tuple,
 
 
 # #####################################################################
-# 3  SCOPE A
+# 3  SWEEP OVER THE ACCEPTED SET
 # #####################################################################
 
-def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
-                 inputs: dict[str, Any], proc_dir: str,
-                 results_dir: str) -> dict[str, Any]:
+def _run_sweep(tr: Any, hls_mod: Any, df: pd.DataFrame,
+               inputs: dict[str, Any], proc_dir: str,
+               results_dir: str) -> dict[str, Any]:
     """Refit every accepted gamma of every cell and write both tables.
 
     Raises
@@ -216,7 +217,7 @@ def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
         If a refit over the accepted set fails.
     """
     summary, hls_set, hls_grid = inputs["summary"], inputs["hls_set"], inputs["hls_grid"]
-    print("\n%s\nSCOPE A: slopes over the HLS accepted set, %d cells\n%s"
+    print("\n%s\nSLOPES OVER THE HLS ACCEPTED SET, %d cells\n%s"
           % ("=" * 70, len(hls_set), "=" * 70))
     over_set_frames: list[pd.DataFrame] = []
     summary_rows: list[dict[str, Any]] = []
@@ -321,11 +322,11 @@ def manifest_input_paths(tr: Any, inputs: dict[str, Any], nfip_path: str,
 
 
 def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
-                    results_dir: str, scope_a: dict[str, Any],
+                    results_dir: str, sweep: dict[str, Any],
                     git: dict[str, Any], tr: Any, t0: float) -> None:
     """Write the stage manifest, with every output declared."""
-    slopes_summary, over_all = scope_a["slopes_summary"], scope_a["over_all"]
-    pin_worst = scope_a["pin_worst"]
+    slopes_summary, over_all = sweep["slopes_summary"], sweep["over_all"]
+    pin_worst = sweep["pin_worst"]
     runtime = time.perf_counter() - t0
     input_paths = manifest_input_paths(tr, inputs, nfip_path, proc_dir)
 
@@ -334,22 +335,21 @@ def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
         analysis=ANALYSIS_NAME,
         script="10e_SQ2_slopes.py",
         base_dir=BASE_DIR,
-        input_paths=[p for p in input_paths if os.path.exists(p)],
+        input_paths=input_paths,
         outputs=[core_io.project_relative(p, BASE_DIR)
-                 for p in (scope_a["over_path"], scope_a["ssum_path"])],
+                 for p in (sweep["over_path"], sweep["ssum_path"])],
         runtime_seconds=runtime,
         git=git,
         seed=None,
         extra={
-            **core_io.primary_reads_extra(
-                [p for p in input_paths if os.path.exists(p)]),
-            "role": ("Scope A: the production slopes refitted at every gamma the "
+            **core_io.primary_reads_extra(input_paths),
+            "role": ("The production slopes refitted at every gamma the "
                      "HLS confidence set accepts, with the envelope and two "
                      "DESCRIPTIVE shares. It neither recomputes nor restates "
                      "any H3 verdict."),
             "accepted_set_definition": (
-                "acceptance on the FULL Stage-2 grid, rebuilt by the 13_figures "
-                "Part E route and pinned exactly (==) against "
+                "acceptance on the FULL Stage-2 grid, rebuilt by the route of "
+                "13_figures._hls_curve and pinned exactly (==) against "
                 "threshold_h3_hls_set.csv hull, measure and component count; the "
                 "49-point threshold_h3_hls_grid.csv is a reporting view"),
             "tau_hat_pin": {
@@ -358,13 +358,13 @@ def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
                 "worst_abs_diff": {k: float(v) for k, v in pin_worst.items()},
                 "counts_compared_exactly": ["n_below", "n_above"],
             },
-            "scope_a": {
+            "sweep": {
                 "n_cells": int(len(slopes_summary)),
                 "n_rows": int(len(over_all)),
                 "n_accepted_gamma_total": int(len(over_all)),
                 "shares_are": ("descriptive sensitivity over the accepted set; "
                                "NOT inference"),
-                "randomness": "none; Scope A is deterministic",
+                "randomness": "none; the sweep is deterministic",
             },
             "tracked_digest": digest,
         },
@@ -379,7 +379,7 @@ def _write_manifest(inputs: dict[str, Any], nfip_path: str, proc_dir: str,
 def _print_report(ssum: pd.DataFrame) -> None:
     """Print the slope envelope of each cell."""
     print("\n%s" % ("=" * 108))
-    print("SCOPE A -- SLOPE ENVELOPE OVER THE HLS ACCEPTED SET (descriptive; no "
+    print("SLOPE ENVELOPE OVER THE HLS ACCEPTED SET (descriptive; no "
           "verdict is recomputed here)")
     print("=" * 108)
     print("  %-8s%-5s%-19s%8s%6s  %-22s%-22s%8s%8s"
@@ -408,8 +408,8 @@ def _print_report(ssum: pd.DataFrame) -> None:
 def main(allow_dirty: bool = False) -> None:
     """Run the sweep from 10's tables to the manifest.
 
-    The steps are: read 10's tables, rebuild the frame, run Scope A, print
-    the report and write the manifest.
+    The steps are: read 10's tables, rebuild the frame, refit the slopes over
+    each accepted set, print the report and write the manifest.
 
     Parameters
     ----------
@@ -435,11 +435,11 @@ def main(allow_dirty: bool = False) -> None:
     print("\n%s\nRebuilding the panel (10's own builders)\n%s" % ("=" * 70, "=" * 70))
     df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
 
-    scope_a = _run_scope_a(tr, hls_mod, df, inputs, proc_dir, results_dir)
+    sweep = _run_sweep(tr, hls_mod, df, inputs, proc_dir, results_dir)
 
-    _print_report(scope_a["slopes_summary"])
+    _print_report(sweep["slopes_summary"])
 
-    _write_manifest(inputs, nfip_path, proc_dir, results_dir, scope_a, git, tr, t0)
+    _write_manifest(inputs, nfip_path, proc_dir, results_dir, sweep, git, tr, t0)
 
 
 if __name__ == "__main__":

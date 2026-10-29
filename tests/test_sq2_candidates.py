@@ -5,8 +5,9 @@ variable, poverty_rate, beside FIAR (Appendix G.1), so
 threshold_h3_summary.csv has a threshold_variable column and 12 rows
 (2 candidates x 3 outcomes x 2 specifications). The panel is 07b's tract
 units, and a unit's poverty_rate comes from the summed ACS counts of its
-2020 member tracts, so the poverty candidate runs on the same units as
-FIAR; the last test pins that.
+2020 member tracts, so the poverty candidate should run on the same units
+as FIAR. The last test checks only that the two use the same number of
+units; the unit sets and the summing rule need data/processed.
 
 Notes
 -----
@@ -48,7 +49,7 @@ def tr():
 def _read(path: str) -> pd.DataFrame:
     """Read a CSV table, or skip the test when it is absent."""
     if not os.path.exists(path):
-        pytest.skip(f"{os.path.basename(path)} absent; run 10 first")
+        pytest.skip(f"{os.path.basename(path)} absent; run 10_SQ2_threshold first")
     return pd.read_csv(path)
 
 
@@ -103,10 +104,11 @@ def test_each_candidate_column_matches_its_declared_source(summary, tr):
         assert (rows["threshold_variable_column"] == col).all()
 
 
-def test_the_poverty_candidate_runs_on_the_same_units(summary):
-    """Check that the poverty candidate uses exactly FIAR's units.
+def test_the_poverty_candidate_runs_on_the_same_number_of_units(summary):
+    """Check that the poverty candidate uses as many units as FIAR.
 
-    Every unit has a poverty rate from summed counts, so n_tracts agrees.
+    Equal counts are necessary for equal unit sets, not sufficient: two
+    different sets of the same size also pass.
     """
     f = summary[(summary["threshold_variable"] == "FIAR")
                 & (summary["specification"] == "bivariate")].set_index("outcome")

@@ -122,15 +122,17 @@ def _module_path(stage: str) -> str:
 # The src/ files with the uniform header that are not in MODULES, and why.
 NOT_INDEXED: dict[str, str] = {
     "01_nfip_explore": "prints evidence only: no stage_inputs, no manifest",
-    "sq2_build_durlauf_johnson": "one-off converter (hansen/ -> data/reference/); no "
-                                 "manifest - sq2_validate_hansen records both files",
+    "sq2_build_durlauf_johnson": "one-off converter (hansen/ -> data/reference/) "
+                                 "outside the stage chain; sq2_validate_hansen "
+                                 "records both files",
     "sq2_core": "library", "sq2_slopes": "library behind 10e_SQ2_slopes",
     "core_geo": "library", "core_io": "library", "core_stats": "library",
     "labels": "library", "nfip_universes": "library", "sq1_core": "library",
 }
-# Corrections to the committed record, each under a finding in FINDINGS. The
-# code already writes the corrected record, so a correction stays only until
-# the stage's next run rewrites the manifest it corrects.
+# Corrections to the committed record. FINDING_OF names the finding in
+# FINDINGS behind each corrected stage. A correction for a stage whose code is
+# fixed stays until the stage's next run rewrites the manifest it corrects; a
+# correction for a format the code still writes stays as long as that format.
 #
 # Inputs a stage reads that its manifest does not record and that it has no
 # stage_inputs() to declare.
@@ -154,31 +156,27 @@ EXTRA_OUTPUTS: dict[str, tuple[str, ...]] = {
 }
 # The same, for outputs of the primary run only.
 EXTRA_OUTPUTS_PRIMARY: dict[str, tuple[str, ...]] = {}
-# Where the declarations and manifests missed what the code does, each fixed
-# in code and realised in the record by the stage's next run;
-# docs/data_flow.md lists them.
+# Where a committed manifest misses what the code does, one entry per
+# finding; docs/data_flow.md lists them with the stages they correct.
 FINDINGS: dict[str, str] = {
-    "D4.6-1": "07's manifest /outputs globbed matched_tract_*.parquet only; "
-              "fiar_unmatched_tracts_<basis>.csv and fiar_sample_counts_<basis>.csv "
-              "were written but not listed. D4.8: 07.manifest_outputs",
-    "D4.6-2": "reads that no declaration covered: 03b Part E (nfip_sfh_primary, "
-              "cpi_u_reference); 07b's unit files through 10's build_base_panel in 10, "
-              "10b, 10d, 10e and sq2_hls; the HLS mandatory points in 10 and 10b "
-              "(_hls_set_for_cell); 09c's inputs in 14 (run_dose_response); the "
-              "feasibility table in 15. D4.8: declared in stage_inputs (03b, 10 and "
-              "through it 10b, 14, 15) or recorded through 10's unit_file_paths "
-              "(10d, 10e, sq2_hls)",
-    "D4.6-3": "04's /outputs globbed data/raw/acs_*.parquet and so listed 04b's B01001 "
-              "and B03002 pulls; 04b's /outputs listed its processed file only. "
-              "D4.8: 04.own_outputs, 04b lists its raw pulls; realised at the next "
-              "ACS pull",
-    "D4.6-4": "10_SQ2_threshold's manifest /inputs came from a dict of three files, "
-              "so the two Census files its stage_inputs declares were not hashed. "
-              "D4.8: the manifest hashes the declaration (manifest_inputs)",
-    "D4.6-5": "in a pass 03 read the pass tree's nfip_sfh_primary.parquet but "
-              "declared and recorded the primary tree's (stage_inputs(_base)). D4.8: "
-              "stage_inputs(base_dir, run_root); until the pass 03 of run_d48 the "
-              "diagram's S_00 -> P_03 edge is that record",
+    "ACS raw pulls": "04's /outputs globbed data/raw/acs_*.parquet and so listed 04b's "
+                     "B01001 and B03002 pulls; 04b's /outputs listed its processed file "
+                     "only. The code is fixed (04.own_outputs; 04b lists its raw pulls, "
+                     "docs/decisions_sq1.md, D4.6 and D4.8); the record follows at the "
+                     "next ACS pull",
+    "Hansen legacy manifest": "the legacy emitter of sq2_validate_hansen writes "
+                              "hansen_replication.manifest.json with its inputs as a "
+                              "dict and no /outputs, so the manifest does not list "
+                              "hansen_replication.csv, the table it describes. The "
+                              "legacy schema is kept (docs/decisions_sq2.md, Hansen "
+                              "(2000) Section 5 validation artefact), so the correction "
+                              "stays",
+}
+# corrected stage -> its finding in FINDINGS
+FINDING_OF: dict[str, str] = {
+    "04_acs_data_load": "ACS raw pulls",
+    "04b_acs_race_load": "ACS raw pulls",
+    "sq2_validate_hansen": "Hansen legacy manifest",
 }
 # Stages whose manifest paths are relative to the run root (base_dir=RUN_ROOT),
 # so in a pass "data/..." is the pass tree's and "../../data/raw" the shared raw.
@@ -223,7 +221,7 @@ def tag(stage: str) -> str:
     Returns
     -------
     str
-        The numeric prefix (e.g. 03b, 07b); the full name for 10_SQ2_*
+        The numeric prefix (e.g. 04b, 07b); the full name for 10_SQ2_*
         stages and for names without a numeric prefix (e.g. sq2_hls).
     """
     if stage.startswith("10_SQ2_"):
@@ -294,8 +292,10 @@ def recorded_outputs(m: dict) -> list[str]:
     Returns
     -------
     list of str
-        The "outputs" paths plus the figures that some stages (11, 11b, 15)
-        record under "figure_sha256" instead.
+        The "outputs" paths plus the figures a manifest records under a
+        "figure_sha256" dict of path to hash instead. A "figure_sha256" that
+        is a single hash names no path and adds nothing; the stage that
+        writes one (sq2_segmented) lists its figure under "outputs".
     """
     outs = m.get("outputs")
     paths = [o if isinstance(o, str) else o.get("path", "") for o in outs
@@ -480,6 +480,9 @@ def source_of(path: str, stage: str) -> str:
         The header annotation, e.g. ``"From 07."`` or ``"Raw download."``.
     """
     prod = producers().get(path)
+    if prod is None and path.startswith(PASS_PREFIX):
+        # A pass copy has the producer of its primary-tree path.
+        prod = producers().get(path[len(PASS_PREFIX):])
     if prod and prod != stage:
         return f"From {tag(prod)}."
     for prefix, label in (("data/raw/", "Raw download."),
@@ -563,7 +566,7 @@ def header_block(stage: str) -> str:
         the module docstring.
     """
     ins, outs = header_entries(stage)
-    none = ["No file of the repository tree."]
+    none = ["No tracked file."]
     return "\n".join(["Inputs:", "", *(ins or none), "", "Outputs:", "", *(outs or none)])
 
 
@@ -769,7 +772,9 @@ def data_flow_md() -> str:
             "wrongly (`EXCLUDE_OUTPUTS`), each under a finding:", ""]
     def md(text: str) -> str:
         return text.replace("<", "&lt;").replace(">", "&gt;").replace("*", "\\*")
-    out += [f"- **{k}** {md(v)}." for k, v in FINDINGS.items()]
+    for k, v in FINDINGS.items():
+        stages = ", ".join(f"`{s}`" for s, f in FINDING_OF.items() if f == k)
+        out.append(f"- **{k}** ({stages}): {md(v)}.")
     out.append("")
     out.append("Stages not in the index: " + "; ".join(
         f"`{k}` ({v})" for k, v in NOT_INDEXED.items()) + ".")
@@ -786,9 +791,11 @@ def main() -> int:
         Exit code: 1 if any header drifts from the index, else 0.
     """
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--check", action="store_true")
-    ap.add_argument("--headers", metavar="STAGE")
-    ap.add_argument("--mermaid", action="store_true")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="check every header against the index (the default)")
+    mode.add_argument("--headers", metavar="STAGE")
+    mode.add_argument("--mermaid", action="store_true")
     a = ap.parse_args()
     if a.headers:
         print(header_block(a.headers))

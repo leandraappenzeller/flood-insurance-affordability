@@ -20,12 +20,14 @@ file input, so --force is accepted for a uniform command line and changes
 nothing. The Census API key is CENSUS_API_KEY in the gitignored config.py;
 the stage passes it to the API client and never prints or writes it.
 
-04b loads this module for the download code, and 06 and 07 for the
-vintage registry (acs_vintage_for, acs_level_is_valid).
+04b and 09f load this module for the download code, 06 and 07 for the
+vintage registry (acs_vintage_for, acs_level_is_valid), and
+scripts/raw_inputs_provenance_fetch.py for the table definitions and the
+sentinel handling.
 
 Inputs:
 
-No file of the repository tree.
+No tracked file.
 
 The Census API (api.census.gov), eight ACS 5-year tables per year.
 
@@ -50,7 +52,8 @@ data/raw/acs_B25119_<year>.parquet
 output/tables/provenance/acs_data_load_manifest.json
 
 The manifest lists only this stage's own files (own_outputs), not 04b's
-B01001 and B03002 pulls in the same directory.
+B01001 and B03002 pulls in the same directory. The committed manifest
+predates own_outputs and still lists them until the next ACS re-pull.
 
 Log output/logs/acs_data_load.log.
 """
@@ -79,10 +82,9 @@ YEARS = list(core_io.run_context().years)
 
 import pandas as pd
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
-# data/processed, output/tables and output/logs move under the pass tree,
-# and BASE_DIR still names the repository (core_io.run_root).
+# Data and output root. It equals the repository root unless FIA_PAIR is
+# set; then data/processed, output/tables and output/logs move under the
+# pass tree, and main's `_base` still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
@@ -159,10 +161,12 @@ ACS_VINTAGE: dict[int, int] = {
 # inferred from a missing file, so that an absent vintage cannot silently
 # produce a level statistic.
 #
-# Stage 04 downloads nothing for such a year; 06 writes the frame with
-# acs_vintage_reused = True and acs_vintage_source = v; 07 sets
-# fiar_level_valid = False on every such row; 09-09e refuse a level
-# statistic for it (docs/decisions_sq2.md, D-G item 3).
+# Stage 04 downloads nothing for such a year and no stage writes an ACS frame
+# for it (06 needs each year's own raw tables): the pass reads the primary
+# tree's frame of vintage v. 07 sets fiar_level_valid = False on such rows
+# (acs_level_is_valid); 09 refuses a level statistic for the year, and
+# 09b-09e are primary-only and read 09's output (docs/decisions_sq2.md,
+# D-G item 3).
 ACS_DENOMINATOR_REUSE: dict[int, int] = {
     2025: 2024,   # ACS 2020–2024 stands in for the 2024→2025 change denominator
 }
@@ -203,7 +207,7 @@ def acs_vintage_for(analysis_year: int, *, allow_reuse: bool = False) -> int:
         raise ValueError(
             f"analysis year {analysis_year} has no ACS vintage of its own: "
             f"vintage {ACS_DENOMINATOR_REUSE[analysis_year]} may stand in for "
-            f"the DENOMINATOR of a change outcome, but no LEVEL statistic is "
+            f"the denominator of a change outcome, but no level statistic is "
             f"valid for {analysis_year}. Pass allow_reuse=True only from a "
             f"change-based computation (docs/decisions_sq2.md, D-G item 3).")
     raise ValueError(
@@ -216,8 +220,9 @@ def acs_vintage_for(analysis_year: int, *, allow_reuse: bool = False) -> int:
 def acs_level_is_valid(analysis_year: int) -> bool:
     """Check whether a level statistic may be computed for a year.
 
-    Stage 07 writes the result into every row as `fiar_level_valid`, and
-    the SQ1 stages refuse a level statistic when it is False.
+    Stage 07 writes the result into every row as `fiar_level_valid`. Stage
+    09 refuses a level statistic when it is False; 09b-09e are
+    primary-only and read 09's output.
 
     Parameters
     ----------
@@ -379,9 +384,8 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         # owner_occ_sfh_attached (B25032_003E + B25032_004E). The other eight
         # owner categories let 05_acs_quality_check.py assert that the ten add
         # up to the owner total, and let the structure boundary move without a
-        # re-download. Only the two SFH components carry an MOE; they feed the
-        # denominator-uncertainty diagnostic, which ignores their covariance
-        # and says so.
+        # re-download. Only the two SFH components carry an MOE; 05 reports
+        # how many are missing.
         "variables": ("NAME",
                       "B25032_001E", "B25032_002E",
                       "B25032_003E", "B25032_003M",
@@ -400,11 +404,12 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B25118": {
         "description": "Tenure by Household Income in the Past 12 Months",
-        # For the equity reconstruction (H7). Universe per the official group
-        # metadata, both vintages: "Occupied housing units", not B19001's
-        # "Households". Full title: "Tenure by Household Income in the Past 12
-        # Months (in {year} Inflation-Adjusted Dollars)", so the inflation basis
-        # and vintage match the B19001 pull.
+        # 06 joins it into the ACS frame; no stage after 06 reads its columns.
+        # Universe per the official group metadata, both vintages: "Occupied
+        # housing units" (= households), split by tenure. Full title: "Tenure
+        # by Household Income in the Past 12 Months (in {year}
+        # Inflation-Adjusted Dollars)", so the inflation basis and vintage
+        # match the B19001 pull.
         #
         # Official labels of the eleven owner-occupied categories; the pull
         # order is the bracket order, which 05 asserts:
@@ -416,9 +421,8 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         #   _012E "$100,000 to $149,999"  _013E "$150,000 or more"
         #
         # Eleven categories against B19001's sixteen, with the top one opening
-        # at $150,000, not $200,000. The within-bracket interpolation therefore
-        # carries more weight, which is why H7 reports assumption-free bounds
-        # beside every level statement.
+        # at $150,000, not $200,000, so any within-bracket interpolation on
+        # them would carry more weight than on B19001.
         #
         # Owner-occupied households are not NFIP policyholders. B25118 is
         # closer to the owner-occupied policy population than B19001, but
@@ -607,10 +611,11 @@ def compare_table_coverage(out_dir: str) -> None:
     """Print, per year, each table's tract set against B19013's.
 
     Every table uses the same geography request, but identical coverage
-    is not guaranteed, least for a narrower universe such as B25119. A
-    table that misses B19013 tracts would drop them from the sample in
-    06's inner join. Coverage concerns which tracts have a row, not
-    whether its estimate is suppressed.
+    is not guaranteed, e.g. for B25119, whose tenure medians are
+    suppressed more often; this check concerns rows only. A table that
+    misses B19013 tracts would drop them from the sample in 06's inner
+    join. Coverage concerns which tracts have a row, not whether its
+    estimate is suppressed.
 
     Parameters
     ----------
@@ -754,28 +759,19 @@ def convert_numeric_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str,
-               filename: str | None = None) -> None:
+def save_table(df: pd.DataFrame, output_path: str) -> None:
     """Write one national table to parquet and print a save summary.
 
     Parameters
     ----------
     df : pandas.DataFrame
         The table over all states.
-    table_id : str
-        ACS table id, e.g. "B19013".
-    analysis_year : int
-        Analysis year, used in the default file name.
-    out_dir : str
-        Output directory.
-    filename : str or None, optional
-        File name; acs_<table_id>_<analysis_year>.parquet when None.
+    output_path : str
+        Path of the parquet file to write.
     """
-    output_filename = filename or f"acs_{table_id}_{analysis_year}.parquet"
-    output_path = os.path.join(out_dir, output_filename)
     df.to_parquet(output_path, index=False)
 
-    print(f"\n  Saved: {output_filename}")
+    print(f"\n  Saved: {os.path.basename(output_path)}")
     print(f"  Total tracts:   {len(df):>10,}")
     print(f"  States covered: {df['state_abbr'].nunique():>10,}")
     print(f"  File size:      {os.path.getsize(output_path) / 1e6:>9.1f} MB")
@@ -810,7 +806,7 @@ def download_table_for_vintage(
         Path of the parquet file to write.
     api_key : str or None, optional
         Census API key used when `dataset` is None; config's
-        CENSUS_API_KEY when None.
+        CENSUS_API_KEY when None. No current caller passes it.
     analysis_year : int or None, optional
         Year stamped into the table and printed; `vintage` when None.
     dataset : Any, optional
@@ -872,8 +868,7 @@ def download_table_for_vintage(
     print_suppression_summary(df_all)
     print_annotation_values(df_all)
 
-    save_table(df_all, table, analysis_year, os.path.dirname(out_path),
-               os.path.basename(out_path))
+    save_table(df_all, out_path)
     return missing_here
 
 
@@ -970,8 +965,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     # The shared staleness guard; with no declared inputs it returns [].
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force,
                                              "04_acs_data_load.py")
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    out_dir  = os.path.join(base_dir, RAW_DATA_DIR)
+    out_dir  = os.path.join(_base, RAW_DATA_DIR)
     os.makedirs(out_dir, exist_ok=True)
 
     c = Census(CENSUS_API_KEY)
@@ -1020,7 +1014,7 @@ if __name__ == "__main__":
                               "changes nothing.")
     _parser.add_argument("--tables", default=None,
                          help="comma-separated ACS table ids to download (default: all). "
-                              "Use this when ADDING a table: the raw files of the tables "
+                              "Use this when adding a table: the raw files of the tables "
                               "not named are left exactly as they are, so frozen results "
                               "keep the inputs they were computed from.")
     _parser.add_argument("--allow-missing-states", action="store_true",

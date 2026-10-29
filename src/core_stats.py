@@ -4,8 +4,8 @@ The module defines once each numerical rule that more than one question
 family uses: the weighted quantile, the ACS B19001 income brackets, the
 national income-tercile cut, block Moran's I and CPI-U restatement. It
 holds no FIAR definition, benchmark or hypothesis. Stages 07, 07b, 09,
-09b, 09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold and 11 and the library
-sq1_core use it.
+09b, 09d, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 15 and the
+library sq1_core use it.
 
 Notes
 -----
@@ -14,9 +14,8 @@ Importing it prints nothing, reads or writes no file, runs no subprocess
 and changes no global state; pandas and scipy are imported inside the
 functions that need them. Every function is pure except
 `national_income_tercile_cuts`, which reads its parquet when called and
-caches the result by path. tests/test_b19001_definitions_agree.py reads
-the B19001_* assignments by AST and compares them with 04, 05, 07, 10
-and 13.
+caches the result by path. tests/test_b19001_definitions_agree.py imports
+the B19001_* constants and compares them with 04, 05, 07 and 11.
 """
 
 from __future__ import annotations
@@ -119,15 +118,17 @@ def weighted_quantiles(
 # (B19001_MIDPOINTS), derived from the bounds. The open top class is closed
 # at B19001_OPEN_TOP_CLOSE, a value this project chooses.
 #
-# 09_SQ1_national.py and 10_SQ2_threshold.py import B19001_MIDPOINTS and
-# B19001_COLS. B19001_COLS is the key order of B19001_BOUNDS and
-# B19001_MIDPOINTS, and that order fixes the FIAR_k column order of the
-# shared fiar_tract file. 07_acs_nfip_match.py takes its column list from
-# B19001_COLS and its rescue interpolator's bounds from B19001_BOUNDS;
-# 10_SQ2_threshold.py takes its bounds (top class reopened) from
-# B19001_BOUNDS. 04_acs_data_load.py, 05_acs_quality_check.py and
-# 13_figures.py spell the sixteen names for their own purposes (column
-# labels, raw bin order, display labels).
+# B19001_COLS is the key order of B19001_BOUNDS and B19001_MIDPOINTS, and
+# that order fixes the FIAR_k column order of the shared fiar_tract file.
+# 07_acs_nfip_match.py takes its column list from B19001_COLS and its rescue
+# interpolator's bounds and top closure from B19001_BOUNDS and
+# B19001_OPEN_TOP_CLOSE. 07b_tract_units.py and 09_SQ1_national.py read
+# B19001_COLS and B19001_MIDPOINTS, 11_SQ3_equity.py reads B19001_MIDPOINTS,
+# and 09b_SQ1_robustness.py takes B19001_COLS through 07.
+# 05_acs_quality_check.py names B19001_MIDPOINTS in a comment only.
+# 04_acs_data_load.py, 05 and 11 spell the sixteen names for their own
+# purposes (column labels, raw bin order, and 11's BRACKETS without the hh_
+# prefix, by which it indexes B19001_MIDPOINTS).
 # tests/test_b19001_definitions_agree.py checks the deriving places against
 # an independent table of the values, and every place against these names
 # in this order.
@@ -135,15 +136,13 @@ def weighted_quantiles(
 #: The open top class, the published edge it opens at, and the value this
 #: project closes it at. The closure is a project assumption, not a Census
 #: figure: the top midpoint is the centre of the closed class, and 07's
-#: vintage rescue interpolates towards the closure. 10_SQ2_threshold's
-#: interpolation variant leaves the class open (its own B19001_BOUNDS sets
-#: the top upper bound to infinity); the closure does not reach it.
+#: vintage rescue interpolates towards the closure.
 B19001_OPEN_CLASS: str = "hh_200k_plus"
 B19001_OPEN_TOP_OPENS_AT: float = 200_000.0
 B19001_OPEN_TOP_CLOSE: float = 300_000.0
 
 #: (lower, upper) USD bounds of the sixteen classes in published order. The
-#: midpoints below, 07's rescue interpolator and 10's bounds derive from it.
+#: midpoints below and 07's rescue interpolator derive from it.
 B19001_BOUNDS: dict[str, tuple[float, float]] = {
     "hh_lt10k":     (0.0,        10_000.0),
     "hh_10k_15k":   (10_000.0,   15_000.0),
@@ -173,18 +172,12 @@ B19001_COLS: list[str] = list(B19001_BOUNDS.keys())
 # =============================================================
 # B19001_MIDPOINTS and national_income_tercile_cuts are two exceptions to
 # "no domain concept": they carry an ACS table number and a tract panel
-# weighted by in-force policies. The midpoints sit here because 07, 07b, 09,
-# 10_SQ2_threshold and 11 read them and would otherwise each keep a copy.
-# For the tercile cut the case is open: only SQ2 calls it, and sq2_core
-# could hold it as well.
-#
-# The cut is the project's single definition of low, medium and high
-# income. 10_SQ2_threshold's tercile extensions, 10_SQ2_indicators' income
-# groups and, through dyn_income_group_national.csv, 13_figures'
-# income-tercile figure must rest on the same two dollar figures, and a
-# definition reachable only by importing an analysis stage would be copied.
-# Neither exception brings a benchmark, verdict or FIAR definition into
-# this layer.
+# weighted by in-force policies. The midpoints sit here because 07b, 09 and
+# 11 read them and would otherwise each keep a copy.
+# The tercile cut is the project's single definition of low, medium and
+# high income; only 10_SQ2_indicators calls it, so sq2_core could hold it
+# as well. Neither exception brings a benchmark, verdict or FIAR definition
+# into this layer.
 
 @functools.cache
 def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
@@ -225,11 +218,9 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     that file instead of cutting on its own baseline. Otherwise a tract could
     change band between the two intervals only because the cut points moved,
     and the two intervals are published side by side (docs/decisions_sq4.md,
-    D-J item 3). `10_SQ2_threshold.tercile_cut_source()` resolves the path
-    and returns the manifest block that records which file the bands came
-    from. Callers are 10_SQ2_threshold.py (tercile extensions) and
-    10_SQ2_indicators.py (assign_income_groups, whose
-    dyn_income_group_national.csv carries the figures to 13_figures.py).
+    D-J item 3). The caller is 10_SQ2_indicators.py (assign_income_groups,
+    whose dyn_income_group_national.csv records the two figures); it reads
+    the primary tree's file in a pass.
 
     Callers assign membership with one rule: income <= lo_cut is low,
     lo_cut < income <= hi_cut is medium, income > hi_cut is high, and a

@@ -31,8 +31,8 @@ fitted n is smaller only by the complete-case rule of its controls.
 
 The stage fits and diagnoses with 11_SQ3_equity's own code, loaded through
 core_io.load_sibling, so the six diagnostics come out in 11's format; 11
-loads this module for rescue_successors. Density is omitted, because the
-NRI tract file has no area column. draw_class_map is also 11c's map
+loads this module for rescue_successors. Population density is not a
+regressor, because the NRI tract file has no area column. draw_class_map is also 11c's map
 function.
 
 Inputs:
@@ -107,8 +107,9 @@ E11 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_coverage_gaps")
 # one in-force SQL site), its relationship-file names and its CT rename inputs.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acs_nfip_match_for_coverage_gaps")
 _in_force_sql = _MATCH.in_force_sql_checked
-# 13, for its tract-shapefile reader, projection and state outlines, so the
-# overview maps draw as 13's maps do (13 reads no file on import).
+# 13, for its tract-shapefile reader, projection and state outlines. 13 draws
+# no map itself; it keeps these helpers for this stage (13 reads no file on
+# import).
 E13 = core_io.load_sibling("13_figures.py", "_figures_for_coverage_gaps")
 
 # The snapshot year and the inputs 11 reads, taken from 11 so the two stages
@@ -185,9 +186,6 @@ OUT_OVERVIEW_SUMMARY = "sq3_overview_summary.csv"
 ALL_POLICIES_COUNT: str = "policyCount"
 _COUNT_SQL: dict[str, str] = {"policyCount": "COALESCE(policyCount, 0)", "rows": "1"}
 
-#: ACS five-year span: the release of YEAR covers YEAR - 4 .. YEAR.
-ACS_SPAN_YEARS: int = 5
-
 
 class OverviewVersion(NamedTuple):
     """One version of the overview: which policies, set against which units.
@@ -208,35 +206,26 @@ class OverviewVersion(NamedTuple):
         Tract-frame column with the policies in force.
     units : str
         Tract-frame column with the units the policies are set against.
-    policies_text : str
-        What is counted, for titles.
-    policies_short : str
-        The same, short, for legends.
     units_text : str
-        The units, for titles and legends.
+        The units, for the map's legend title.
     """
     key: str
     policies: str
     units: str
-    policies_text: str
-    policies_short: str
     units_text: str
 
 
 OVERVIEW_VERSIONS: tuple[OverviewVersion, ...] = (
     OverviewVersion("universe", "n_policies", "owner_occupied",
-                    "NFIP policies of the analysis universe (owner-occupied "
-                    "single-family primary residences)",
-                    "analysis-universe policies", "owner-occupied housing units"),
+                    "owner-occupied housing units"),
     OverviewVersion("all_policies", "n_policies_all", "tenure_total",
-                    "all NFIP policies in force", "all NFIP policies",
                     "occupied housing units"),
 )
 
 #: Class bounds; a class includes its lower bound (np.digitize, right=False).
 DENSITY_BREAKS: tuple[float, ...] = (1.0, 5.0, 20.0, 100.0)       # per 1,000 units
 DENSITY_LABELS: tuple[str, ...] = ("< 1", "1–5", "5–20", "20–100", "≥ 100")
-# Sequential single-hue ramps (ColorBrewer Blues / Oranges, five steps).
+# Sequential single-hue ramp (ColorBrewer Blues, five steps).
 DENSITY_COLORS: tuple[str, ...] = ("#deebf7", "#9ecae1", "#6baed6", "#3182bd", "#08519c")
 NO_POLICY_CLASS: int = -1
 NO_ESTIMATE_CLASS: int = -2
@@ -273,9 +262,10 @@ def rescue_successors(rel: pd.DataFrame, codes_with_policies: set[str]) -> set[s
     """Return the 2020 tracts paired with a retired 2010 code that has policies.
 
     A 2020 tract whose policies are still recorded under a retired 2010 code
-    looks empty; these successors identify such tracts. The stage counts a
-    zero-policy successor in its own row of sq3_zero_policy_counts.csv and
-    leaves it out of the profile and the logit.
+    looks empty; these successors identify such tracts. The stage counts
+    the zero-policy successors in the n_rescue_successor column of
+    sq3_zero_policy_counts.csv and leaves them out of the profile and the
+    logit.
 
     Parameters
     ----------
@@ -445,8 +435,8 @@ def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
     county. FLOOD_EALT has an exact-zero mass, so the risk regressor is
     log(1 + EAL per owner-occupied unit); zero-EAL tracts stay in, and
     n_eal_zero counts them. The logit keeps black_nh_share and
-    hispanic_share only: the five race shares sum to one, so all of them
-    would be collinear with the constant.
+    hispanic_share only, by the author's choice (CL-3.16 in
+    docs/decisions_sq1.md); the profile shows all five race shares.
     """
     frame = t[~t["rescue_successor"]]
     fitted, why = E11.fit_model(frame, "zero_policy", LOGIT_X, "binomial")
@@ -885,7 +875,7 @@ def draw_presence_map(geometry: tuple[list, list], o: pd.DataFrame, v: OverviewV
     Notes
     -----
     Policies per 1,000 units in the fixed classes DENSITY_BREAKS, for the
-    contiguous US only, as every national map in 13. Tracts without a
+    contiguous US only. Tracts without a
     policy, rescue successors included, are grey; tracts outside the
     universe are hatched white. The numbers a caption needs, for both
     versions, are in sq3_overview_summary.csv.
@@ -946,8 +936,8 @@ def main(allow_dirty: bool = False) -> int:
         ("nri_tract", IN_NRI_TRACT), ("nri_state", IN_NRI_STATE))}
 
     con = duckdb.connect()
-    # include_controls=True only adds sfha_share (Q3's SFHA share); n_policies is
-    # the same count either way.
+    # include_controls=True adds sfha_share and prefirm_share; only sfha_share
+    # (Q3's SFHA share) is used. n_policies is the same count either way.
     counts_full, ct_report = sq2_core.aggregate_outcome_year_ct_harmonised(
         con, paths["nfip"], YEAR, True, crosswalk, ct_rel)
     counts = counts_full[["fips11", "n_policies"]]

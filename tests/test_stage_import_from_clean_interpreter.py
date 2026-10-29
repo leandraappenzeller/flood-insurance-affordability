@@ -11,8 +11,9 @@ path) with `sys.path[0]` set to `src/`, as script execution sets it.
 Notes
 -----
 The module is executed under a name other than `__main__`, so `main()`
-does not run: the tests read no data and run no stage. They start Python
-subprocesses and are skipped without a personal config.py.
+does not run and no data are read: the tests execute the stage module's
+top level in a Python subprocess, and the second also calls stage_inputs.
+The second test needs config and is skipped without a personal config.py.
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ import sys
 
 import pytest
 
-# Every test here starts a pipeline stage (pytest.ini: runs_stage).
+# Every test here executes a stage module in a subprocess, so all carry the
+# runs_stage marker (pytest.ini), although none calls main().
 pytestmark = pytest.mark.runs_stage
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,9 +47,6 @@ spec.loader.exec_module(importlib.util.module_from_spec(spec))
 """
 
 
-@pytest.mark.skipif(not os.path.exists(os.path.join(_REPO, "config.py")),
-                    reason="no personal config.py in this checkout: the stages "
-                           "legitimately cannot import, which is not X-018")
 @pytest.mark.parametrize("stage", _STAGES)
 def test_stage_imports_without_pythonpath_help(stage: str, tmp_path) -> None:
     env = {k: v for k, v in os.environ.items()
@@ -57,8 +56,8 @@ def test_stage_imports_without_pythonpath_help(stage: str, tmp_path) -> None:
         cwd=str(tmp_path), env=env, capture_output=True, text=True, timeout=300, check=False)
     assert r.returncode == 0, (
         f"{stage} cannot be imported from a clean interpreter:\n{r.stderr[-2000:]}\n"
-        "Append the repo root to sys.path before the stage's imports, as every "
-        "other stage does (X-018).")
+        "A stage that needs config must put the repository root on sys.path "
+        "before its imports.")
 
 
 # Runs in the child with the repo root as cwd, as `python src\11_SQ3_equity.py`
@@ -77,8 +76,8 @@ print("STAGE_INPUTS_OK", len(inputs))
 
 
 @pytest.mark.skipif(not os.path.exists(os.path.join(_REPO, "config.py")),
-                    reason="no personal config.py in this checkout: the stages "
-                           "legitimately cannot import, which is not X-018")
+                    reason="no personal config.py in this checkout: stage_inputs "
+                           "reads config, so the check cannot run")
 def test_11_gets_past_stage_inputs_from_the_repo_root() -> None:
     """11 gets past stage_inputs when started from the repository root.
 

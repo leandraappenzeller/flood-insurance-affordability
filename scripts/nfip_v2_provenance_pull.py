@@ -49,9 +49,13 @@ www.fema.gov answered HTTP 403 to every Mozilla/... string tried
 full bulk parquet named in the metadata's distribution block instead of
 paging the API (7,361 requests at $top=10000 against an endpoint that
 sheds load with HTTP 503). It converts nothing; `compare_schemas` still
-reports any type change FEMA made. The download resumes from
-<final>.part, which is the only checkpoint; an existing final file is
-verified, not re-fetched. The script never writes data/raw/: moving the
+reports any type change FEMA made. The staged file is named by the UTC
+date of the pull. The download resumes from <final>.part, which is the
+only checkpoint; a later run reuses the date of an existing .part file, so
+the resume also works on another UTC day. An existing final file of the
+same date is verified, not re-fetched, and its entry keeps the pull
+timestamp and declared record count of the run that fetched it, read
+from that run's sidecar. The script never writes data/raw/: moving the
 file there is a manual author step.
 """
 
@@ -402,7 +406,8 @@ def validate_provenance_document(doc: dict[str, Any]) -> None:
                              "non-negative int")
         for k in ("sha256", "schema_hash"):
             v = entry[k]
-            if not isinstance(v, str) or len(v) != 64:
+            if (not isinstance(v, str) or len(v) != 64
+                    or not all(c in "0123456789abcdef" for c in v)):
                 raise ValueError(f"entry {path!r}: {k!r} must be 64 hex "
                                  f"characters, got {v!r}")
 
@@ -524,28 +529,24 @@ def fetch_field_names(sess: requests.Session) -> list[str]:
         skip += 1000
 
 
-def api_record_count(sess: requests.Session,
-                     odata_filter: str | None = None) -> int:
-    """Return the row count the service reports now, via $inlinecount.
+def api_record_count(sess: requests.Session) -> int:
+    """Return the row count of the full dataset the service reports now.
 
     main asks after the download, so rows added during the transfer are
-    measured, not assumed away.
+    measured, not assumed away. The count is unfiltered, like the bulk
+    file.
 
     Parameters
     ----------
     sess : requests.Session
         HTTP session.
-    odata_filter : str or None, optional
-        OData filter; the full dataset when None.
 
     Returns
     -------
     int
-        The reported count.
+        The reported count, via $inlinecount.
     """
     params = {"$inlinecount": "allpages", "$top": "1", "$select": "id"}
-    if odata_filter:
-        params["$filter"] = odata_filter
     payload = _get_json(sess, API_BASE, params)
     return int(payload["metadata"]["count"])
 
@@ -791,6 +792,48 @@ def required_fields() -> list[str]:
     return out
 
 
+#: Stem of the staged file; the UTC pull date and the suffix follow it.
+STAGED_STEM: str = "FimaNfipPoliciesV2_pulled-"
+
+
+def _staging_stamp(staging: str, today: str) -> str:
+    """Return the date stamp that names the staged file of this run.
+
+    Notes
+    -----
+    The stamp of an interrupted download (a `<final>.part` file in
+    staging) is reused, the latest one if there are several, so a run on a
+    later UTC day resumes that download instead of starting from zero. A
+    completed file of an earlier day is not reused: a run on a new day is a
+    new pull. Without a `.part` file the stamp is `today`.
+    """
+    suffix = ".parquet.part"
+    stamps = [name[len(STAGED_STEM):-len(suffix)] for name in os.listdir(staging)
+              if name.startswith(STAGED_STEM) and name.endswith(suffix)]
+    stamps = [s for s in stamps if len(s) == 8 and s.isdigit()]
+    return max(stamps) if stamps else today
+
+
+def _prior_pull_facts(sidecar: str) -> dict[str, Any] | None:
+    """Return the pull facts the sidecar of an earlier run recorded.
+
+    Notes
+    -----
+    A run that finds the staged file complete downloads nothing, so the
+    pull timestamp and the declared record count belong to the run that
+    fetched it. They are read from that run's sidecar; None when it is
+    absent or unreadable.
+    """
+    try:
+        with open(sidecar, encoding="utf-8") as fh:
+            entry = json.load(fh)["entries"][RAW_RELPATH]
+        return {"pull_timestamp_utc": str(entry["pull_timestamp_utc"]),
+                "record_count_declared_at_pull":
+                    int(entry["details"]["record_count_declared_at_pull"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 # =============================================================
 # MAIN
 # =============================================================
@@ -879,16 +922,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             "STOP: the API no longer declares field(s) stages 00/03 read: "
             f"{absent}. Stage 00 would fail mid-run. Report before pulling.")
 
-    stamp = datetime.now(UTC).strftime("%Y%m%d")
-    dest = os.path.join(staging, f"FimaNfipPoliciesV2_pulled-{stamp}.parquet")
-    sidecar = os.path.join(
-        staging, f"FimaNfipPoliciesV2_pulled-{stamp}.provenance.json")
+    stamp = _staging_stamp(staging, datetime.now(UTC).strftime("%Y%m%d"))
+    dest = os.path.join(staging, f"{STAGED_STEM}{stamp}.parquet")
+    sidecar = os.path.join(staging, f"{STAGED_STEM}{stamp}.provenance.json")
 
+    pull_timestamp = started
     print(f"\n[3] download -> {dest}")
     if os.path.exists(dest):
         print("    destination already exists; verifying rather than re-fetching")
         transfer: dict[str, Any] = {"skipped": True,
                                     "bytes": os.path.getsize(dest)}
+        # Nothing is fetched now, so the pull facts are the fetching run's.
+        prior = _prior_pull_facts(sidecar)
+        if prior is not None:
+            pull_timestamp = prior["pull_timestamp_utc"]
+            declared_rows = prior["record_count_declared_at_pull"]
+            transfer["pull_facts_from"] = os.path.basename(sidecar)
+        else:
+            transfer["pull_facts_from"] = ("this run; no sidecar of the fetching "
+                                           "run was found")
+        print(f"    pull facts from {transfer['pull_facts_from']}")
     else:
         transfer = download_resumable(sess, url, dest)
         print(f"    {transfer['bytes']:,} bytes in {transfer['elapsed_s']}s "
@@ -944,7 +997,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     completed = utc_now_iso()
     entry = build_entry(
-        pull_timestamp_utc=started,
+        pull_timestamp_utc=pull_timestamp,
         last_data_set_refresh=str(record["lastDataSetRefresh"]),
         sha256=digest,
         endpoint=url,

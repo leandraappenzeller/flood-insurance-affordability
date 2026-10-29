@@ -1,6 +1,6 @@
-"""Tests for the provenance standard on stages 00-08.
+"""Tests for the provenance standard on stages 00-08, 04b and 07b.
 
-Stages 00-08 carry the SQ1 provenance standard: a manifest where a stage
+These stages carry the SQ1 provenance standard: a manifest where a stage
 writes an artefact, a clean-tree guard, a staleness guard and a
 fixed-path log. Without running a stage, the tests check that each stage
 declares the right shape (inputs, manifest path, log path, CLI escapes)
@@ -52,13 +52,17 @@ STAGES: tuple[tuple[str, bool], ...] = (
     ("02_nfip_quality_check.py", False),
     ("03_nfip_filters_applied.py", True),
     ("04_acs_data_load.py", True),
+    ("04b_acs_race_load.py", True),
     ("05_acs_quality_check.py", False),
     ("06_acs_filters_applied.py", True),
     ("07_acs_nfip_match.py", True),
+    ("07b_tract_units.py", True),
     ("08_NRI.py", True),
 )
 WITH_MANIFEST = tuple(f for f, has in STAGES if has)
 ALL_STAGES = tuple(f for f, _ in STAGES)
+# 04 and 04b download from the Census API and declare no file input.
+DOWNLOAD_STAGES: tuple[str, ...] = ("04_acs_data_load.py", "04b_acs_race_load.py")
 
 
 # =============================================================
@@ -85,23 +89,27 @@ class TestEveryStageDeclaresTheStandard:
 
     @pytest.mark.parametrize(
         "filename",
-        [f for f in ALL_STAGES if f not in ("01_nfip_explore.py", "04_acs_data_load.py")])
+        [f for f in ALL_STAGES if f != "01_nfip_explore.py" and f not in DOWNLOAD_STAGES])
     def test_stages_declare_their_inputs(self, filename) -> None:
         """Every stage that reads a repository artefact declares it.
 
-        01 reads only the raw extract and 04 downloads from an API, so neither
-        has a repository input whose digest or age means anything.
+        01 reads only the raw extract and 04 and 04b download from an API, so
+        none of them has a repository input whose digest or age means
+        anything. 07b's inputs depend on the year pair of the run.
         """
         m = _load(filename, f"prov_{filename}")
-        inputs = m.stage_inputs(_REPO)
+        args = ((tuple(sorted(core_io.run_context().years)),)
+                if filename == "07b_tract_units.py" else ())
+        inputs = m.stage_inputs(_REPO, *args)
         assert inputs, f"{filename} declares no inputs"
         for i in inputs:
             assert isinstance(i, core_io.StageInput)
             assert i.produced_by, f"{filename}: an input names no producer"
 
-    def test_the_download_stage_declares_no_file_inputs(self) -> None:
-        """04 takes an API endpoint and a key, neither of them a hashable file."""
-        m = _load("04_acs_data_load.py", "prov_04_inputs")
+    @pytest.mark.parametrize("filename", DOWNLOAD_STAGES)
+    def test_the_download_stages_declare_no_file_inputs(self, filename) -> None:
+        """04 and 04b take an API endpoint and a key, neither of them a hashable file."""
+        m = _load(filename, f"prov_inputs_{filename}")
         assert m.stage_inputs(_REPO) == []
 
     def test_the_download_stage_force_goes_through_the_guard(self) -> None:

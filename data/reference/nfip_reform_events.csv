@@ -8,4 +8,4 @@ date,year,label,short_label,period_boundary,source
 2012-07-06,2012,Biggert-Waters Flood Insurance Reform Act of 2012,BW-12,start of Part 2,Pub. L. 112-141; date verified 2026-10-12 (planning instance)
 2014-03-21,2014,Homeowner Flood Insurance Affordability Act of 2014,HFIAA 2014,,Pub. L. 113-89; date verified 2026-10-12 (planning instance)
 2018-04,2018,"FEMA, An Affordability Framework for the NFIP (month precision; drawn at 2018-04-15)",Affordability framework 2018,,"FEMA, An Affordability Framework for the National Flood Insurance Program, report to Congress, April 2018; date verified 2026-10-12 (planning instance)"
-2021-10-01,2021,Risk Rating 2.0 for new policies (all renewals from 2022-04-01),Risk Rating 2.0,start of Part 3,FEMA (2026d) as cited in the chapter; dates from 15's RR2_NEW_POLICIES and RR2_RENEWALS
+2021-10-01,2021,Risk Rating 2.0 for new policies (all renewals from 2022-04-01),Risk Rating 2.0,start of Part 3,"FEMA (2026d) as cited in the chapter; new policies from 2021-10-01, all renewals from 2022-04-01"

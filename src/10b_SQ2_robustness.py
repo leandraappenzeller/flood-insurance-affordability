@@ -18,14 +18,16 @@ Run after 10. The stage refuses a dirty working tree unless --allow-dirty
 and a stale input unless --force. The default draw count is below 10's
 final one, because this is robustness, not the headline.
 
-The primary is bivariate, fully switching, equal-tract OLS on CBO FIAR
-with a 5 % regime-size floor, an own threshold per outcome and the
+The primary is each outcome's thesis-primary cell of 10_SQ2_threshold
+(PRIMARY_SPECIFICATION: CER bivariate, CDI and DII with their censoring
+controls, docs/decisions_sq2.md, D-E): fully switching, equal-tract OLS on
+CBO FIAR with a 5 % regime-size floor, an own threshold per outcome and the
 intersection-union slope test of 10_SQ2_threshold.SLOPE_HYPOTHESIS, each
 outcome decided on its raw p (docs/decisions_sq2.md, D-A). The variants
 (see `run_robustness`) change one of these at a time; Stage 2b uses 10's
 functions for every variant that estimates a threshold. The slope test is
-one-sided, so a variant can only fail to support H3, and the battery
-states no H3 verdict.
+one-sided, so a variant can only fail to support H3. The battery states
+no overall H3 verdict; the per-variant verdicts are sensitivity rows.
 
 H2 follows docs/preregistration_sq2.md, Entry 5: a verdict per outcome on
 the raw two-sided p, CTU descriptive, DII_combined a robustness row. H2
@@ -76,7 +78,6 @@ import sys
 import time
 from typing import Any
 
-import duckdb
 import numpy as np
 import pandas as pd
 
@@ -120,22 +121,6 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 # #####################################################################
 
 
-def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
-    """Build the Steps A-C panel exactly as 10_SQ2_threshold.main() does."""
-    con = duckdb.connect()
-    try:
-        con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
-        df_base, _ = tr.build_base_panel(proc_dir)
-        df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
-        df = tr.build_controls(df, proc_dir)
-    finally:
-        con.close()
-    df["weight"] = df["n_policies"].astype(float)
-    df["cluster"] = df["county5"]
-    return df
-
-
 def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
                     controls: list[str] | None = None) -> pd.DataFrame:
     """Return the estimation sample of one outcome for every variant.
@@ -156,6 +141,19 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
     cols = [outcome_col, q_col] + list(controls or [])
     base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
     return tr.drop_incomplete(base, cols, "ROB", log)
+
+
+def _primary_controls(tr, reported_outcome: str) -> list[str]:
+    """Return the controls of an outcome's thesis-primary specification.
+
+    Notes
+    -----
+    A variant that estimates a related column (CDI_building, DII_combined)
+    keeps the controls of the outcome it reports: the building-cap share
+    for CDI, the minimum and maximum deductible shares for DII.
+    """
+    return tr.controls_for(reported_outcome,
+                           tr.PRIMARY_SPECIFICATION[reported_outcome])
 
 
 def _variant_estimate(
@@ -192,9 +190,10 @@ def _variant_estimate(
             fit = tr.fit_regime_ols(y, q, X, tau_hat)
             existence_p_raw = float("nan")   # imposed tau: no own existence test
         else:
-            # The only place the retired trim is reachable. The two grid rules
-            # are separate functions, so no variant can fall back on a default
-            # trim (docs/decisions_sq2.md, D-B).
+            # The only place in the analysis pipeline the retired trim is
+            # reachable. The two grid rules are separate functions, so no
+            # variant can fall back on a default trim (docs/decisions_sq2.md,
+            # D-B).
             if legacy_trim is None:
                 grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, min_regime_frac)
             else:
@@ -303,7 +302,6 @@ def _variant_estimate(
                     "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
                     "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
                     "tau_ci_disconnected": False, "tau_ci_covers_full_support": False,
-                    "bootstrap_draws_valid": 0,
                     **{k: k in ("weak_identification_flag", "weak_identification_hard")
                        for k in WEAK_ID_BOOL_COLUMNS},
                     "weak_identification_reason": f"estimation failed ({type(exc).__name__})"})
@@ -323,6 +321,44 @@ def _threshold_is_supported(r: dict[str, Any]) -> bool:
 def _threshold_support_is_determined(r: dict[str, Any]) -> bool:
     """Check whether threshold support was established either way."""
     return isinstance(r.get("threshold_supported"), bool)
+
+
+def _imposed_tau_unavailable(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
+                             controls: list[str] | None = None) -> dict[str, Any]:
+    """Return the failed row of an imposed-tau outcome when CER has no tau.
+
+    Notes
+    -----
+    When CER's own estimation fails, there is no tau to impose. The outcome
+    is then reported as failed, with imposed_tau True, rather than given a
+    threshold of its own under the imposed-tau label. The sample counts
+    come from `_variant_sample`, as for every other row.
+    """
+    ctrl = list(controls or [])
+    sub = _variant_sample(tr, df, outcome_col, q_col, ctrl)
+    nan = float("nan")
+    return {"outcome": outcome_col, "n_tracts": len(sub),
+            "n_counties": int(sub["cluster"].nunique()),
+            "n_controls": len(ctrl),
+            "control_set": "+".join(ctrl) if ctrl else "(none)",
+            "estimation_ok": False,
+            "estimation_error": "CER's threshold estimate is unavailable, so none is imposed",
+            "tau_hat": nan, "existence_p_raw": nan,
+            "alpha_below": nan, "beta_below": nan,
+            "alpha_above": nan, "beta_above": nan,
+            "delta_beta": nan, "delta_beta_se": nan,
+            "slope_p_one_sided": nan,
+            "fitted_below_at_tau": nan, "fitted_above_at_tau": nan,
+            "estimated_level_discontinuity": nan,
+            "imposed_tau": True,
+            "tau_ci_method": tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED, "tau_ci_ok": False,
+            "tau_ci_failure_reason": "no CER threshold to impose",
+            "eta_hat_sq": nan, "tau_ci_low": nan, "tau_ci_high": nan,
+            "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
+            "tau_ci_disconnected": False, "tau_ci_covers_full_support": False,
+            **{k: k in ("weak_identification_flag", "weak_identification_hard")
+               for k in WEAK_ID_BOOL_COLUMNS},
+            "weak_identification_reason": "estimation failed (no CER threshold to impose)"}
 
 
 def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) -> list[dict[str,
@@ -403,7 +439,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
     tr : module
         The loaded 10_SQ2_threshold module.
     df : pandas.DataFrame
-        The panel from `_build_panel`.
+        The panel from 10_SQ2_threshold.build_analysis_frame.
     n_boot : int
         Bootstrap draws of each existence test.
     seed : int
@@ -431,48 +467,44 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
     - combined_deductible: DII only, DII_combined (building plus contents
       deductible).
     """
-    cbo, _ = tr.FIAR_DEFINITION_COLS["CBO"]
-    choi, _ = tr.FIAR_DEFINITION_COLS["Choi"]
+    cbo = tr.FIAR_DEFINITION_COLS["CBO"]
+    choi = tr.FIAR_DEFINITION_COLS["Choi"]
 
     # Variant spec: (label, outcome_map, q_col, regime floor, use_imposed,
-    # control_cols, legacy_trim, description). outcome_map maps the reported
-    # outcome to the column estimated; None copies the primary's row.
-    # control_cols=None means no controls, the bivariate primary.
+    # legacy_trim, description). outcome_map maps the reported outcome to the
+    # column estimated; None copies the primary's row. Every variant keeps
+    # each outcome's primary controls (`_primary_controls`), so it changes
+    # one thing against the thesis-primary cell.
     std = {"CER": "CER", "CDI": "CDI", "DII": "DII"}
     variants = [
-        ("primary",            std, cbo,  tr.MIN_REGIME_FRAC, False, None, None,
-         "the approved primary specification: bivariate, fully switching"),
-        # No variant adds controls: controls change the estimand rather than
-        # checking the bivariate result.
-        ("choi_fiar",          std, choi, tr.MIN_REGIME_FRAC, False, None, None,
+        ("primary",            std, cbo,  tr.MIN_REGIME_FRAC, False, None,
+         "the thesis-primary specification of each outcome (CER bivariate, CDI and "
+         "DII with their censoring controls), fully switching"),
+        ("choi_fiar",          std, choi, tr.MIN_REGIME_FRAC, False, None,
          f"Choi et al. (2024) {GL.label('FIAR', False)} = "
          f"{GL.label('premium_mean', False)} / {GL.label('income', False)}"),
         # The regime floor is the admissibility rule the pipeline applies, so
         # these rows answer the primary's question at other settings.
-        ("regime_floor_0.025", std, cbo,  0.025, False, None, None,
+        ("regime_floor_0.025", std, cbo,  0.025, False, None,
          "looser regime-size floor (2.5% of tracts per regime)"),
-        ("regime_floor_0.10",  std, cbo,  0.10, False, None, None,
-         "tighter regime-size floor (10%) -- the value in force before D-B"),
-        # The retired rule, kept as one labelled row so the thesis can show
-        # what it gave. It reproduces the earlier primary bit-identically
-        # (tau_hat, both regime lines, both raw p-values), which shows that
-        # the grid change is the only thing that moved.
-        ("trim_0.15_legacy",   std, cbo,  0.10, False, None, 0.15,
-         "RETIRED RULE, for comparison: Hansen 15% quantile trim with the "
-         "pre-D-B 10% regime floor -- the exact admissibility rule the frozen "
-         "primary used"),
-        ("imposed_cer_tau",    std, cbo,  tr.MIN_REGIME_FRAC, True, None, None,
+        ("regime_floor_0.10",  std, cbo,  0.10, False, None,
+         "tighter regime-size floor (10%)"),
+        # Kept as one labelled row to show what the retired rule gives.
+        ("trim_0.15_legacy",   std, cbo,  0.10, False, 0.15,
+         "retired rule, for comparison: Hansen 15% quantile trim with a 10% "
+         "regime floor"),
+        ("imposed_cer_tau",    std, cbo,  tr.MIN_REGIME_FRAC, True, None,
          f"{GL.label('CDI', False)} and {GL.label('DII', False)} evaluated at the "
          f"{GL.TAU_HAT} of the {GL.label('CER', False)} instead of their own break"),
         # The headline DII is the building deductible, so building_only
         # re-estimates CER and CDI only and copies the primary's DII row.
         ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": None},
-                               cbo, tr.MIN_REGIME_FRAC, False, None, None,
+                               cbo, tr.MIN_REGIME_FRAC, False, None,
          f"building outcomes: {GL.label('CDI_building', False)} and "
          f"{GL.label('DII_building', False)}"),
         # DII alone; no CER or CDI row, since nothing else varies.
         ("combined_deductible", {"DII": "DII_combined"},
-                               cbo, tr.MIN_REGIME_FRAC, False, None, None,
+                               cbo, tr.MIN_REGIME_FRAC, False, None,
          f"combined deductible: {GL.label('DII_combined', False)} (building plus "
          f"contents deductible) instead of the building deductible"),
     ]
@@ -480,19 +512,20 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
 
     all_rows: list[dict[str, Any]] = []
     verdict_by_variant: dict[str, dict[str, str]] = {}
-    for label, omap, q_col, mrf, use_imposed, ctrl, legacy_trim, description in variants:
+    for label, omap, q_col, mrf, use_imposed, legacy_trim, description in variants:
         rule = (f"floor={mrf}" if legacy_trim is None
-                else f"LEGACY trim={legacy_trim} floor={mrf}")
+                else f"legacy trim={legacy_trim} floor={mrf}")
         print(f"\n  [{label}] q={q_col} {rule}"
               f"{' imposed=CER tau' if use_imposed else ''}"
-              f" controls={'+'.join(ctrl) if ctrl else 'NONE'} ...")
+              f" controls=each outcome's primary ...")
         # CER first, since the imposed variant needs its tau. An outcome absent
         # from omap is not part of the variant.
         per_outcome: dict[str, dict[str, Any]] = {}
         cer_tau = float("nan")
         if "CER" in omap:
             r_cer = _variant_estimate(tr, df, omap["CER"], q_col, mrf, n_boot, seed,
-                                      control_cols=ctrl, legacy_trim=legacy_trim)
+                                      control_cols=_primary_controls(tr, "CER"),
+                                      legacy_trim=legacy_trim)
             r_cer["reported_outcome"] = "CER"
             per_outcome["CER"] = r_cer
             cer_tau = r_cer.get("tau_hat", float("nan"))
@@ -500,10 +533,15 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         for rep in ("CDI", "DII"):
             if rep not in omap or omap[rep] is None:
                 continue
-            fixed = cer_tau if use_imposed and np.isfinite(cer_tau) else None
-            r = _variant_estimate(tr, df, omap[rep], q_col, mrf, n_boot, seed,
-                                  fixed_tau=fixed, control_cols=ctrl,
-                                  legacy_trim=legacy_trim)
+            if use_imposed and not np.isfinite(cer_tau):
+                # No CER tau: a failed row, never a free estimate under this label.
+                r = _imposed_tau_unavailable(tr, df, omap[rep], q_col,
+                                             _primary_controls(tr, rep))
+            else:
+                r = _variant_estimate(tr, df, omap[rep], q_col, mrf, n_boot, seed,
+                                      fixed_tau=cer_tau if use_imposed else None,
+                                      control_cols=_primary_controls(tr, rep),
+                                      legacy_trim=legacy_trim)
             r["reported_outcome"] = rep
             # threshold_supported is settled in _finalize_variant, from CER's
             # own raw existence result.
@@ -515,7 +553,10 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         # and land on "Threshold existence not supported": the row is reported
         # and counts as evidence for H3 in neither direction. Suppressing it
         # would make the battery's composition depend on a result.
-        if use_imposed and not _threshold_is_supported(per_outcome["CER"]):
+        if use_imposed and not np.isfinite(cer_tau):
+            print(f"      NOTE [{label}]: CER's estimation failed, so no tau is imposed; "
+                  f"CDI/DII are reported as failed rows.")
+        elif use_imposed and not _threshold_is_supported(per_outcome["CER"]):
             print(f"      NOTE [{label}]: CER's own threshold is NOT supported "
                   f"(existence p={per_outcome['CER'].get('existence_p_raw', float('nan')):.4f}), "
                   f"yet its tau is still imposed on CDI/DII. The two inherit the "
@@ -528,7 +569,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
                          "variant_description": (
                              f"{description}; the {GL.abbr(rep)} row is identical to the "
                              f"primary (the headline {GL.abbr(rep)} is the building "
-                             f"deductible since SQ2-DED) - copied, not re-estimated")})
+                             f"deductible); copied, not re-estimated")})
         if label == "primary":
             primary_rows = {row["reported_outcome"]: row for row in rows}
         all_rows.extend(rows)
@@ -589,13 +630,12 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         "fitted_below_at_tau": r["fitted_below_at_tau"],
         "fitted_above_at_tau": r["fitted_above_at_tau"],
         "estimated_level_discontinuity": r["estimated_level_discontinuity"],
-        "level_discontinuity_inference": "none - descriptive estimate only",
+        "level_discontinuity_inference": tr.LEVEL_DISCONTINUITY_INFERENCE,
         "pattern_label": r.get("pattern_label", "n/a"), "verdict": r["verdict"],
         "primary_verdict": r["primary_verdict"],
         "verdict_changed_vs_primary": r["verdict_changed_vs_primary"],
         # Names every flag that fired, so a downgrade is readable off the row.
         "weak_identification_reason": r.get("weak_identification_reason", ""),
-        "bootstrap_draws_valid": r.get("bootstrap_draws_valid", 0),
         **{k: bool(r.get(k, False)) for k in WEAK_ID_BOOL_COLUMNS},
     } for r in all_rows])
     return frame
@@ -623,7 +663,7 @@ def _print_robustness(frame: pd.DataFrame) -> None:
     weak_rows = frame[frame["weak_identification_hard"]]
     if len(weak_rows):
         print(f"\n  {len(weak_rows)} (variant, outcome) cell(s) downgraded by a HARD "
-              f"weak-identification flag (Task 4 -- the battery used to skip this check):")
+              f"weak-identification flag:")
         for _, r in weak_rows.iterrows():
             print(f"     - {r['variant']}/{r['outcome']}: {r['weak_identification_reason']}")
 
@@ -724,9 +764,9 @@ def _h2_cluster_bootstrap(
 ) -> np.ndarray:
     """Bootstrap the policy-weighted mean by resampling whole counties.
 
-    The resampling follows 10_SQ2_threshold.bootstrap_threshold_and_slope:
-    one seeded generator, a row index per cluster built once, and
-    rng.choice over the cluster labels in each draw.
+    One seeded generator, a row index per county built once, and in each
+    draw rng.choice over the county labels with replacement, as many as
+    there are counties.
     """
     rng = np.random.default_rng(seed)
     clusters = np.unique(cluster_ids)
@@ -749,7 +789,7 @@ def h2_year_change(
     tr : module
         The loaded 10_SQ2_threshold module.
     df : pandas.DataFrame
-        The panel from `_build_panel`.
+        The panel from 10_SQ2_threshold.build_analysis_frame.
     q_col : str
         The FIAR column passed to tr.prepare_outcome_sample.
     n_boot : int
@@ -816,13 +856,18 @@ def h2_year_change(
             "p_one_adverse": p_one,
             "verdict": H2_VERDICT_DESCRIPTIVE,
             "caveat": H2_CAVEAT,
+            # The caveat keeps Entry 5's preregistered ranges verbatim; the
+            # sample this row actually used stands beside it.
+            "caveat_realised_sample": (
+                f"realised for this outcome: {len(v):,} tract units in "
+                f"{len(np.unique(clu)):,} county clusters"),
             "multiplicity_correction": tr.MULTIPLICITY_CORRECTION,
             "alpha": alpha,
             "bootstrap_draws": n_boot,
             "seed": seed,
             # H2 is policy-weighted, so it must not take tr.WEIGHTING, which
             # describes the equal-tract H3 fits.
-            "weighting": "policy (w = baseline in-force policies) -- H2's own, unchanged by D4",
+            "weighting": "policy (w = baseline in-force policies)",
             "weight_variable": "n_policies (baseline in-force policies)",
             "run_mode": mode,
             "valid_for_inference": (mode == "final"),
@@ -910,7 +955,6 @@ def main(mode: str = "final", n_boot: int | None = None,
         os.path.dirname(tr.resolve_out_dirs(mode, RUN_ROOT)["results_dir"]), "robustness")
     os.makedirs(results_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
-    tr._PROC_DIR = proc_dir  # so tr._income_tercile_masks() can reach the national panel if used
     n_boot = n_boot if n_boot is not None else (tr.SMOKE_N_BOOT if mode == "smoke"
                                                 else ROB_N_BOOT_DEFAULT)
 
@@ -925,7 +969,7 @@ def main(mode: str = "final", n_boot: int | None = None,
 
     print(f"10b robustness started (mode={mode}, n_boot={n_boot}).")
     print(f"\n{'=' * 70}\nSteps A-C -- panel (national, baseline {tr.BASELINE_YEAR})\n{'=' * 70}")
-    df = _build_panel(tr, proc_dir, nfip_path)
+    df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
 
     frame = run_robustness(tr, df, n_boot, tr.RANDOM_SEED)
     path = os.path.join(results_dir, ROBUSTNESS_FILENAME)
@@ -935,7 +979,7 @@ def main(mode: str = "final", n_boot: int | None = None,
 
     # H2 shares the stage's draw count and seed: one per run, recorded in the
     # CSV.
-    h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"][0], n_boot,
+    h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"], n_boot,
                         tr.RANDOM_SEED, mode)
     h2_path = os.path.join(results_dir, H2_FILENAME)
     h2.to_csv(h2_path, index=False, lineterminator="\n")
@@ -950,7 +994,7 @@ def main(mode: str = "final", n_boot: int | None = None,
         input_paths=[i.path for i in inputs if os.path.exists(i.path)],
         outputs=[core_io.project_relative(path, BASE_DIR),
                  core_io.project_relative(h2_path, BASE_DIR),
-                 LOG_PATH.replace(os.sep, "/")],
+                 core_io.project_relative(os.path.join(RUN_ROOT, LOG_PATH), BASE_DIR)],
         runtime_seconds=time.time() - started,
         git=git,
         seed=tr.RANDOM_SEED,
@@ -976,7 +1020,8 @@ def main(mode: str = "final", n_boot: int | None = None,
     manifest_rel = core_io.write_manifest(
         os.path.join(results_dir, os.path.basename(OUT_MANIFEST)), manifest, BASE_DIR)
     print(f"  Manifest: {manifest_rel}")
-    print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
+    print(f"  Log:      "
+          f"{core_io.project_relative(os.path.join(RUN_ROOT, LOG_PATH), BASE_DIR)}")
     print("\n10b robustness finished.")
 
 

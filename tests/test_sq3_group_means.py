@@ -24,14 +24,12 @@ import core_io  # noqa: E402
 G = core_io.load_sibling("11c_SQ3_group_means.py", "_group_means_under_test")
 
 
-def test_tercile_cut_and_cluster_mean(tmp_path) -> None:
+def test_tercile_cut_and_cluster_mean() -> None:
     rng = np.random.default_rng(3)
     n = 600
     d = pd.DataFrame({"poverty": rng.uniform(0, 0.5, n),
                       "county": rng.integers(0, 40, n).astype(str),
                       "y": rng.normal(10, 3, n)})
-    d.to_csv(tmp_path / "synthetic.csv", index=False)
-    d = pd.read_csv(tmp_path / "synthetic.csv", dtype={"county": str})
 
     lo, hi = G.tercile_cuts(d["poverty"])
     terc = G.assign_tercile(d["poverty"], lo, hi)
@@ -42,7 +40,8 @@ def test_tercile_cut_and_cluster_mean(tmp_path) -> None:
 
     sub = d[terc.to_numpy() == "middle"]
     row = G.mean_row(sub, "y")
-    # Cluster-robust SE of a mean, by hand: G/(G-1) * sum_g (sum_i e_gi)^2 / N^2
+    # Cluster-robust variance of a mean, by hand, over C county clusters:
+    # (C/(C-1)) * sum_c (sum_i e_ci)^2 / N^2; the SE is its square root.
     e = sub["y"] - sub["y"].mean()
     s = e.groupby(sub["county"]).sum()
     se = np.sqrt(len(s) / (len(s) - 1) * float((s ** 2).sum())) / len(sub)
@@ -68,12 +67,13 @@ def test_majority_group_including_none() -> None:
 
 
 def test_bins_below_min_n_merge_left_first_bin_right() -> None:
-    parts = [np.full(50, 0.01),        # [0, 2): 50 -> into its right neighbour
-             np.full(150, 0.03),       # [2, 4)
-             np.full(150, 0.05),       # [4, 6)
-             np.full(30, 0.07)]        # [6, 8): 30 -> into its left neighbour
-    parts += [np.full(120, 0.02 * i + 0.01) for i in range(4, 20)]   # [8, 40)
-    parts.append(np.full(10, 0.55))    # [40, inf): 10 -> into its left neighbour
+    # Poverty is a fraction; the bin comments give the edges in percent.
+    parts = [np.full(50, 0.01),        # [0, 2) %: 50 -> into its right neighbour
+             np.full(150, 0.03),       # [2, 4) %
+             np.full(150, 0.05),       # [4, 6) %
+             np.full(30, 0.07)]        # [6, 8) %: 30 -> into its left neighbour
+    parts += [np.full(120, 0.02 * i + 0.01) for i in range(4, 20)]   # [8, 40) %
+    parts.append(np.full(10, 0.55))    # [40 %, inf): 10 -> into its left neighbour
     x = np.concatenate(parts)
     edges, merged = G.merge_bins(x)
     expect = [0.0, 0.04, 0.08] + [round(0.02 * i, 10) for i in range(5, 20)]

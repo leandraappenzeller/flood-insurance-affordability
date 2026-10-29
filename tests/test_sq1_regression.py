@@ -11,11 +11,11 @@ also fails, so stale entries cannot excuse later drift.
 Notes
 -----
 Reads the frozen baseline tests/baseline/sq1_current/, written by
-tests/capture_sq1_baseline.py and never re-captured as the work proceeds,
-because a baseline that moves with the code proves nothing. The older
-fixture tests/baseline/tables/ belongs to test_regression_counting_unit.py.
-Once the baseline is re-frozen from a run, the entries that run realised
-leave `LEDGER`; it holds only live entries.
+tests/capture_sq1_baseline.py. It is re-captured only deliberately, after a
+run that realises the ledger entries, because a baseline that moves with
+the code proves nothing; the entries that run realised then leave
+`LEDGER`, so it holds only live entries. The older fixture
+tests/baseline/tables/ belongs to test_regression_counting_unit.py.
 
 The tests run no analysis script and never modify the baseline; a
 baseline artefact missing from the working tree fails. Run the SQ1 chain
@@ -70,10 +70,6 @@ class LedgerEntry:
         Task identifier, so a reviewer can find the intent.
     reason : str
         Why the artefact changes; read by a human, not by the tests.
-    retired_on : str, default ""
-        ISO date the entry was retired; empty while it is live.
-    retired_reason : str, default ""
-        Why the entry was retired.
     """
 
     artefact: str
@@ -81,8 +77,6 @@ class LedgerEntry:
     change: str
     task: str
     reason: str
-    retired_on: str = ""
-    retired_reason: str = ""
 
 
 # ---------------------------------------------------------------
@@ -298,7 +292,7 @@ def test_artefact_present(artefact: str) -> None:
     if any(e.change == "moved" for e in ledger_for(artefact)):
         # A declared path move: the baseline keeps the old key until it is
         # re-frozen, so absence at the old path is the declared change.
-        pytest.skip("declared in the ledger as a path move (D-RULE)")
+        pytest.skip("declared in the ledger as a path move")
     _, current = _pair(artefact)
     assert os.path.exists(current), (
         f"{artefact} is in the baseline but absent from the working tree. "

@@ -88,6 +88,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import math
 import os
 import sys
 import time
@@ -163,6 +164,13 @@ IN_FIAR24 = os.path.join(
     "data", "processed",
     core_io.FIAR_TRACT_FILENAME_TMPL.format(basis="B19013", year=UNIT_ACS_YEAR))
 IN_NRI = os.path.join("data", "processed", core_io.NRI_TRACT_FILENAME)
+
+
+def _stem(path: str) -> str:
+    """Return a file's name without directory and extension, for table labels."""
+    return os.path.splitext(os.path.basename(path))[0]
+
+
 # The policy table 03 writes, for the 2024 presence count (policy_counts_2024).
 IN_NFIP = os.path.join("data", "processed", core_io.NFIP_ANALYSIS_FILENAME)
 POLICY_YEAR: int = 2024
@@ -185,7 +193,8 @@ OUT_H6_POVERTY = "sq3_h6_poverty.csv"
 OUT_AME = "sq3_marginal_effects.csv"
 AME_COLUMNS: tuple[str, ...] = ("hypothesis", "spec", "term", "ame", "se", "p",
                                 "ci95_low", "ci95_high", "n", "scale", "registration")
-#: Two-sided level of the confidence intervals of the coefficient and AME rows.
+#: Two-sided alpha of the 95 % confidence intervals of the coefficient and AME
+#: rows.
 CI_ALPHA: float = 0.05
 OUT_SAMPLE = "sq3_sample.csv"
 OUT_VERDICTS = "sq3_verdicts.csv"
@@ -196,7 +205,7 @@ OUT_MANIFEST = "sq3_manifest.json"
 # 3  THE MODEL SPECIFICATION
 # #####################################################################
 # MODELS lists every model with its outcome, regressors, family and sample:
-#   H4a-d    2024 levels against the poverty rate: any observed policy (GLM
+#   H4a-d    2024 levels against the poverty share: any observed policy (GLM
 #            Binomial, logit), max-coverage share and contents coverage share
 #            (GLM Binomial on a share = fractional logit; Papke & Wooldridge
 #            1996, Sec. 2, eqs. 4, 5 and 9), mean building deductible (GLM
@@ -233,8 +242,10 @@ OUT_MANIFEST = "sq3_manifest.json"
 # dropped). For H4a-d this is the recorded specification
 # (preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338).
 # For H5a-d, H6a-d, H7 and EXIT the controls are an author choice, not
-# preregistered. Tracts without an NRI row drop from every fit
-# (n_no_nri_eal in the manifest). The State dummies appear as one STATE_FE
+# preregistered. A tract or unit without FLOOD_EALT (no NRI row, or a row
+# with FLOOD_EALT missing) drops from every controlled fit; n_no_nri_eal in
+# the manifest counts these tracts in the FIAR analysis set only, and each
+# fit's n gives its own sample. The State dummies appear as one STATE_FE
 # row, their joint Wald test.
 #
 # Poverty forms: H4a-d, H4b-USD and H7 are also fitted with log(poverty_pct +
@@ -269,7 +280,7 @@ SHARE_TOL: float = 1e-12
 CONTROLS: tuple[str, ...] = ("log_owner_occ", "flood_eal")
 FE_COL: str = "state_fips"
 
-# H4's poverty forms: spec -> (design columns, their values at poverty rate p).
+# H4's poverty forms: spec -> (design columns, their values at poverty share p).
 # linear is the preregistered primary; the order is the drawing order.
 POVERTY_SPECS: dict[str, tuple[tuple[str, ...], object]] = {
     "linear": (("poverty",), lambda p: [p]),
@@ -434,22 +445,22 @@ PASS_SKIPPED_NOTE = ("H4, H6, H7 and MIS skipped (PASS-1 R4): the SQ3 levels sta
                      "primary run's 2024; a pass fits the change models H5a-d and EXIT "
                      "only")
 #: The models fitted in the three poverty forms: the level models on the
-#: poverty rate alone (H4a-d, H4b-USD, H7a, H7b, H7b-5).
+#: poverty share alone (H4a-d, H4b-USD, H7a, H7b, H7b-5).
 POVERTY_FORM_HYPS: tuple[str, ...] = tuple(
     m[0] for m in MODELS if m[3] == ("poverty",) and m[5] not in UNIT_SAMPLES)
 
-# THE VERDICT RULE (methods 3.4; docs/decisions_sq1.md, SQ3-DIR), written in
+# The verdict rule (methods 3.4; docs/decisions_sq1.md, SQ3-DIR), written in
 # the methods chapter before this code and applied as written: alpha 5 %, the
-# two-sided county-cluster p of the existing fits, no correction across
-# hypotheses. A directed model is "supported" when its focal coefficient has
-# the stated sign and p < alpha, "contradicted" when it has the opposite sign
-# and p < alpha, "not supported" otherwise; an undirected one is "supported"
-# when p < alpha whatever the sign. The focal estimate is the linear poverty
-# slope for H4, H5, H7 and EXIT, and the JOINT Wald test over the four shares
-# for H6. Sensitivities and robustness rows take their parent's direction,
-# carry their role and enter no main verdict. Signs: every H5 outcome is
-# oriented so that positive = erosion; a higher CRS class is a smaller
-# discount.
+# two-sided county-cluster p of the existing fits (for a JOINT Wald test, the
+# upper-tail chi-square p), no correction across hypotheses. A directed model
+# is "supported" when its focal coefficient has the stated sign and p < alpha,
+# "contradicted" when it has the opposite sign and p < alpha, "not supported"
+# otherwise; an undirected one is "supported" when p < alpha whatever the sign.
+# The focal estimate is the linear poverty slope for H4, H5, H7 and EXIT, and
+# the JOINT Wald test over the four shares for H6. Sensitivities and
+# robustness rows take their parent's direction, carry their role and enter
+# no main verdict. Signs: every H5 outcome is oriented so that positive =
+# erosion; a higher CRS class is a smaller discount.
 NEGATIVE, POSITIVE, UNDIRECTED = "negative", "positive", "undirected"
 DIRECTION: dict[str, str] = {
     "H4a": NEGATIVE, "H4b": NEGATIVE, "H4b-USD": NEGATIVE, "H4c": NEGATIVE,
@@ -462,7 +473,8 @@ DIRECTION: dict[str, str] = {
     "H6b-USD": UNDIRECTED,
 }
 VERDICT_ALPHA: float = 0.05
-VERDICT_RULE: str = "methods 3.4; two-sided county-cluster p; alpha 0.05; no correction"
+VERDICT_RULE: str = ("methods 3.4; two-sided county-cluster p (JOINT: Wald chi-square p); "
+                     "alpha 0.05; no correction")
 #: The verdict table's role: its model's role, the poverty-control models as the
 #: sensitivities they are.
 VERDICT_ROLE: dict[str, str] = {"poverty control": "sensitivity"}
@@ -1179,7 +1191,10 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
         `joint_terms` has more than one term, and a STATE_FE row, the joint
         Wald test of every fixed-effect dummy, when the fit has any.
         ci95_low and ci95_high are the results' own conf_int(CI_ALPHA) on
-        the county-clustered covariance, NaN on the Wald rows.
+        the county-clustered covariance, NaN on the Wald rows. On the JOINT
+        and STATE_FE rows, z holds the Wald chi-square statistic, df its
+        degrees of freedom (the number of tested terms) and p_two_sided its
+        upper-tail p; df is NaN on every other row.
     """
     names = ["const", *xcols, *controls]
     ci = np.asarray(res.conf_int(alpha=CI_ALPHA), dtype=float)
@@ -1190,7 +1205,7 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "model": FAMILY_LABEL[family], "term": nm,
             "coef": float(res.params[j]), "se": float(res.bse[j]),
             "z": float(res.params[j] / res.bse[j]) if res.bse[j] else np.nan,
-            "p_two_sided": float(res.pvalues[j]),
+            "df": np.nan, "p_two_sided": float(res.pvalues[j]),
             "ci95_low": float(ci[j, 0]), "ci95_high": float(ci[j, 1]),
             "n": n, "n_counties": n_counties,
         })
@@ -1205,7 +1220,8 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
             "model": FAMILY_LABEL[family], "term": "JOINT",
             "coef": np.nan, "se": np.nan, "z": float(w.statistic),
-            "p_two_sided": float(w.pvalue), "ci95_low": np.nan, "ci95_high": np.nan,
+            "df": float(R.shape[0]), "p_two_sided": float(w.pvalue),
+            "ci95_low": np.nan, "ci95_high": np.nan,
             "n": n, "n_counties": n_counties,
         })
     k = len(res.params)
@@ -1219,7 +1235,8 @@ def coefficient_rows(hyp: str, label: str, ycol: str, xcols: Sequence[str],
             "hypothesis": hyp, "spec": spec, "outcome": ycol, "outcome_label": label,
             "model": FAMILY_LABEL[family], "term": "STATE_FE",
             "coef": np.nan, "se": np.nan, "z": float(w.statistic),
-            "p_two_sided": float(w.pvalue), "ci95_low": np.nan, "ci95_high": np.nan,
+            "df": float(R.shape[0]), "p_two_sided": float(w.pvalue),
+            "ci95_low": np.nan, "ci95_high": np.nan,
             "n": n, "n_counties": n_counties,
         })
     return rows
@@ -1281,7 +1298,12 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
     -------
     dict
         The numbers. VIF covers the focal regressors and the controls, not
-        the fixed-effect dummies. A check that fails numerically
+        the fixed-effect dummies. form_test names the specification test,
+        and form_stat has a different meaning for each: for RESET (OLS) it
+        is the clustered Wald chi-square of the two added terms, for the
+        Pregibon link test (GLM) it is the coefficient on eta^2, not a test
+        statistic. form_p is the test's p in both cases. A check that fails
+        numerically
         (`diagnostic_errors`) leaves its numbers NaN and is named in
         diag_failures, which is "" when every check ran.
     """
@@ -1385,14 +1407,6 @@ def diagnostics(res, d: pd.DataFrame, ycol: str, xcols: Sequence[str],
 # 6  FIGURES
 # #####################################################################
 
-#: Outcomes in USD whose diagnostic figures plot fitted and calibration values
-#: in USD thousand: column -> (multiplier, unit).
-DIAG_SCALE: dict[str, tuple[float, str]] = {
-    "mean_cov_y1": (1e-3, GL.USD_THOUSAND),
-    "mean_dedb_y1": (1e-3, GL.USD_THOUSAND),
-}
-
-
 def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
     """Draw the MIS figure.
 
@@ -1434,31 +1448,19 @@ def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
     plt.close(fig)
 
 
-# (column) -> (panel title, multiplier, unit) for the result figures
+# (column) -> (panel title, multiplier, unit) for the panels of the H4 figure
 PANEL_UNITS: dict[str, tuple[str, float, str]] = {
     "has_policy":        (GL.label("presence", False), 100.0, GL.UNIT["presence"]),
     "max_share_y1":      (GL.label("coverage_max_share", False), 100.0,
                           GL.UNIT["coverage_max_share"]),
-    "mean_cov_y1":       (GL.label("coverage", False), 1e-3, GL.USD_THOUSAND),
     "share_contents_y1": (GL.label("contents", False), 100.0, GL.UNIT["contents"]),
     "mean_dedb_y1":      (GL.label("deductible_building", False), 1.0,
                           GL.UNIT["deductible_building"]),
-    "CER":               (GL.label("CER", False), 100.0, GL.UNIT["CER"]),
-    "CDI":               (GL.label("CDI", False), 100.0, GL.UNIT["CDI"]),
-    "CTU":               (GL.label("CTU", False), 100.0, GL.UNIT["CTU"]),
-    "DII_building":      (GL.label("DII_building", False), 100.0,
-                          GL.UNIT["DII_building"]),
     "crs_discount_share": (GL.label("crs_discount_share", False), 100.0,
                            GL.UNIT["crs_discount_share"]),
     "crs_depth":         (GL.label("crs_class_depth", False), 1.0,
                           GL.UNIT["crs_class_depth"]),
-    "presence_exit":     (GL.label("presence_exit", False), 100.0,
-                          GL.UNIT["presence_exit"]),
 }
-#: Change-figure panels whose quantity is a rate over the period, not a change
-#: of a level: the axis names the period without "change".
-RATE_PANELS: frozenset[str] = frozenset({"presence_exit"})
-MIN_BIN_N: int = 30   # a share class with fewer tracts is not drawn
 Z95: float = 1.96     # every whisker is a 95 % confidence interval
 #: The bin-mean CI of every result figure: county-clustered, from 11c's
 #: cluster_mean.
@@ -1494,12 +1496,6 @@ def _curve_range_note() -> str:
             f"{GL.label('poverty', False)}")
 
 
-CURVE_NOTE: str = (f"Model curve: average prediction over the fitted sample with "
-                   f"the {GL.label('poverty', False)} set to each value; each tract "
-                   f"keeps its own controls and State; {_curve_range_note()}. "
-                   f"Whiskers: {GL.ci(CI_KEY)}.")
-
-
 def h4_curve_note(best: dict) -> str:
     """Write the H4 figure footnote with the form drawn in each panel.
 
@@ -1520,15 +1516,16 @@ def h4_curve_note(best: dict) -> str:
             f"three are in sq3_coefficients.csv. Average prediction over the fitted "
             f"sample with the {GL.label('poverty', False)} set to each value; each "
             f"tract keeps its own controls and State; {_curve_range_note()}. "
-            f"Whiskers: {GL.ci(CI_KEY)}.")
+            f"Bin means use every tract of the panel's sample with the "
+            f"{GL.label('poverty', False)} and the outcome, including tracts the "
+            f"fit drops for a missing control or State. Whiskers: {GL.ci(CI_KEY)}.")
 
 
 def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
-                        title: str, path: str, zero_line: bool,
+                        title: str, path: str, note: str,
                         specs: Sequence[str] = ("linear",),
-                        note: str = CURVE_NOTE,
                         best: dict | None = None) -> None:
-    """Draw one panel per hypothesis against the poverty rate.
+    """Draw one level panel per hypothesis against the poverty share.
 
     Each panel shows 20 poverty-quantile bin means with their 95 %
     county-clustered confidence intervals and the fitted model's curve. At
@@ -1536,7 +1533,9 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     in the fitted sample, keeps each tract's own controls and State, and
     averages the predictions on the response scale (the construction of an
     average partial effect; for OLS it equals the prediction at the means).
-    The file is recorded in FIGURES_WRITTEN.
+    The bins use every sample row with the poverty share and the outcome,
+    so they also hold the rows the fit drops for a missing control or
+    State. The file is recorded in FIGURES_WRITTEN.
 
     Parameters
     ----------
@@ -1550,12 +1549,10 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         Figure title.
     path : str
         PNG path.
-    zero_line : bool
-        Draw a zero line and label the y axis as a change over the period.
+    note : str
+        Footnote text before the panel list.
     specs : sequence of str, default ("linear",)
         Poverty forms drawn.
-    note : str, default CURVE_NOTE
-        Footnote text before the panel list.
     best : dict or None, optional
         Map hypothesis -> form; overrides `specs` per panel.
     """
@@ -1593,22 +1590,13 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         curve.append(float(np.mean(fit["res"].predict(Xp))))
                     ax.plot(100 * p, k * np.asarray(curve), color=colour,
                             linestyle=style, lw=1.6, label=name_)
-        if zero_line:
-            ax.axhline(0.0, color="0.6", lw=0.8)
         ax.set_xlabel(GL.label("poverty"))
-        # a change panel (H5) names its quantity on the axis: one quantity, one unit
-        # (a rate over the period, such as presence exit, is not a "change")
-        if zero_line:
-            what = "" if ycol in RATE_PANELS else "change "
-            ax.set_ylabel(f"{what}{GL.period(*run_years())} ({unit})")
-        else:
-            ax.set_ylabel(unit)
+        ax.set_ylabel(unit)
         ax.set_title(GL.cap(name), fontsize=GL.STYLE_PANEL)
     axes[0].legend(frameon=False, fontsize=8, loc="best")
     fig.suptitle(title, fontsize=11)
-    sign = GL.sign_note([m[2] for m in rows]) if zero_line else ""
-    foot = GL.wrap(f"{note} {sign} Panels, left to right: models "
-                   f"{', '.join(m[0] for m in rows)}.".replace("  ", " "),
+    foot = GL.wrap(f"{note} Panels, left to right: models "
+                   f"{', '.join(m[0] for m in rows)}.",
                    fig.get_figwidth(), 8)
     fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
@@ -1682,7 +1670,7 @@ def verdict_words() -> dict[str, str]:
 
 def assign_verdict(coef: float, p: float, direction: str,
                    alpha: float = VERDICT_ALPHA) -> str:
-    """Assign the verdict of one focal estimate under THE VERDICT RULE.
+    """Assign the verdict of one focal estimate under the verdict rule.
 
     Parameters
     ----------
@@ -1809,8 +1797,9 @@ AME_OUTCOME_NOUN: dict[str, str] = {
     "crs_discount_share": GL.label("crs_discount_share", False),
     "presence_exit": "presence exit",
 }
-#: Regressors in log points (log1p of a count or a loss, log of poverty % + 1,
-#: log of the policies at the first year end).
+#: Regressors entered as a natural logarithm (log1p of a count or a loss, log
+#: of poverty % + 1, log of the policies at the first year end). Their AME is
+#: reported per doubling of the logged quantity: dydx x ln 2, in pp.
 AME_LOG_TERMS: frozenset[str] = frozenset({"log_owner_occ", "flood_eal",
                                            "log_poverty_pct1", "log_n_policies_y0"})
 
@@ -1822,10 +1811,10 @@ def _ame_term_noun(term: str) -> str:
     if term in RACE_SHARES:
         key = next(k for k, c in GL.RACE_COLUMN.items() if c == term)
         return f"{GL.label(key, False)} share"
-    return {"log_owner_occ": "owner-occupied units (log1p)",
-            "flood_eal": f"{GL.label('flood_eal_short', False)} (log1p)",
+    return {"log_owner_occ": "(owner-occupied units + 1)",
+            "flood_eal": f"({GL.label('flood_eal_short', False)} + 1)",
             "log_poverty_pct1": f"({GL.label('poverty', False)} in % + 1)",
-            "log_n_policies_y0": "policies in force at the first year end (log)",
+            "log_n_policies_y0": "policies in force at the first year end",
             }.get(term, term)
 
 
@@ -1833,8 +1822,9 @@ def ame_scale(ycol: str, term: str, total: bool = False) -> tuple[float, str]:
     """Return the scale of an AME row.
 
     The outcome is a 0-1 share or probability, written in pp. A share
-    regressor is per pp of the share, which leaves the 0-1 dydx unchanged;
-    a log regressor is per log point (x 100).
+    regressor is per pp of the share, which leaves the 0-1 dydx unchanged.
+    A log regressor is per doubling of the logged quantity: the dydx per
+    unit of ln(x) times ln 2, times 100 for pp.
 
     Parameters
     ----------
@@ -1854,7 +1844,8 @@ def ame_scale(ycol: str, term: str, total: bool = False) -> tuple[float, str]:
     """
     outcome = AME_OUTCOME_NOUN.get(ycol, ycol)
     if term in AME_LOG_TERMS:
-        return 100.0, f"pp of {outcome} per log point of {_ame_term_noun(term)}"
+        return (100.0 * math.log(2.0),
+                f"pp of {outcome} per doubling of {_ame_term_noun(term)}")
     text = f"pp of {outcome} per pp of {_ame_term_noun(term)}"
     return 1.0, text + ("; total effect, linear + quadratic" if total else "")
 
@@ -2133,7 +2124,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         n_owner_dropped = int(len(t) - len(owner_units))
         n_rescue_excluded = int(owner_units["rescue_successor"].sum())
         level_rows = [
-            {"set": "acs_analysis_2024 tracts", "n": len(t)},
+            {"set": f"{_stem(IN_ACS)} tracts", "n": len(t)},
             {"set": f"with a {GL.label('poverty', False)}",
              "n": int(t["poverty"].notna().sum())},
             {"set": SAMPLE_NAME["owner_units"], "n": len(owner_units)},
@@ -2142,7 +2133,7 @@ def main(allow_dirty: bool = False, force: bool = False,
              "n": len(h4a_universe)},
             {"set": f"of those, with {GL.label('presence_any')} in {POLICY_YEAR}",
              "n": int(h4a_universe["has_policy"].sum())},
-            {"set": "fiar_tract_2024 tracts", "n": int(fiar24["fips11"].nunique())},
+            {"set": f"{_stem(IN_FIAR24)} tracts", "n": int(fiar24["fips11"].nunique())},
             {"set": "in the 2024 analysis set", "n": int(t["in_analysis"].sum())},
             {"set": f"{SAMPLE_NAME['observed']} (H4b-d, H6b-d)",
              "n": int(t["in_fiar_sample"].sum())},
@@ -2156,7 +2147,8 @@ def main(allow_dirty: bool = False, force: bool = False,
                 f"{int(tu_t.loc[tu_t['in_cdidii_sample'], 'is_merged'].sum()):,} merged)",
          "n": int(tu_t["in_cdidii_sample"].sum())},
     ]
-    # The H7 and EXIT samples, appended so every earlier row keeps its place
+    # The table's rows run: the level samples, the change-unit samples, the H7
+    # and EXIT samples, and the EXIT drops for a missing control
     new_rows: list[dict] = []
     if level:
         new_rows += [{"set": f"{SAMPLE_NAME[s]} ({h})", "n": len(select_sample(t, s))}
@@ -2178,8 +2170,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     for _, r in sample.iterrows():
         print(f"  {r['set']:<28} {r['n']:>7}")
     if level:
-        print(f"  analysis tracts without an NRI row (drop from every fit): "
-              f"{n_no_nri_eal}")
+        print(f"  FIAR-set tracts without FLOOD_EALT: {n_no_nri_eal}")
 
     written: list[str] = []
     coef_rows: list[dict] = []
@@ -2187,7 +2178,6 @@ def main(allow_dirty: bool = False, force: bool = False,
     diag_rows: list[dict] = []
     warnings: list[str] = []
     fits: dict = {}
-    best_by_aic: dict = {}
 
     for hyp, lab, ycol, xcols, family, samp, ctl in models:
         controls = model_controls(hyp, ctl)
@@ -2200,9 +2190,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             print(f"  {hyp}  {lab:<36} SKIPPED: {why}")
             continue
         res, d, g = fitted
-        n_merged = (int(frame.loc[d.index, "is_merged"].sum())
-                    if "is_merged" in frame.columns else 0)
-        fits[hyp] = {"linear": {"res": res, "n_merged": n_merged,
+        fits[hyp] = {"linear": {"res": res,
                                 "X": design(d, xcols, controls, fe_col)[0]}}
         n, nc = len(d), int(pd.Series(g).nunique())
         rows = coefficient_rows(hyp, lab, ycol, xcols, family, res, n, nc,
@@ -2244,7 +2232,7 @@ def main(allow_dirty: bool = False, force: bool = False,
             for spec in ("linear", "log", "quadratic"):
                 dg[f"aic_{spec}"] = aic.get(spec, np.nan)
                 dg[f"deviance_{spec}"] = dev.get(spec, np.nan)
-            dg["best_spec_by_aic"] = best_by_aic[hyp] = min(aic, key=aic.get)
+            dg["best_spec_by_aic"] = min(aic, key=aic.get)
         dg["registration"] = reg
         diag_rows.append(dg)
         is_joint = len(JOINT_TERMS.get(hyp, xcols)) > 1
@@ -2271,7 +2259,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         mis = misclassification(fiar24)
         core_io.write_table(mis, tables_dir, OUT_MIS, written, base_dir)
     # The EXIT samples' units without a control, dropped from the fit (the
-    # model n is read from the fitted results); appended after every earlier row
+    # model n is read from the fitted results); the last rows of the table
     dropped = []
     for samp, hyp in (("exit", "EXIT"), ("exit2", "EXIT-2")):
         f = fits.get(hyp, {}).get("linear")
@@ -2296,8 +2284,8 @@ def main(allow_dirty: bool = False, force: bool = False,
         draw_poverty_panels(t, fits, h4_panels,
                             f"Observed NFIP protection in 2024 by "
                             f"{GL.label('poverty', False)}",
-                            os.path.join(figures_dir, "sq3_H4_poverty.png"), False,
-                            note=h4_curve_note(best), best=best)
+                            os.path.join(figures_dir, "sq3_H4_poverty.png"),
+                            h4_curve_note(best), best=best)
     if level:
         print(f"  MIS  tract-median rule vs household brackets  "
               f"{len(mis)} thresholds")
@@ -2364,15 +2352,14 @@ def main(allow_dirty: bool = False, force: bool = False,
             **share_extra,
             "control_set": {
                 "controls": list(CONTROLS), "fixed_effects": FE_COL,
-                "h4a_d": "restores D1 B1 (preregistration_sq4.md A5, A8-A10; "
-                         "decisions_sq4.md:825-826, 1135, 1338)",
-                "h5a_d_h6a_d": "new in CL-3.13, author decision 2026-09-29, "
-                               "not preregistered",
-                "h7": "a choice: the preregistration (D-SPEC H9) names no controls; "
-                       "B1 + State FE as for H4a-d (author ruling 2026-10-09)",
+                "h4a_d": "B1 + State FE, the recorded specification (D1; "
+                         "preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, "
+                         "1135, 1338)",
+                "h5a_d_h6a_d": "B1 + State FE; an author choice, not preregistered",
+                "h7": "B1 + State FE as for H4a-d; an author choice, since the "
+                      "preregistration (D-SPEC H9) names no controls",
                 "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize "
-                       "without it), author ruling 2026-10-09",
-                "r1": "decisions_sq4.md:209-211 applies to no current model"},
+                        "without it); an author choice, not preregistered"},
             "h7_crs": {
                 "field": "crsClassCode, the CRS class used to rate the policy "
                          "(never community participation)",

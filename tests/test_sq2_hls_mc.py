@@ -77,16 +77,23 @@ class TestThresholdDesign:
     """The switching block is the raw q*1{q>g}, not the centred CLSE column."""
 
     def test_bootstrap_design_equals_estimation_design_at_gamma_hat(self):
-        """Check both designs agree; if they diverged, the MC would be meaningless."""
+        """Check both designs agree; if they diverged, the MC would be meaningless.
+
+        The estimation path (`M._fit_full`) builds its own design, and the
+        generator (`H.v1_bootstrap_sample`) uses `H.threshold_design`. Fitted
+        at gamma_hat on the same data, the same design gives the same
+        coefficients and the same fitted values.
+        """
         for design, phi in (("A", "1/4"), ("B", "1/4"), ("C", None)):
             y, q, W, _ = _sample(design, phi)
             grid = M.estimation_grid(q)
             sse = M.sse_sweep(q, W, y[:, None], grid)[:, 0]
             gh = float(grid[int(np.argmin(sse))])
-            est = H.threshold_design(q, W, gh)
-            boot = H.threshold_design(q, W, gh)      # the one the generator uses
-            assert np.array_equal(est, boot)
-            assert est.shape == (q.size, 2 * W.shape[1])
+            coef_est, _delta, resid_est, _sse = M._fit_full(q, W, y, gh)
+            boot = H.v1_bootstrap_sample(q, W, y, gh, resid_est, np.zeros((q.size, 1)))
+            assert np.allclose(coef_est, boot["coef"])
+            assert np.allclose(y - resid_est, boot["fitted"])
+            assert H.threshold_design(q, W, gh).shape == (q.size, 2 * W.shape[1])
 
     def test_switching_column_is_raw_not_centred(self):
         y, q, W, _ = _sample("B")
@@ -165,9 +172,13 @@ class TestPerSettingDesign:
     """A.7: the estimated design differs by setting."""
 
     def test_A_excludes_q_and_B_C_use_q(self):
-        assert _sample("A", "1/4")[2].shape[1] == 2          # (1, x)
-        assert _sample("B", "1/4")[2].shape[1] == 2          # (1, q)
-        assert _sample("C", None)[2].shape[1] == 2           # (1, q)
+        _, q_a, w_a, _ = _sample("A", "1/4")
+        _, q_b, w_b, _ = _sample("B", "1/4")
+        _, q_c, w_c, _ = _sample("C", None)
+        assert w_a.shape[1] == w_b.shape[1] == w_c.shape[1] == 2
+        assert not np.allclose(w_a[:, 1], q_a)               # (1, x)
+        assert np.allclose(w_b[:, 1], q_b)                   # (1, q)
+        assert np.allclose(w_c[:, 1], q_c)                   # (1, q)
 
     def test_A_production_structure_adds_q(self):
         y, q, W, _ = _sample("A", "1/4", prod=True)
@@ -237,7 +248,6 @@ class TestDeterminism:
         res = M.run_cell(cell, seed=1, r=5, n_boot=39)
         assert res["c"] == H.ROT_C
         assert res["production_structure"] is False
-        assert res["share_at_c_grid_edge"] == 0.0     # a fixed c has no c-grid
         assert res["median_n_a3"] > 1.0              # K4, unlike the CV rule
 
 

@@ -3,10 +3,10 @@
 The other SQ2 tests import 10b_SQ2_robustness but never call its
 reporting functions, and an import does not prove that a function body
 can run: Python resolves a global name only at call time. These tests
-call _print_robustness and the other single-argument reporters on a frame
-with the schema 10b writes and assert only that they complete. They check
-no threshold, p-value or verdict, so a legitimate change of results does
-not break them.
+call _print_robustness, _print_h2 and any other single-argument reporter
+on frames with the schemas 10b writes and assert that they complete. They
+check no threshold, p-value or verdict, so a legitimate change of results
+does not break them.
 
 Notes
 -----
@@ -76,6 +76,32 @@ def _frame() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _h2_frame() -> pd.DataFrame:
+    """Build a synthetic frame with the columns 10b's H2 reporter reads.
+
+    Nineteen draws put the resolution floor 2 / (1 + 19) = 0.1 above
+    alpha, and valid_for_inference is False, so every branch of _print_h2
+    runs.
+    """
+    rows = []
+    for i, o in enumerate(_OUTCOMES):
+        rows.append({
+            "outcome": o, "role": "confirmatory",
+            "n_tracts": 23_000 + i, "n_counties": 1_950 + i,
+            "mean_change_pp": 0.1 * i, "ci_low_pp": -0.2, "ci_high_pp": 0.3,
+            "p_two_raw": 0.4, "verdict": "H2 not supported",
+            "weighting": "policy (w = baseline in-force policies)",
+            "weight_variable": "n_policies (baseline in-force policies)",
+            "bootstrap_draws": 19, "seed": 1, "alpha": 0.05,
+            "run_mode": "smoke", "valid_for_inference": False,
+        })
+    return pd.DataFrame(rows)
+
+
+#: The frame each known reporter takes.
+_REPORTER_FRAMES = {"_print_robustness": _frame, "_print_h2": _h2_frame}
+
+
 class TestTheReportingPathExecutes:
     """Call the reporting functions instead of only importing them."""
 
@@ -97,18 +123,25 @@ class TestTheReportingPathExecutes:
         """Run the reporter on a frame with a single variant.
 
         This guards the `len(frame) - 3` arithmetic in the closing summary
-        line against a negative count.
+        line: with the primary variant alone the count must be zero.
         """
         df = _frame()
         rob._print_robustness(df[df["variant"] == "primary"].reset_index(drop=True))
-        assert capsys.readouterr().out.strip()
+        assert "0 of 0 non-primary" in capsys.readouterr().out
 
-    def test_every_public_reporting_helper_can_be_called(self, capsys):
+    def test_print_h2_runs_to_its_last_line(self, capsys):
+        """Run the H2 reporter on an H2-shaped frame, without suppression."""
+        rob._print_h2(_h2_frame())
+        out = capsys.readouterr().out
+        assert rob.H2_CAVEAT in out
+        assert "%.4f" % (2.0 / (1.0 + 19)) in out, "the resolution floor was not printed"
+
+    def test_every_single_argument_reporter_can_be_called(self, capsys):
         """Run every single-argument _print* reporter in the module.
 
-        A stale global name in any of them then fails the test.
+        The known reporters get their own frame and run without
+        suppression, so a stale global name in any of them fails the test.
         """
-        df = _frame()
         called = 0
         for name, fn in vars(rob).items():
             if not (name.startswith("_print") and callable(fn)):
@@ -116,9 +149,13 @@ class TestTheReportingPathExecutes:
             params = list(inspect.signature(fn).parameters)
             if len(params) != 1:
                 continue
-            # A missing column in the synthetic frame is a gap in the test,
-            # not in the module; a NameError is not suppressed.
-            with contextlib.suppress(KeyError, IndexError, ValueError, TypeError):
-                fn(df)
+            if name in _REPORTER_FRAMES:
+                fn(_REPORTER_FRAMES[name]())
+            else:
+                # A reporter added later gets the robustness frame; a missing
+                # column there is a gap in the test, not in the module, and a
+                # NameError is not suppressed.
+                with contextlib.suppress(KeyError, IndexError, ValueError, TypeError):
+                    fn(_frame())
             called += 1
-        assert called >= 1, "no single-argument reporter was exercised"
+        assert called >= len(_REPORTER_FRAMES), "a known reporter was not exercised"

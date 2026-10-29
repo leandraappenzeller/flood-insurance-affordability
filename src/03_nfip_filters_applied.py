@@ -22,7 +22,8 @@ The stage holds no in-force code: "in force in year Y" is
 nfip_universes, the one universe definition that 00 also reads. Filters
 18 (numberOfFloorsInInsuredBuilding) and 23 (buildingDescriptionCode)
 keep NULL values, which 01 drops. Each filter's motivating finding is
-noted where the filter is applied.
+noted where the filter is applied, with the counts of the 2026-08 re-pull
+of the OpenFEMA extract.
 
 Inputs:
 
@@ -66,10 +67,9 @@ YEARS = list(core_io.run_context().years)
 
 import duckdb
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
-# data/processed, output/tables and output/logs move under the pass tree,
-# and BASE_DIR still names the repository (core_io.run_root).
+# Data and output root. It equals the repository root unless FIA_PAIR is
+# set; then data/processed, output/tables and output/logs move under the
+# pass tree, and main's `_base` still names the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
@@ -119,26 +119,44 @@ UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE
 ANALYSIS_YEAR_MIN = min(YEARS)
 # A policy that terminates on the last day of ANALYSIS_YEAR_MIN can have
 # started up to MAX_POLICY_DURATION_DAYS earlier, in the prior calendar year.
-POLICY_EFFECTIVE_DATE_MIN_YEAR: int = ANALYSIS_YEAR_MIN - 1  # = 2022
+POLICY_EFFECTIVE_DATE_MIN_YEAR: int = ANALYSIS_YEAR_MIN - 1  # 2022 on the primary pair
 # Maximum plausible annual policy duration; 366 allows for a leap year.
 MAX_POLICY_DURATION_DAYS: int = 366
 # NFIP maximum building coverage for SFH (float to match the parquet column).
 NFIP_MAX_BUILDING_COVERAGE: float = nfip_universes.NFIP_MAX_BUILDING_COVERAGE_USD
 # NFIP maximum contents coverage for residential policies.
 NFIP_MAX_CONTENTS_COVERAGE: float = nfip_universes.NFIP_MAX_CONTENTS_COVERAGE_USD
-# Mobile-home floor code under pre-RR 2.0 occupancyType = 1 coding.
-MOBILE_HOME_FLOOR_CODE: int = 5
 
 # Attrition log entries: (filter_id, description, n_removed, n_remaining).
 AttritionLog = core_io.AttritionLog
+# Prefix of the per-filter breakdown rows of filters 13-26 in the log. Those
+# rows restate the combined "13-26" row, so the report prints them apart.
+BREAKDOWN_PREFIX: str = "fails: "
 
 
 # #####################################################################
 # 4  HELPERS
 # #####################################################################
 
-#: Shared with 06, 07 and 10_SQ2_threshold.
+#: core_io's helper, also used by 06, 07, 09f and 10_SQ2_threshold.
 apply_filter = core_io.apply_filter
+
+
+def _split_breakdown(
+    attrition_log: AttritionLog,
+) -> tuple[AttritionLog, AttritionLog]:
+    """Split the log into the filter steps and the breakdown of 13-26.
+
+    Notes
+    -----
+    The breakdown rows are those whose description starts with
+    BREAKDOWN_PREFIX. They stay in the shared log, which 09f writes in
+    full, and only the printed report keeps them apart, so the Removed
+    column of the main table adds up to its total.
+    """
+    steps = [r for r in attrition_log if not r[1].startswith(BREAKDOWN_PREFIX)]
+    breakdown = [r for r in attrition_log if r[1].startswith(BREAKDOWN_PREFIX)]
+    return steps, breakdown
 
 
 def apply_quality_filters(
@@ -186,7 +204,7 @@ def apply_quality_filters(
     )
 
     # Filter 3: censusTract — missing values
-    # Finding: 32,633 records with no census tract.
+    # Finding: 32,659 records (0.35%) with no census tract.
     df = apply_filter(
         df,
         df['censusTract'].notnull(),
@@ -213,7 +231,7 @@ def apply_quality_filters(
     )
 
     # Filter 6: totalBuildingInsuranceCoverage — above NFIP maximum
-    # Finding: 94 entries exceed the NFIP SFH maximum of $250,000.
+    # Finding: 138 entries exceed the NFIP SFH maximum of $250,000.
     df = apply_filter(
         df,
         df['totalBuildingInsuranceCoverage'] <= NFIP_MAX_BUILDING_COVERAGE,
@@ -222,7 +240,7 @@ def apply_quality_filters(
     )
 
     # Filter 7: totalContentsInsuranceCoverage — above NFIP maximum
-    # Finding: entries exceeding the NFIP residential contents maximum of $100,000.
+    # Finding: 5 entries exceed the NFIP residential contents maximum of $100,000.
     df = apply_filter(
         df,
         df['totalContentsInsuranceCoverage'] <= NFIP_MAX_CONTENTS_COVERAGE,
@@ -340,7 +358,7 @@ def apply_explore_filters(
     df = apply_filter(
         df,
         df['id'].isin(set(filtered_df['id'])),
-        "13-26", "explore.py filters (14 variables)",
+        "13-26", "filters 13-26 (01_nfip_explore.py, 14 variables)",
         attrition_log,
     )
 
@@ -369,7 +387,7 @@ def apply_explore_filters(
         # No fillna: SQL already resolved NULL by the rule the WHERE uses.
         flags_working = flags_working[~flags_working[flag_col].astype(bool)]
         n_removed = n_before - len(flags_working)
-        attrition_log.append((filter_id, f"fails: {clause}", n_removed,
+        attrition_log.append((filter_id, f"{BREAKDOWN_PREFIX}{clause}", n_removed,
                               len(flags_working)))
         print(f"  Filter {filter_id:<3} | {clause[:48]:<48} "
               f"removed {n_removed:>8,} | remaining {len(flags_working):,}")
@@ -383,8 +401,8 @@ def apply_explore_filters(
             f"the breakdown keeps {n_breakdown:,} rows, the WHERE kept "
             f"{n_applied:,} (difference {n_breakdown - n_applied:+,}). The two "
             f"are built from the same clause list, so a difference means the "
-            f"NULL handling of the flags and of the conjunction have diverged "
-            f"(EQ22-004). Universe: {UNIVERSE}.")
+            f"NULL handling of the flags and of the conjunction have diverged. "
+            f"Universe: {UNIVERSE}.")
     print(f"  reconciliation: breakdown and applied filter both keep "
           f"{n_applied:,} rows")
 
@@ -432,7 +450,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     df = apply_quality_filters(df, attrition_log)
     df = apply_explore_filters(df, con, NFIP_PATH, attrition_log)
 
-    core_io.print_attrition_report(attrition_log, n_start, len(df), unit="records")
+    _steps, _breakdown = _split_breakdown(attrition_log)
+    core_io.print_attrition_report(_steps, n_start, len(df), unit="records")
+    if _breakdown:
+        # The clauses applied in turn; their sum is the "13-26" row above.
+        print("\nBreakdown of filters 13-26 (included in the 13-26 row above):")
+        _n_in = _breakdown[0][2] + _breakdown[0][3]
+        core_io.print_attrition_report(_breakdown, _n_in, _breakdown[-1][3],
+                                       unit="records")
 
     print(f"\nSaving analysis dataset to {output_path}...")
     df.to_parquet(output_path, index=False)

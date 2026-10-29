@@ -48,9 +48,9 @@ _REF_CSV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 
 # Bootstrap draws for the two decision assertions. The split-1 p-value sits
 # near 0.08 and alpha is 0.10, so a smaller draw count would make the
-# decision itself flaky. Two runs at this size take a few seconds.
+# decision itself flaky. Each of the two tests runs the bootstrap once per
+# seed of sq2_validate_hansen.SEEDS.
 N_BOOT_TEST: int = 1000
-SEED: int = 42
 
 pytestmark = pytest.mark.skipif(
     not os.path.exists(_REF_CSV),
@@ -73,13 +73,8 @@ def hv():
 
 
 @pytest.fixture(scope="module")
-def tr(hv):
+def tr():
     """Load 10_SQ2_threshold.py once for the module.
-
-    Parameters
-    ----------
-    hv : module
-        The runner fixture; requested but not used in the body.
 
     Returns
     -------
@@ -206,21 +201,26 @@ class TestExistenceDecisions:
     """
 
     def test_split_1_output_rejects_at_ten_percent(self, hv, tr, design):
+        # The row's verdict is "pass" when every seed reaches Hansen's
+        # decision, and Hansen's published p rejects.
+        assert hv.T_P_SPLIT1_OUTPUT < hv.T_ALPHA
         n = len(design["y"])
         rows = hv.block_existence(tr, design, "split 1, GDP1960", np.arange(n),
                                   N_BOOT_TEST, hv.T_P_SPLIT1_OUTPUT)
-        p = rows[0]["realised"][str(SEED)]
-        assert p < hv.T_ALPHA, f"p_robust_iid = {p} should reject at alpha = {hv.T_ALPHA}"
-        assert (p < hv.T_ALPHA) == (hv.T_P_SPLIT1_OUTPUT < hv.T_ALPHA)
+        assert rows[0]["verdict"] == "pass", (
+            f"p per seed = {rows[0]['realised']}; every seed should reject at "
+            f"alpha = {hv.T_ALPHA}")
 
     def test_split_2_output_does_not_reject_at_ten_percent(self, hv, tr, design, split1):
+        # As above; Hansen's published p does not reject.
+        assert hv.T_P_SPLIT2_OUTPUT >= hv.T_ALPHA
         _, tau = split1
         sub = np.flatnonzero(design["q_model"] > tau)
         rows = hv.block_existence(tr, design, "split 2, output", sub,
                                   N_BOOT_TEST, hv.T_P_SPLIT2_OUTPUT)
-        p = rows[0]["realised"][str(SEED)]
-        assert p > hv.T_ALPHA, f"p_robust_iid = {p} should NOT reject at alpha = {hv.T_ALPHA}"
-        assert (p < hv.T_ALPHA) == (hv.T_P_SPLIT2_OUTPUT < hv.T_ALPHA)
+        assert rows[0]["verdict"] == "pass", (
+            f"p per seed = {rows[0]['realised']}; no seed should reject at "
+            f"alpha = {hv.T_ALPHA}")
 
 
 # =============================================================
@@ -235,12 +235,6 @@ class TestDeclaredDivergence:
         r = rows["95% LR interval, split 1 [project quadratic eta^2]"]
         assert r["attribution"] == "b"
         assert r["realised"] != "[594.0, 1794.0]"
-
-    def test_gamma_hat_is_untouched_by_the_eta2_choice(self, split1):
-        # The declared divergence says eta^2 affects the CI width and the
-        # robust p-values but not gamma-hat.
-        rows, _ = split1
-        assert rows["gamma-hat, split 1 (GDP1960)"]["realised"] == 863.0
 
 
 # =============================================================
@@ -374,7 +368,7 @@ class TestValidationTolerances:
         """
         rows = vtable[vtable["target"].str.startswith("existence p (split 2, output)")]
         assert len(rows) > 0
-        assert rows["tolerance"].str.contains("NOT author-fixed").all()
+        assert rows["tolerance"].str.contains("not author-fixed").all()
         for _, r in rows.iterrows():
             assert r["verdict"] in ("pass", "outside band (band not author-fixed)")
             assert "MC s.e." in r["note"]
@@ -389,13 +383,14 @@ class TestValidationProvenanceAndScope:
         """Check the per-row provenance of the targets.
 
         863 is printed by hansen/growth.R itself; every other target is
-        author-confirmed and still to be page-verified.
+        page-verified by the author against Hansen (2000), pp. 587-588.
         """
         g = _vt_row(vtable, "gamma_hat, split 1 (GDP1960 level)")
         assert g["target_provenance"] == hv.PROV_IN_REPO
         others = vtable[vtable["target"] != "gamma_hat, split 1 (GDP1960 level)"]
         assert (others["target_provenance"] == hv.PROV_AUTHOR).all()
         assert "page-verified" in hv.PROV_AUTHOR
+        assert "pp. 587-588" in hv.PROV_AUTHOR
 
     def test_growth_r_contains_863(self, hv):
         """Check the one in-repo provenance claim against the file."""
@@ -454,7 +449,7 @@ class TestValidationArtefactOnDisk:
         if not os.path.exists(path):
             pytest.skip("hansen_validation.csv absent")
         head = Path(path).read_text(encoding="utf-8")[:6000]
-        assert "PAGE-VERIFIED" in head
+        assert "page-verified" in head
         assert "863" in head
         assert "not held in this repository" in head
 

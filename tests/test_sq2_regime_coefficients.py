@@ -171,10 +171,6 @@ class TestCaveat:
             f"{int((df['caveat'] != mod.POST_SELECTION_CAVEAT).sum())} row(s) of "
             f"{which} carry no caveat or a different one")
 
-    def test_no_row_is_empty_of_it(self, coefs, means):
-        for df in (coefs, means):
-            assert df["caveat"].notna().all()
-
 
 # =============================================================
 # THE COEFFICIENT SET IS THE SPECIFICATION'S, NOT AN ARBITRARY ONE
@@ -195,7 +191,7 @@ class TestCoefficientSet:
         assert len(walds) == 12, f"expected 12 joint-Wald rows, got {len(walds)}"
         for _, r in walds.iterrows():
             n_ctl = len(tr.controls_for(r["outcome"], r["specification"]))
-            assert int(r["wald_fiar_pair_df"]) == 2, (
+            assert int(r["wald_threshold_pair_df"]) == 2, (
                 "the threshold-variable pair is always (alpha, beta): df must be 2")
             assert int(r["wald_controls_df"]) == n_ctl, (
                 f"{r['outcome']}/{r['specification']}: control Wald df "
@@ -255,7 +251,7 @@ class TestWaldAlgebra:
 
     def test_wald_statistics_are_nonnegative(self, coefs):
         walds = coefs[coefs["row_kind"] == "joint_wald"]
-        for col in ("wald_fiar_pair_stat", "wald_controls_stat"):
+        for col in ("wald_threshold_pair_stat", "wald_controls_stat"):
             v = walds[col].dropna()
             assert (v >= 0).all(), f"{col} has a negative value: not a quadratic form"
 
@@ -295,7 +291,7 @@ class TestControlMeans:
 
 
 # =============================================================
-# THE STAGE REACHES NO VERDICT AND RE-IMPLEMENTS NOTHING
+# THE STAGE REACHES NO VERDICT
 # =============================================================
 
 @pytest.fixture(scope="module")
@@ -309,8 +305,8 @@ def identifiers() -> set:
 
     Notes
     -----
-    A text search would not work: 10d's docstring names the functions it
-    must not call, to say that it does not call them.
+    The AST is read rather than the text, so that only a real reference
+    counts: a name in a docstring or a comment cannot fail the test.
     """
     tree = ast.parse(Path(STAGE_PATH).read_text(encoding="utf-8"))
     out: set = set()

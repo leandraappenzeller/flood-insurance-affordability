@@ -1,10 +1,11 @@
 """Tests for the H3 analytical core of 10_SQ2_threshold.py and the H2 rule.
 
 The tests cover the readable-unit conversions, the LR critical value, the
-H3 verdict, the plus-one bootstrap p-value, the weak-identification flags,
-the level jump, the summary schema and narrative, the CDI/DII sample
-floor, and the residual diagnostics. They also check the H2 verdict rule,
-family and output table of 10b_SQ2_robustness.py.
+plus-one bootstrap p-value, the weak-identification flags, the level jump,
+the summary schema and narrative, the CDI/DII sample floor, and the
+residual diagnostics. They also check the H2 verdict rule, family and
+output table of 10b_SQ2_robustness.py. The H3 verdict rule is tested in
+tests/test_sq2_iut.py.
 
 Notes
 -----
@@ -85,60 +86,6 @@ class TestLRCriticalValue:
 
 
 # =============================================================
-# Verdict logic
-# =============================================================
-class TestAssignVerdict:
-    # Signature: (estimation_ok, identification_ok, existence_supported,
-    #             beta_above_supported, slope_increase_supported).
-    # Stage 4A is an intersection-union test, so the slope evidence is two
-    # booleans: the slope must steepen and the above-threshold slope must
-    # itself be adverse. tests/test_sq2_iut.py enumerates all 2^5 inputs;
-    # these cases pin specific readings.
-    def test_supported_requires_existence_and_BOTH_slope_components(self):
-        v = tr.assign_h3_verdict(estimation_ok=True, identification_ok=True,
-                                 existence_supported=True,
-                                 beta_above_supported=True,
-                                 slope_increase_supported=True)
-        assert v == tr.H3_VERDICT_SUPPORTED
-        # Neither component alone is enough; that is the IUT.
-        assert tr.assign_h3_verdict(
-            estimation_ok=True, identification_ok=True, existence_supported=True,
-            beta_above_supported=False, slope_increase_supported=True,
-        ) == tr.H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE
-        assert tr.assign_h3_verdict(
-            estimation_ok=True, identification_ok=True, existence_supported=True,
-            beta_above_supported=True, slope_increase_supported=False,
-        ) == tr.H3_VERDICT_NO_SLOPE_INCREASE
-
-    def test_negative_point_estimate_alone_is_not_a_contradiction(self):
-        # A downward shift has to be established by its own test; without it
-        # the verdict is "no slope increase", not a claim about direction.
-        v = tr.assign_h3_verdict(True, True, existence_supported=True,
-                                 beta_above_supported=True,
-                                 slope_increase_supported=False)
-        assert v == tr.H3_VERDICT_NO_SLOPE_INCREASE
-
-    def test_no_threshold_when_existence_fails(self):
-        v = tr.assign_h3_verdict(True, True, existence_supported=False,
-                                 beta_above_supported=True,
-                                 slope_increase_supported=True)
-        assert v == tr.H3_VERDICT_NO_THRESHOLD
-
-    def test_insufficient_when_estimation_failed(self):
-        v = tr.assign_h3_verdict(estimation_ok=False, identification_ok=True,
-                                 existence_supported=True,
-                                 beta_above_supported=True,
-                                 slope_increase_supported=True)
-        assert v == tr.H3_VERDICT_INSUFFICIENT
-
-    def test_level_only_requires_existence(self):
-        # Without existence support the verdict is NO_THRESHOLD.
-        v = tr.assign_h3_verdict(True, True, existence_supported=False,
-                                 beta_above_supported=False,
-                                 slope_increase_supported=False)
-        assert v == tr.H3_VERDICT_NO_THRESHOLD
-
-# =============================================================
 # Plus-one bootstrap p-value
 # =============================================================
 class TestPlusOneP:
@@ -162,8 +109,8 @@ class TestPlusOneP:
         assert np.isnan(tr._plus_one_bootstrap_p(np.array([]), 0.0))
 
     def test_two_sided_default_is_unchanged(self):
-        # The level-jump family calls this with no side argument, so the
-        # default must be the two-sided estimator.
+        # The only stage caller, 10b's H2 mean-change test, passes no side
+        # argument, so the default must be the two-sided estimator.
         rng = np.random.default_rng(11)
         diffs = rng.normal(0.4, 1.0, 1500)
         n = len(diffs)
@@ -173,7 +120,11 @@ class TestPlusOneP:
 
 
 class TestPlusOneOneSided:
-    """Check the confirmatory slope test, H0: Delta-beta <= 0 vs H1: > 0."""
+    """Check the one-sided sides of the plus-one p-value.
+
+    No stage passes side="greater" or side="less"; the confirmatory slope
+    test is the z-based slope_p_one_sided of regime_relationship.
+    """
 
     def test_greater_is_the_lower_tail_mass(self):
         rng = np.random.default_rng(5)
@@ -280,15 +231,16 @@ class TestPlusOnePSignRegimes:
 # Summary schema and narrative consistency
 # =============================================================
 # The Stage-5 thesis-ready row, in stage order. A column named here is one the
-# thesis may read; level_jump* and shape_label are deliberately absent. The
-# Stage-2b block is the Hansen heteroskedastic LR confidence set, whose bounds
-# travel with their qualifying flags (test_sq2_stage2_is_quarantined.py).
+# thesis may read; the level_jump* columns are deliberately absent. tau_ci_* is
+# the Hansen heteroskedastic LR comparison set, whose bounds travel with their
+# qualifying flags (test_sq2_stage2_is_quarantined.py); hls_* is the status of
+# the HLS primary set.
 REQUIRED_H3_SUMMARY_COLUMNS = [
     "outcome", "outcome_label", "sample_definition", "n_tracts", "n_counties",
     "analysis_unit", "regression_weighting", "dependence_assumption", "heteroskedasticity",
     # Stage 1. multiplicity_correction states what the artefact applied.
     "existence_p_raw", "threshold_supported", "multiplicity_correction",
-    # Stage 2: tau_hat, then the Hansen heteroskedastic LR confidence set.
+    # Stage 2: tau_hat, then the Hansen LR comparison set.
     # The bounds appear with n_components, the disconnected flag and the
     # full-support flag; bounds alone would read as an interval the
     # criterion did not grant.
@@ -298,9 +250,9 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     "tau_ci_low_pct", "tau_ci_high_pct",
     "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components",
     "tau_ci_disconnected", "tau_ci_covers_full_support",
-    # Stage 2b, continued: the primary HLS set's status and the nonpar=2
-    # bandwidth. tau_ci_* describes the Hansen comparison layer, so without
-    # hls_ok the summary could show LR bounds while the primary set failed.
+    # The HLS primary set's status and the nonpar=2 bandwidth. tau_ci_*
+    # describes the Hansen LR comparison set, so without hls_ok the summary
+    # could show LR bounds while the HLS primary set failed.
     "hls_ok", "hls_failure_reason",
     "eta_diagnostic_nonpar2_bandwidth",
     # Stage 3
@@ -324,8 +276,7 @@ def _fake_result(outcome, verdict, **over):
     base = dict(
         outcome=outcome, outcome_label=f"{outcome} label", sample_definition="sample",
         n_tracts=1000, n_counties=100, estimation_ok=True, model_specification="fully_switching",
-        weighting="policy", fiar_definition="CBO", tau_hat=0.012,
-        tau_ci_low_cluster=0.010, tau_ci_high_cluster=0.014, existence_p_raw=0.01,
+        weighting="policy", fiar_definition="CBO", tau_hat=0.012, existence_p_raw=0.01,
         threshold_supported=True, beta_below=0.3, beta_above=4.0,
         # Which cell this row is. build_h3_summary reads these first; without
         # them a fake row would exercise only the .get() defaults.
@@ -337,13 +288,10 @@ def _fake_result(outcome, verdict, **over):
         beta_above_supported=True,
         level_jump_se_jumpspec=0.01, level_jump_z_jumpspec=1.5,
         level_jump_p_one_sided_jumpspec=0.07,
-        beta_difference=3.7, beta_difference_ci_low=1.0, beta_difference_ci_high=6.0,
-        slope_change_p_raw_one_sided=0.001, slope_change_p_holm_one_sided=0.002,
-        slope_decrease_p_raw_one_sided=0.999, slope_decrease_p_holm_one_sided=0.999,
-        slope_change_contradicted=False,
-        slope_change_supported=True, shape_label="Upward slope shift: positive relationship "
-                                                 "becomes steeper",
-        outcome_h3_verdict=verdict, n_below=400, n_above=600, counties_below=50, counties_above=60,
+        # The first slope component, Stage 4A.
+        delta_beta=3.7, delta_beta_se=1.0, delta_beta_z=3.7, slope_p_one_sided=0.001,
+        slope_increase_supported=True,
+        outcome_h3_verdict=verdict, n_below=400, n_above=600,
         weak_identification_flag=False, weak_identification_reason="", bootstrap_draws_valid=2000,
     )
     base.update(over)
@@ -356,7 +304,7 @@ class TestSummarySchema:
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_INCREASE,
-                                slope_change_supported=False),
+                                slope_increase_supported=False),
         }
         df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=42)
         for col in REQUIRED_H3_SUMMARY_COLUMNS:
@@ -443,18 +391,15 @@ class TestRealisedEstimand:
         est = tr._realised_estimand("CER", 0)
         assert "proportional policy-count decline" in est.lower()
         assert "no complete tract-level exits" in est.lower()
-        lbl = tr._realised_outcome_label("CER", 0)
-        assert "extensive margin" not in lbl.lower()
+        assert "extensive margin" not in tr.H3_OUTCOME_LABEL["CER"].lower()
 
-    def test_cer_with_exits_keeps_extensive_label(self):
+    def test_cer_with_exits_names_the_exits(self):
         est = tr._realised_estimand("CER", 5)
         assert "5" in est and "exit" in est.lower()
-        assert tr._realised_outcome_label("CER", 5) == tr.H3_OUTCOME_LABEL["CER"]
 
     def test_intensive_outcomes(self):
         assert "coverage" in tr._realised_estimand("CDI", 0).lower()
         assert "deductible" in tr._realised_estimand("DII", 0).lower()
-        assert tr._realised_outcome_label("CDI", 0) == tr.H3_OUTCOME_LABEL["CDI"]
 
 
 # =============================================================
@@ -499,14 +444,25 @@ class TestSingularPlural:
         assert "CER, CDI have a supported threshold" in s
         assert "has a supported threshold" not in s
 
+    def test_a_slope_increase_that_is_not_adverse_is_named(self):
+        r = self._res({"CER": tr.H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE,
+                       "CDI": tr.H3_VERDICT_NO_THRESHOLD,
+                       "DII": tr.H3_VERDICT_SUPPORTED},
+                      {"CER": True, "CDI": False, "DII": True})
+        s = tr._overall_h3_conclusion(r)
+        assert "H3 supported for DII." in s
+        assert "CER has a supported threshold and a slope increase" in s
+        assert "CDI does not support a threshold." in s
+
 # =============================================================
 # Unsupported splits retained in CSV; family sizes
 # =============================================================
 class TestUnsupportedRetentionAndFamilySize:
     def test_unsupported_outcome_keeps_technical_estimates_in_csv(self):
         # An unsupported outcome shows only "candidate split" in the console,
-        # but its tau and its Stage-2b set still reach the machine-readable
-        # summary. A verdict is not a reason to withhold an estimate.
+        # but its tau and its Hansen LR comparison set still reach the
+        # machine-readable summary. A verdict is not a reason to withhold an
+        # estimate.
         results = {
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False,
@@ -520,7 +476,7 @@ class TestUnsupportedRetentionAndFamilySize:
                                  seed=1).set_index("outcome")
         assert not df.loc["CDI", "threshold_supported"]
         assert df.loc["CDI", "tau_hat"] == pytest.approx(0.009)      # retained
-        # The Stage-2b set is retained with its qualifiers: the bounds say
+        # The Hansen LR set is retained with its qualifiers: the bounds say
         # 0.7%-1.3%, and the component/disconnected columns say that span is not
         # a single interval.
         assert df.loc["CDI", "tau_ci_low"] == pytest.approx(0.007)
@@ -556,8 +512,8 @@ class TestSampleDefinition:
         s = tr._sample_definition_string("CER", n_tracts=36500,
                                          n_before_completeness_filter=40052, n_full_exit_retained=0)
         assert "36,500" in s and "40,052" in s
-        assert "NO full-market-exit" in s and "partial exit only" in s
-        assert "retained" not in s.split("NO full-market-exit")[0]  # no false retention claim
+        assert "no full-market-exit" in s and "partial exit only" in s
+        assert "retained" not in s.split("no full-market-exit")[0]  # no false retention claim
 
     def test_cer_positive_full_exit_reports_retained(self):
         s = tr._sample_definition_string("CER", n_tracts=40052,
@@ -578,7 +534,7 @@ class TestSampleDefinition:
         assert f">= {tr.MIN_POLICIES_BOTH_YEARS} in-force policies" in s
         # The floor applies to both years (docs/preregistration_sq2.md,
         # entry 2), so the description must say so.
-        assert "BOTH" in s
+        assert "in both" in s
 
 
 # =============================================================
@@ -587,7 +543,7 @@ class TestSampleDefinition:
 class TestOutcomeBaseFilters:
     """Check apply_outcome_base_filters, the one sample rule.
 
-    prepare_outcome_sample (primary) and 10b's _variant_estimate both use
+    prepare_outcome_sample (primary) and 10b's _variant_sample both use
     it.
     """
 
@@ -712,12 +668,17 @@ class TestOutcomeBaseFilters:
 
 
     def test_primary_and_battery_see_the_same_rows(self):
-        # The battery calls the same function with the same frame, so the two
-        # samples are equal by construction rather than by two matching literals.
+        # 10's prepare_outcome_sample and 10b's _variant_sample each apply the
+        # base filters and then the completeness filter. One retained tract has
+        # a missing threshold value, so both filters must act alike.
         df = self._panel()
-        primary = tr.apply_outcome_base_filters(df, "CDI", [])
-        battery = tr.apply_outcome_base_filters(df, "CDI", [])
+        df["CDI"] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+        df["q"] = [0.01, 0.01, 0.01, float("nan"), 0.01, 0.01]
+        primary, _meta = tr.prepare_outcome_sample(df, "CDI", "q")
+        rob = _load_robustness_module("_rob_for_variant_sample")
+        battery = rob._variant_sample(tr, df, "CDI", "q", [])
         assert list(primary["fips11"]) == list(battery["fips11"])
+        assert len(primary) == 2
 
 
 # =============================================================
@@ -741,32 +702,24 @@ def _load_robustness_module(alias: str):
 
 
 # =============================================================
-# Smoke summary path
+# Where a smoke run writes
 # =============================================================
-def _smoke_summary_path() -> str:
-    """Return the smoke-run H3 summary path, as the script resolves it.
-
-    The path is asked of resolve_out_dirs rather than spelled here, so a
-    guard cannot drift onto a path the writer no longer uses.
-    """
-    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(tr.resolve_out_dirs("smoke", repo)["results_dir"],
-                        tr.THRESHOLD_H3_SUMMARY_FILENAME)
-
-class TestSmokeRegression:
-    def test_guard_reads_the_path_the_script_writes(self):
+class TestResolveOutDirs:
+    def test_a_smoke_run_writes_its_summary_under_the_smoke_tree(self):
         # resolve_out_dirs is the one definition of where a smoke run lands.
-        assert _smoke_summary_path().endswith(
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(tr.resolve_out_dirs("smoke", repo)["results_dir"],
+                            tr.THRESHOLD_H3_SUMMARY_FILENAME)
+        assert path.endswith(
             os.path.join("smoke", "output", "tables", "sq2", "primary", "threshold_h3_summary.csv"))
 
 
 # =============================================================
 # H2 decision rule (docs/preregistration_sq2.md, entry 5)
 # -------------------------------------------------------------
-# The verdict branches are unit-tested rather than read off a run: at the
-# smoke draw count the plus-one p cannot fall below 2/(1+n_boot), so the Holm
-# floor across three outcomes sits above alpha and no smoke run can reach the
-# "supported" branch.
+# The verdict takes the raw two-sided p (p_two_raw < alpha), with no
+# multiplicity correction. The branches are unit-tested rather than read off
+# a run, so each branch is reached on purpose.
 # =============================================================
 
 class TestH2VerdictRule:
@@ -794,7 +747,7 @@ class TestH2VerdictRule:
         assert rob.assign_h2_verdict(0.20, -0.5, 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
 
     def test_alpha_boundary_is_strict_less_than(self) -> None:
-        # p_Holm < alpha, per entry 5; exactly alpha does not clear it.
+        # p_two_raw < alpha, per entry 5; exactly alpha does not clear it.
         rob = self._rob()
         assert rob.assign_h2_verdict(0.05, 0.5, 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
         assert rob.assign_h2_verdict(0.04999, 0.5, 0.05) == rob.H2_VERDICT_SUPPORTED
@@ -882,10 +835,10 @@ class TestH2OutputSchema:
         assert df["caveat"].nunique() == 1
         assert df["caveat"].iloc[0] == rob.H2_CAVEAT
 
-    def test_smoke_rows_are_flagged_not_valid_for_inference(self) -> None:
+    def test_only_final_rows_are_valid_for_inference(self) -> None:
         df = self._frame()
-        if (df["run_mode"] == "smoke").all():
-            assert not df["valid_for_inference"].any()
+        valid = df["valid_for_inference"].astype(str).str.lower() == "true"
+        assert (valid == (df["run_mode"] == "final")).all()
 
 
 # =============================================================
@@ -894,7 +847,7 @@ class TestH2OutputSchema:
 # There is no RESET test: the threshold is the modelled nonlinearity, so a
 # pooled-linear RESET would reject where the model is right.
 
-class TestW6RegimeResidualDiagnostics:
+class TestRegimeResidualDiagnostics:
     """Check influence, the regime split and the per-regime VIF.
 
     The fixture is a two-regime DGP fitted with the module's own
@@ -908,29 +861,31 @@ class TestW6RegimeResidualDiagnostics:
         rng = _np.random.default_rng(seed)
         q = rng.uniform(0.0, 0.03, size=n)
         X = rng.normal(size=(n, k_controls))
-        w = rng.uniform(1.0, 40.0, size=n)
+        # The diagnostics are unweighted. This draw is kept only so that the
+        # noise below, and with it every fixture, stays as calibrated.
+        rng.uniform(1.0, 40.0, size=n)
         tau = 0.015
         y = (0.1 + 2.0 * q + (q > tau) * (0.2 + 8.0 * (q - tau))
              + X @ _np.array([0.3, -0.2][:k_controls])
              + rng.normal(scale=0.05, size=n))
         fit = tr.fit_regime_ols(y, q, X, tau)
-        return fit, q, X, w, (q <= tau), tau
+        return fit, q, X, (q <= tau), tau
 
     # ---- influence ----
 
     def test_leverages_sum_to_the_number_of_parameters(self) -> None:
-        fit, _q, _X, w, below, _tau = self._fit()
+        fit, _q, _X, below, _tau = self._fit()
         d = tr.regime_residual_diagnostics(fit, below)
         assert d["leverage"].sum() == pytest.approx(fit["Z"].shape[1], rel=1e-9)
         assert d["k_params"] == fit["Z"].shape[1]
 
     def test_leverage_lies_in_the_unit_interval(self) -> None:
-        fit, _q, _X, w, below, _tau = self._fit()
+        fit, _q, _X, below, _tau = self._fit()
         lev = tr.regime_residual_diagnostics(fit, below)["leverage"]
         assert lev.min() >= 0.0 and lev.max() <= 1.0
 
     def test_export_row_count_equals_the_estimation_n(self) -> None:
-        fit, q, _X, w, below, _tau = self._fit(n=350, seed=103)
+        fit, q, _X, below, _tau = self._fit(n=350, seed=103)
         d = tr.regime_residual_diagnostics(fit, below)
         for key in ("leverage", "std_resid", "cooks_d", "regime_below"):
             assert len(d[key]) == len(q), key
@@ -939,7 +894,7 @@ class TestW6RegimeResidualDiagnostics:
 
     def test_every_observation_is_in_exactly_one_regime(self) -> None:
         import numpy as _np
-        fit, q, _X, w, below, tau = self._fit()
+        fit, q, _X, below, tau = self._fit()
         d = tr.regime_residual_diagnostics(fit, below)
         ind = d["regime_below"]
         assert set(_np.unique(ind)) <= {0, 1}
@@ -948,14 +903,14 @@ class TestW6RegimeResidualDiagnostics:
         assert _np.array_equal(ind == 1, q <= tau)
 
     def test_studentised_residuals_average_about_zero_in_each_regime(self) -> None:
-        fit, _q, _X, w, below, _tau = self._fit(n=4_000, seed=104)
+        fit, _q, _X, below, _tau = self._fit(n=4_000, seed=104)
         sr = tr.regime_residual_diagnostics(fit, below)["std_resid"]
         assert abs(float(sr[below].mean())) < 0.05
         assert abs(float(sr[~below].mean())) < 0.05
 
     def test_cooks_d_uses_the_project_wide_definition(self) -> None:
         import numpy as _np
-        fit, _q, _X, w, below, _tau = self._fit(n=300, seed=105)
+        fit, _q, _X, below, _tau = self._fit(n=300, seed=105)
         d = tr.regime_residual_diagnostics(fit, below)
         expected = (d["std_resid"] ** 2 / d["k_params"]) * (
             d["leverage"] / (1.0 - d["leverage"]))
@@ -969,7 +924,7 @@ class TestW6RegimeResidualDiagnostics:
         The names are not inferred from the column count, because the
         censoring control sets have one and two columns.
         """
-        _fit, q, X, w, below, tau = self._fit()
+        _fit, q, X, below, tau = self._fit()
         names = [f"ctrl{i}" for i in range(X.shape[1])]
         vf = tr.regime_vif_table(q, X, below, "CER", tau, names)
         assert set(vf["regime"]) == {"below", "above"}
@@ -977,13 +932,13 @@ class TestW6RegimeResidualDiagnostics:
         assert len(vf) == 2 * (1 + len(names))
 
     def test_regime_vif_rejects_a_wrong_length_name_list(self) -> None:
-        _fit, q, X, w, below, tau = self._fit()
+        _fit, q, X, below, tau = self._fit()
         with pytest.raises(ValueError, match="x_names"):
             tr.regime_vif_table(q, X, below, "CER", tau, ["only_one"])
 
     def test_regime_vif_says_what_it_extends(self) -> None:
         """Check that the table names the collinearity table it extends."""
-        _fit, q, X, w, below, tau = self._fit()
+        _fit, q, X, below, tau = self._fit()
         X4 = np.column_stack([X, X[:, :1] * 0.5, X[:, :1] * -0.25])
         vf = tr.regime_vif_table(q, X4, below, "CER", tau)
         assert "sq2_collinearity_by_regime.csv" in vf["extends"].iloc[0]

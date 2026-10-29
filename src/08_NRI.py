@@ -14,8 +14,10 @@ Run::
 
     python src/08_NRI.py [--allow-dirty] [--force]
 
-The stage refuses a dirty working tree unless --allow-dirty and a stale
-input unless --force, and the manifest records either override.
+The stage refuses a dirty working tree unless --allow-dirty, and the
+manifest records the override. --force exists so that every stage takes
+the same options; it has no effect here, because the one input declares
+no upstream file the staleness guard could compare it with.
 
 Hurricane (HRCN) is excluded: the NRI models it as a wind hazard, with
 storm surge in CFLD and hurricane rainfall in IFLD, and FEMA notes that
@@ -204,10 +206,9 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
 
     Notes
     -----
-    POPULATION is not a flood quantity. It is here because 11_SQ3_equity
-    needs it, and reading it from the raw CSV there would create a second
-    NRI reader with another universe (85,154 raw rows against 84,093
-    tracts here). It passes through unchanged, so a NULL stays NULL.
+    POPULATION is not a flood quantity, and no stage reads it: every
+    consumer of the tract file reads only fips11 and FLOOD_EALT. It passes
+    through unchanged, so a NULL stays NULL.
     """
     comp_select = ",\n        ".join(
         f"COALESCE({p}_EALT, 0) AS {p}_EALT" for p in FLOOD_COMPONENT_PREFIXES
@@ -356,8 +357,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     allow_dirty : bool, default False
         Run although the git working tree is dirty; the manifest records it.
     force : bool, default False
-        Run although a declared input is older than what it was derived
-        from; the manifest records the overridden inputs.
+        Accepted so that every stage takes the same options. It has no
+        effect here, because the one input declares no depends_on.
 
     Raises
     ------
@@ -368,20 +369,22 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _started = time.time()
     print("Script started.")
 
+    # Checked before validate_inputs, so that a missing CSV gets the
+    # download instructions rather than the generic missing-input message.
+    if not os.path.exists(NRI_CSV_PATH):
+        raise FileNotFoundError(
+            f"{NRI_CSV_PATH} not found. Download the FEMA NRI Census Tract table "
+            f"(format: Table/CSV) from {NRI_SOURCE_URL} and place the extracted "
+            f"CSV at this path. hazards.fema.gov often refuses scripted clients "
+            f"(HTTP 403), so the download is manual."
+        )
+
     # Outputs from no commit cannot be reproduced, and a superseded input
     # describes a sample that no longer exists; both are checked first.
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, "08_NRI.py")
     _inputs = stage_inputs(BASE_DIR)
     _declared = core_io.validate_inputs(_inputs, BASE_DIR)
     _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force, "08_NRI.py")
-
-    if not os.path.exists(NRI_CSV_PATH):
-        raise FileNotFoundError(
-            f"{NRI_CSV_PATH} not found. Download the FEMA NRI Census Tract table "
-            f"(format: Table/CSV) from {NRI_SOURCE_URL} and place the extracted "
-            f"CSV at this path — hazards.fema.gov is not reachable from this "
-            f"environment, so the download cannot be automated here."
-        )
 
     nri_path_sql = NRI_CSV_PATH.replace("\\", "/")
     con = duckdb.connect()
@@ -474,8 +477,8 @@ if __name__ == "__main__":
                               "such a run correspond to no commit and must not be cited as "
                               "reproducible from one.")
     _parser.add_argument("--force", action="store_true",
-                         help="run even though a declared input is older than something it "
-                              "was derived from. The manifest records which.")
+                         help="accepted so that every stage takes the same options; no "
+                              "effect here, because the input declares no upstream file.")
     _args = _parser.parse_args()
     # Tee the console to the stage's one fixed log path (see core_io.Tee).
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))

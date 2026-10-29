@@ -121,7 +121,11 @@ class TestSweepMatchesHansensLoop:
         raw = np.loadtxt(_HANSEN_DAT)
         keep = (raw[:, 4] != -999) & (raw[:, 5] != -999)
         d = raw[keep]
-        # growth.R: y = growth, q = GDP60, x = [gdp60, iony, pgro, sch]
+        # Not Hansen's growth.R design: arbitrary columns of his file (in the
+        # RAW_COLUMNS order of sq2_build_durlauf_johnson.py), with y = IONY,
+        # q = NUMBER and X = [GDP85, GDPGRO, POPGRO], rows with GDP60 or GDP85
+        # missing dropped, and no NONOIL rule or logs. The sweep-vs-loop
+        # identity holds for any design.
         y, q, X = d[:, 8], d[:, 0], d[:, [5, 6, 7]]
         grid, prep, Zs, e = _setup(q, y, X)
         assert len(grid) > 20
@@ -134,7 +138,7 @@ class TestSweepMatchesHansensLoop:
         res = tr.existence_test(y, q, X, grid, n_boot=5, seed=1)
         sn = tr._sup_lm_het(prep, e)
         assert res["supLM"] == pytest.approx(float(sn.max()))
-        assert res["tau_at_sup"] in set(q.tolist())
+        assert res["tau_at_sup"] in set(np.asarray(grid).tolist())
 
 
 # =============================================================

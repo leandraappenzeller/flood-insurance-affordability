@@ -11,8 +11,10 @@ Notes
 -----
 Reads data/reference/stakeholder_map_nodes.csv and
 stakeholder_map_edges.csv. The last test also reads the committed
-output/tables/provenance/stakeholder_map_manifest.json and is skipped
-until run_fig_sm has written it.
+output/tables/provenance/stakeholder_map_manifest.json. It is skipped
+while the manifest is not committed (run scripts/stakeholder_map.py), and
+on a platform or matplotlib version other than the one the manifest
+records, because the byte hash of a render depends on both.
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import platform
 import subprocess
 import sys
 
@@ -34,7 +37,7 @@ _spec.loader.exec_module(sm)
 MANIFEST_REL = "output/tables/provenance/stakeholder_map_manifest.json"
 FIGURES_REL = ("output/figures/diagnostics/nfip_stakeholder_map.png",
                "output/figures/diagnostics/nfip_stakeholder_map.pdf")
-FOOTNOTE = ("Caption footnote (the author's rulings, 2026-10-14): Academic studies cited "
+FOOTNOTE = ("Academic studies cited "
             "in the text (e.g. Gourevitch et al., 2025) also supply evidence but are not "
             "drawn; private flood insurers (about 6 % of residential policies in 2018, "
             "11 % in 2025) are an alternative to the NFIP and are not drawn; federal "
@@ -237,14 +240,27 @@ def test_main_hashes_both_figures_in_its_manifest(tmp_path, monkeypatch):
 def test_committed_manifest_hashes_the_current_render(tmp_path):
     """Check that the committed manifest's hashes match a fresh render.
 
-    The test is skipped until run_fig_sm has committed the manifest.
+    The test is skipped while the manifest is not committed, and when the
+    platform system or the matplotlib version differs from the manifest's
+    `environment`: both PNG and PDF are deflate-compressed renders, so
+    their bytes depend on the platform's font and zlib builds.
     """
+    import matplotlib
+
     tracked = subprocess.run(["git", "ls-files", MANIFEST_REL], capture_output=True,
                              text=True, cwd=REPO, check=False).stdout.strip()
     if not tracked:
-        pytest.skip("stakeholder_map_manifest.json is not committed yet (run_fig_sm)")
+        pytest.skip("stakeholder_map_manifest.json is not committed "
+                    "(run scripts/stakeholder_map.py)")
     with open(os.path.join(REPO, MANIFEST_REL), encoding="utf-8") as fh:
         m = json.load(fh)
+    env = m.get("environment", {})
+    recorded_system = str(env.get("platform", "")).split("-")[0]
+    recorded_mpl = env.get("packages", {}).get("matplotlib")
+    if (recorded_system, recorded_mpl) != (platform.system(), matplotlib.__version__):
+        pytest.skip("the manifest was rendered on %s with matplotlib %s, this run is on "
+                    "%s with matplotlib %s" % (recorded_system, recorded_mpl,
+                                              platform.system(), matplotlib.__version__))
     assert set(m["figure_sha256"]) == set(FIGURES_REL)
     paths, _ = sm.render(str(tmp_path))
     fresh = {os.path.basename(p): _sha(p) for p in paths}

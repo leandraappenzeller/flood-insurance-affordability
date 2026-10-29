@@ -12,14 +12,16 @@ Notes
 Reads the manifests under output/ and data/, where several stages file
 theirs; smoke mirrors are excluded. Runs no stage and writes nothing. The
 fix for a failure is to re-run the stage, never to relax the comparison or
-add an exemption list. A manifest no script in src/ writes any more is an
-orphan that no re-run can refresh; it belongs outside both trees.
+add an exemption list. A manifest that no script in src/ or scripts/ names
+is probably an orphan that no re-run can refresh; it belongs outside both
+trees.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -75,36 +77,58 @@ def _manifest_paths() -> list[str]:
     return sorted(found)
 
 
-def _producing_script(manifest_path: str) -> str | None:
-    """Return the script in src/ that writes a manifest.
+#: The directories whose scripts can write a manifest.
+SCRIPT_DIRS: tuple[str, ...] = (SRC_DIR, os.path.join(REPO_ROOT, "scripts"))
 
-    The answer changes the fix: a manifest a stage still writes is fixed by
-    re-running that stage, while an orphan cannot be refreshed.
+
+def _naming_scripts(manifest_path: str) -> list[str]:
+    """Return the scripts in src/ and scripts/ that name a manifest, sorted.
+
+    The answer changes the fix: a manifest a script still writes is fixed
+    by re-running that script, while an orphan cannot be refreshed. A
+    script that names the file only as a core_io constant is replaced by
+    the scripts that use the constant. The list holds candidates, not
+    proven writers: a script that reads the manifest names it too.
     """
     name = os.path.basename(manifest_path)
-    for entry in sorted(os.listdir(SRC_DIR)):
-        if not entry.endswith(".py"):
+    texts: dict[str, str] = {}
+    for directory in SCRIPT_DIRS:
+        if not os.path.isdir(directory):
             continue
-        try:
-            with open(os.path.join(SRC_DIR, entry), encoding="utf-8") as fh:
-                if name in fh.read():
-                    return entry
-        except OSError:
-            continue
-    return None
+        for entry in sorted(os.listdir(directory)):
+            if not entry.endswith(".py"):
+                continue
+            full = os.path.join(directory, entry)
+            try:
+                with open(full, encoding="utf-8") as fh:
+                    texts[os.path.relpath(full, REPO_ROOT).replace(os.sep, "/")] = fh.read()
+            except OSError:
+                continue
+    # The whole file name, not a tail of a longer one.
+    pattern = re.compile(rf"(?<![\w.-]){re.escape(name)}")
+    hits = {rel for rel, text in texts.items() if pattern.search(text)}
+    core = "src/core_io.py"
+    if core in hits:
+        consts = re.findall(rf'^(\w+)\s*(?::[^=\n]*)?=\s*"{re.escape(name)}"',
+                            texts[core], re.M)
+        users = {rel for rel, text in texts.items()
+                 for c in consts if f"core_io.{c}" in text}
+        if users:
+            hits = (hits - {core}) | users
+    return sorted(hits)
 
 
 def _fix_instruction(manifest_path: str) -> str:
     """Return the fix instruction for a mismatched manifest."""
-    producer = _producing_script(manifest_path)
+    scripts = _naming_scripts(manifest_path)
     name = os.path.basename(manifest_path)
-    if producer:
-        return (f"Fix: re-run `python src/{producer}` in this environment. "
-                f"Do NOT relax this comparison.")
-    return (f"Fix: NO script in src/ writes {name} any more — it is an orphan "
-            f"left by an analysis that was removed, and re-running cannot "
-            f"refresh it. Deleting it is an author decision, not this test's. "
-            f"Do NOT relax this comparison.")
+    if scripts:
+        return (f"Fix: in this environment, re-run the script that writes {name}; "
+                f"these scripts name it: {', '.join(scripts)}. "
+                f"Do not relax this comparison.")
+    return (f"Fix: no script in src/ or scripts/ names {name}, so it is probably "
+            f"an orphan that re-running cannot refresh. Deleting it is an author "
+            f"decision, not this test's. Do not relax this comparison.")
 
 
 def _recorded_environment(manifest: dict) -> dict | None:
@@ -210,26 +234,34 @@ def test_the_ignore_list_covers_environment_exactly_once() -> None:
 class TestSmokeManifestsAreExcluded:
     """A smoke manifest cannot fail this check (see SMOKE_MARKER)."""
 
-    def test_a_planted_smoke_manifest_is_not_discovered(self, tmp_path) -> None:
-        planted = (tmp_path / "data" / "processed" / "smoke" / "output"
-                   / "tables" / "sq2")
-        planted.mkdir(parents=True)
-        target = planted / "sq2_indicators_manifest.json"
-        target.write_text('{"environment": {"python_version": "0.0.0"}}',
-                          encoding="utf-8")
-        assert is_smoke_manifest(str(target))
+    def test_a_planted_smoke_manifest_is_classified_as_smoke(self) -> None:
+        path = os.path.join(REPO_ROOT, "data", "processed", "smoke", "output", "tables",
+                            "sq2", "sq2_indicators_manifest.json")
+        assert is_smoke_manifest(path)
 
-    def test_the_same_manifest_outside_a_smoke_tree_is_discovered(self, tmp_path) -> None:
+    def test_the_same_manifest_outside_a_smoke_tree_is_not_classified_as_smoke(
+            self) -> None:
         """The exclusion keys on the smoke path, not on the file name."""
-        real = tmp_path / "output" / "tables" / "sq2"
-        real.mkdir(parents=True)
-        target = real / "sq2_indicators_manifest.json"
-        target.write_text('{"environment": {"python_version": "0.0.0"}}',
-                          encoding="utf-8")
-        assert not is_smoke_manifest(str(target))
+        path = os.path.join(REPO_ROOT, "output", "tables", "sq2",
+                            "sq2_indicators_manifest.json")
+        assert not is_smoke_manifest(path)
 
-    def test_no_discovered_manifest_lives_in_a_smoke_tree(self) -> None:
-        assert not [p for p in MANIFESTS if is_smoke_manifest(p)]
+    def test_discovery_skips_a_planted_smoke_manifest(self, tmp_path, monkeypatch) -> None:
+        """The discovery walk drops the smoke copy and finds the citable one."""
+        def plant(*parts: str) -> str:
+            """Write a minimal manifest under tmp_path and return its path."""
+            target = tmp_path.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text('{"environment": {"python_version": "0.0.0"}}',
+                              encoding="utf-8")
+            return str(target)
+
+        plant("data", "processed", "smoke", "output", "tables", "sq2",
+              "sq2_indicators_manifest.json")
+        real = plant("output", "tables", "sq2", "sq2_indicators_manifest.json")
+        monkeypatch.setitem(globals(), "SEARCH_DIRS",
+                            (str(tmp_path / "output"), str(tmp_path / "data")))
+        assert _manifest_paths() == [real]
 
     def test_the_marker_is_a_path_segment_not_a_substring(self) -> None:
         """'smoke' inside a filename must not exclude a citable manifest."""

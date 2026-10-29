@@ -19,8 +19,11 @@ Notes
 -----
 Synthetic data, plus hansen/dur_john.dat where present. `_hansen_rule` is
 an independent transcription of the R, written from the source rather than
-from the Python. The one deviation is GRID_MAX_POINTS: Hansen does not cap
-the search. The cap must keep every retained value one of his and be
+from the Python. The one deviation is the regime-size floor, which
+replaces Hansen's percentage trim as the admissibility rule
+(docs/decisions_sq2.md, D-B). GRID_MAX_POINTS is None, so the production
+search is uncapped, as Hansen's is; the cap tests guard the optional
+argument. A cap must keep every retained value one of his and be
 deterministic; it need not leave tau_hat unchanged, and each test says
 which of the two it asserts.
 """
@@ -199,7 +202,7 @@ class TestCapBehaviour:
     def test_cap_is_inert_when_not_binding(self) -> None:
         q = _sample(200)
         uncapped = _grid(q, cap=10**9)
-        assert len(uncapped) <= 300      # so the default cap cannot bind
+        assert len(uncapped) <= 300      # so a cap of 300 cannot bind
         assert np.array_equal(uncapped, _grid(q, cap=300))
 
     def test_same_tau_hat_capped_and_uncapped_on_a_small_sample(self) -> None:
@@ -264,17 +267,21 @@ class TestAgreesWithHansensRule:
     def test_matches_on_hansens_own_durlauf_johnson_data(self) -> None:
         """The grid matches Hansen's rule on his own data.
 
-        The variable is GDP60, column 1 of dur_john.dat after his exclusions.
-        The grid rule depends on q alone, so the design difference documented
-        in sq2_validate_hansen.py does not reach it.
+        The variable is GDP60, column 5 of dur_john.dat (growth.R:
+        q <- data[,5]), after his five exclusions. It has ties, so the
+        tie handling is exercised too. The grid rule depends on q alone, so
+        the design difference documented in sq2_validate_hansen.py does not
+        reach it.
         """
         if not os.path.exists(_HANSEN_DAT):
             pytest.skip("hansen/dur_john.dat not present")
         raw = np.loadtxt(_HANSEN_DAT)
-        # growth.R drops rows carrying -999 in columns 5 and 6 (1-based).
-        keep = (raw[:, 4] != -999) & (raw[:, 5] != -999)
-        q = raw[keep, 0]
-        assert len(q) > 50
+        # growth.R L26-39 (1-based columns): drop -999 in columns 5, 6, 10
+        # and 11, and keep column 2 == 1.
+        keep = ((raw[:, 4] != -999) & (raw[:, 5] != -999) & (raw[:, 9] != -999)
+                & (raw[:, 10] != -999) & (raw[:, 1] == 1))
+        q = raw[keep, 4]
+        assert len(q) == 96
         for trim in (0.10, 0.15, 0.20):
             ours = _grid_trim(q, trim, cap=10**9, floor=0.0)
             assert np.array_equal(ours, _hansen_rule(q, trim)), f"trim={trim}"
@@ -290,7 +297,7 @@ class TestAgreesWithHansensRule:
         ours = set(_grid(q, cap=10**9).tolist())
         assert ours <= unrestricted
 
-    def test_the_regime_floor_now_binds(self) -> None:
+    def test_the_regime_floor_binds(self) -> None:
         """The regime floor binds.
 
         With no trim, the floor is the only admissibility rule; without it

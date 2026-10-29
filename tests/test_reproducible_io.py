@@ -273,11 +273,10 @@ def test_environment_info_records_an_absent_package_and_raises_on_a_bug(monkeypa
 
 
 def test_attrition_report_formats_and_a_zero_start(capsys):
-    """Check core_io's attrition pair, used by 03, 06, 07 and 10_SQ2_threshold.
+    """Check core_io's attrition pair, used by 03, 06, 07, 09f and 10_SQ2_threshold.
 
     The formatting choices are parameters of print_attrition_report.
     """
-    import pandas as pd
     log: list = []
     df = core_io.apply_filter(pd.DataFrame({"x": range(10)}),
                               pd.Series([True] * 7 + [False] * 3), "1", "keep seven", log)

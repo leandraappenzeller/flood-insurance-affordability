@@ -4,7 +4,8 @@ The stage checks each variable that 00_nfip_data_load.py loads for null
 values, invalid values and implausible entries, in the order of 00's
 SELECT block, and prints the findings. The findings motivate filters 1-12
 of 03_nfip_filters_applied.py. The stage writes no artefact and nothing
-reads its output.
+reads its output. The counts in the comments are those of the 2026-08
+re-pull of the OpenFEMA extract.
 
 Notes
 -----
@@ -19,8 +20,9 @@ The pre-filtered extract (one row per policy record) reflects two
 structural filters only: occupancyType in (1, 11), the single-family
 residences, and policies in force during an analysis year.
 check_policy_cost mirrors 00's pre-filter, including the annual window
-condition, which tests/test_in_force_single_definition.py allows here.
-MOBILE_HOME_FLOOR_CODE is a copy of 00's.
+condition, which tests/test_in_force_single_definition.py allows here. It
+takes the occupancy condition from nfip_universes.occupancy_predicate, as
+00 does.
 
 Inputs:
 
@@ -31,7 +33,7 @@ check_policy_cost also re-reads the raw extract (config.NFIP_PATH).
 
 Outputs:
 
-No file of the repository tree.
+No tracked file.
 
 Prints only; log output/logs/nfip_quality_check.log.
 """
@@ -75,13 +77,16 @@ LOG_PATH: str = os.path.join("output", "logs", "nfip_quality_check.log")
 
 
 
-def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """Return the pre-filtered extract this stage checks.
+def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.StageInput]:
+    """Return the pre-filtered extract of the run's own tree.
 
     Parameters
     ----------
     base_dir : str
         Repository root.
+    run_root : str or None, optional
+        Data root of the run; `base_dir` when None. In a pass the stage
+        thus checks, and guards, the file it reads.
 
     Returns
     -------
@@ -90,7 +95,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         and derived from the raw extract (NFIP_PATH), which the staleness
         guard compares it against.
     """
-    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc = os.path.join(run_root or base_dir, PROCESSED_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(proc, core_io.NFIP_PRIMARY_FILENAME),
         produced_by="00_nfip_data_load.py",
@@ -115,8 +120,6 @@ ANALYSIS_YEAR_MAX = max(YEARS)
 # CRS class valid range (1 = highest discount, 10 = no participation)
 CRS_CLASS_MIN = 1
 CRS_CLASS_MAX = 10
-# Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
-MOBILE_HOME_FLOOR_CODE = 5
 
 # #####################################################################
 # 4  CHECK FUNCTIONS
@@ -150,7 +153,11 @@ def check_occupancy_type(df: pd.DataFrame) -> None:
 def check_policy_effective_date(df: pd.DataFrame) -> None:
     """Check the range of policyEffectiveDate for implausible dates.
 
-    The finding motivates filter 1 of 03_nfip_filters_applied.py.
+    The printed distribution by year motivates filter 1 of
+    03_nfip_filters_applied.py: it shows the entries that start before
+    03's POLICY_EFFECTIVE_DATE_MIN_YEAR (min(YEARS) - 1). The count of
+    implausible dates is a separate check against the NFIP founding year
+    and the end of the analysis window.
 
     Parameters
     ----------
@@ -170,7 +177,8 @@ def check_policy_effective_date(df: pd.DataFrame) -> None:
     ]
     print(f"\nImplausible dates (before {NFIP_FOUNDING_YEAR} or after "
           f"{ANALYSIS_YEAR_MAX}): {len(implausible):,}")
-    # 14 entries in 2021 — outside analysis window; eliminated in Filter 1.
+    # The year distribution above shows the entries before 2022
+    # (POLICY_EFFECTIVE_DATE_MIN_YEAR in 03) that filter 1 removes: 14 in 2021.
 
 
 def check_policy_termination_date(df: pd.DataFrame) -> None:
@@ -248,7 +256,7 @@ def check_census_tract(df: pd.DataFrame) -> None:
     invalid_len = non_null[non_null['censusTract'].astype(str).str.len() != 11]
     print(f"\nInvalid length (not 11 digits): {len(invalid_len):,} "
           f"({100 * len(invalid_len) / len(df):.2f}%)")
-    # 0.35% missing entries eliminated in Filter 3; no invalid-length entries.
+    # 0.35% missing; 03's Filter 3 removes them. No invalid-length entries.
 
 
 def check_county_code(df: pd.DataFrame) -> None:
@@ -277,7 +285,7 @@ def check_county_code(df: pd.DataFrame) -> None:
     print(f"\nOf missing countyCode, have censusTract: {len(has_tract):,}")
     print(f"Of missing countyCode, missing censusTract too: "
           f"{len(missing_county_df) - len(has_tract):,}")
-    # 23,172 entries with valid censusTract but missing countyCode are retained.
+    # 19,088 entries with valid censusTract but missing countyCode are retained.
 
 
 def check_property_state(df: pd.DataFrame) -> None:
@@ -367,7 +375,8 @@ def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
     Raises
     ------
     RuntimeError
-        If the comparison query returns no row.
+        If no policy in the raw extract passes 00's pre-filter, so that the
+        aggregates are NULL.
     """
     print("\n--- POLICY COST CHECK ---")
 
@@ -384,8 +393,7 @@ def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
             MAX(policyCost - totalInsurancePremiumOfThePolicy),
             COUNT(*) FILTER (WHERE policyCost < totalInsurancePremiumOfThePolicy)
         FROM read_parquet('{nfip_path}')
-        WHERE occupancyType IN (1, 11)
-        AND NOT (occupancyType = 1 AND numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE})
+        WHERE {nfip_universes.occupancy_predicate(nfip_universes.PRIMARY_UNIVERSE)}
         AND (
             (policyEffectiveDate <= '{year_min}-12-31'
              AND policyTerminationDate >= '{year_min}-01-01')
@@ -394,9 +402,11 @@ def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
              AND policyTerminationDate >= '{year_max}-01-01')
         )
     """
+    # An aggregate without GROUP BY always returns one row; with no matching
+    # policy its aggregates are NULL.
     row = con.execute(diff_query).fetchone()
-    if row is None:
-        raise RuntimeError("Policy cost comparison query returned no rows — check nfip_path.")
+    if row is None or row[0] is None:
+        raise RuntimeError("Policy cost comparison matched no policy — check nfip_path.")
 
     print(f"Mean difference (policyCost - totalInsurancePremium): ${row[0]:,.0f}")
     print(f"Median difference:                                    ${row[1]:,.0f}")
@@ -524,7 +534,8 @@ def check_building_replacement_cost(df: pd.DataFrame) -> None:
     null_rate = (null_by_state / total_by_state).mul(100).round(2)
     for state in ['FL', 'AZ']:
         print(f"  {state}: {null_rate.get(state, 0.0)}%")
-    # 22.33% null values; retained for now — filter decision deferred to analysis step.
+    # 20.73% null values; no filter drops them. sq2_core averages the coverage
+    # ratio only over records with buildingReplacementCost > 0.
 
 
 def check_building_deductible_code(df: pd.DataFrame) -> None:
@@ -623,7 +634,7 @@ def check_cancellation_date(df: pd.DataFrame) -> None:
     print(f"\nHas cancellation date AND reason code: {(has_date & has_code).sum():,}")
     print(f"Has cancellation date BUT NO reason code: {(has_date & ~has_code).sum():,}")
     print(f"Has reason code BUT NO cancellation date: {(~has_date & has_code).sum():,}")
-    # Only 3.3% policies cancelled; date/code linkage consistent. No filter applied.
+    # 3.39% of policies cancelled; date/code linkage consistent. No filter applied.
 
 
 def check_rated_flood_zone(df: pd.DataFrame) -> None:
@@ -701,7 +712,7 @@ def check_flood_zone_current(df: pd.DataFrame) -> None:
     )
     mismatch['pct'] = (100 * mismatch['count'] / len(differs)).round(2)
     print(mismatch.to_string(index=False))
-    # 19.59% null; variable retained (not critical for main analysis).
+    # 20.74% null; variable retained (not critical for main analysis).
 
 
 def check_crs_class_code(df: pd.DataFrame) -> None:
@@ -737,8 +748,9 @@ def check_crs_class_code(df: pd.DataFrame) -> None:
 
     print("\nValid value distribution (1–10):")
     print(non_null['crsClassCode'].value_counts().sort_index())
-    # ~25% null for RR2.0 policies; retained — null entries linked to 0% CRS discount
-    # or excluded in the CRS-specific analysis.
+    # ~25% null for RR2.0 policies; retained. NULL means a community outside the
+    # CRS, counted in the no-discount group (D-M1); with class 10 it stays
+    # outside the discount-depth mean.
 
 
 def check_post_firm_indicator(df: pd.DataFrame) -> None:
@@ -848,8 +860,8 @@ def check_grandfathering_type_code(df: pd.DataFrame) -> None:
     null_fzc = grandfathered['floodZoneCurrent'].isnull().sum()
     print(f"Null floodZoneCurrent among grandfathered (2+3): "
           f"{null_fzc:,} ({100 * null_fzc / len(grandfathered):.2f}%)")
-    # 5.41% of grandfathered policies show zone differences; retained as binary
-    # control variable (continuous-coverage lock-in effect on CER).
+    # 6.99% of grandfathered policies show zone differences. 00 loads the
+    # variable, but no later stage uses it.
 
 
 def check_subsidized_rate_type(df: pd.DataFrame) -> None:
@@ -972,7 +984,8 @@ def check_rollover_transfer_code(df: pd.DataFrame) -> None:
           f"{(code_o['policyEffectiveDate'] < cutoff).sum():,}")
     print(f"  Effective on/after {cutoff}: "
           f"{(code_o['policyEffectiveDate'] >= cutoff).sum():,}")
-    # 8,942 policies with code O pre-date the March 2022 cutoff and are retained.
+    # Code O: 11,085 policies before and 32,244 on or after the cutoff; no
+    # filter drops either.
 
 
 def check_disaster_assistance_code(df: pd.DataFrame) -> None:
@@ -1075,7 +1088,7 @@ def check_cancellation_voidance_reason_code(df: pd.DataFrame) -> None:
     print("\nAffordability-relevant cancellations (05, 30):")
     print(aff['cancellationVoidanceReasonCode'].value_counts().sort_index())
     print(f"Total: {len(aff):,} ({100 * len(aff) / non_null_total:.2f}% of non-null entries)")
-    # Codes 05 and 30 account for 2.6% of non-null entries.
+    # Codes 05 and 30 account for 2.53% of non-null entries.
 
 
 def check_community_probation_surcharge(df: pd.DataFrame) -> None:
@@ -1118,16 +1131,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, core_io.NFIP_PRIMARY_FILENAME)
 
     # A quality check on a superseded input reports on a sample that no
     # longer exists, so both guards run before anything is read.
     core_io.require_clean_working_tree(base_dir, allow_dirty,
                                        "02_nfip_quality_check.py")
-    _inputs = stage_inputs(base_dir)
+    _inputs = stage_inputs(base_dir, RUN_ROOT)
     core_io.validate_inputs(_inputs, base_dir)
     core_io.assert_inputs_not_stale(_inputs, base_dir, force,
                                     "02_nfip_quality_check.py")
+    # Read the file that stage_inputs declares, through the same path.
+    filtered_path = _inputs[0].path
 
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
@@ -1168,7 +1182,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     check_flood_zone_current(df)
     check_crs_class_code(df)
 
-    # --- CONTROL VARIABLES ---
+    # --- OTHER LOADED VARIABLES ---
+    # postFIRMConstructionIndicator feeds the control prefirm_share;
+    # subsidizedRateType, rateMethod and disasterAssistanceCoverageRequiredCode
+    # are the variables of filters 10-12. No stage after 02 reads the others.
     check_post_firm_indicator(df)
     check_elevated_building(df)
     check_floodproofed_indicator(df)

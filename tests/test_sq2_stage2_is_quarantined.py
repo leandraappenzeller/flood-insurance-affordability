@@ -1,8 +1,9 @@
-"""Tests that the Stage-2b threshold confidence set decides nothing.
+"""Tests that the threshold confidence sets decide nothing.
 
-The Hansen heteroskedastic LR confidence set in 10_SQ2_threshold.py
-describes where the threshold lies. It must not enter h3_verdict, either
-Holm correction, the threshold-existence decision or the Stage-4A slope
+10_SQ2_threshold.py computes two sets for the threshold location: the HLS
+grid-bootstrap set (the primary set) and the Hansen heteroskedastic LR set
+(the comparison set). They describe where the threshold lies. Neither may
+enter h3_verdict, the threshold-existence decision or the Stage-4A slope
 inference, because a narrow set for a location is not evidence for H3.
 The tests make that quarantine checkable, since a quantity printed beside
 decisive ones tends to be wired into a decision later.
@@ -10,19 +11,19 @@ decisive ones tends to be wired into a decision later.
 Notes
 -----
 Synthetic data only; one test reads the estimator's source text. The
-point estimate tau_hat may feed Stages 3, 4A and 4B; only the confidence
-set is quarantined. The tests write nothing.
+signature test covers both sets; the behavioural slope test and the
+qualifier tests cover the Hansen LR set. The point estimate tau_hat may
+feed Stages 3, 4A and 4B; only the sets are quarantined. The tests write
+nothing.
 """
 
 from __future__ import annotations
 
 import inspect
-import math
 import os
 import sys
 
 import numpy as np
-import pytest
 
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 if _SRC not in sys.path:
@@ -35,49 +36,57 @@ tr = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_stage2_quaranti
 
 class TestVerdictIgnoresTheSetByConstruction:
 
-    def test_every_verdict_is_reachable_without_any_interval(self) -> None:
-        v = tr.assign_h3_verdict
-        assert v(False, True, True, True, True) == tr.H3_VERDICT_INSUFFICIENT
-        assert v(True, False, True, True, True) == tr.H3_VERDICT_INSUFFICIENT
-        assert v(True, True, False, True, True) == tr.H3_VERDICT_NO_THRESHOLD
-        assert v(True, True, True, True, False) == tr.H3_VERDICT_NO_SLOPE_INCREASE
-        assert v(True, True, True, False, True) == tr.H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE
-        assert v(True, True, True, True, True) == tr.H3_VERDICT_SUPPORTED
-        # The five categories are the whole vocabulary.
-        assert set(tr.H3_VERDICTS) == {
-            tr.H3_VERDICT_SUPPORTED, tr.H3_VERDICT_NO_THRESHOLD,
-            tr.H3_VERDICT_NO_SLOPE_INCREASE,
-            tr.H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE, tr.H3_VERDICT_INSUFFICIENT}
+    def test_the_verdict_takes_five_booleans_and_no_set(self) -> None:
+        """Check that assign_h3_verdict has no parameter for either set.
+
+        Neither the Hansen LR comparison set nor the HLS primary set can
+        reach h3_verdict, because the rule takes only these five decisions.
+        tests/test_sq2_iut.py checks its branches.
+        """
+        params = inspect.signature(tr.assign_h3_verdict).parameters
+        assert list(params) == [
+            "estimation_ok", "identification_ok", "existence_supported",
+            "beta_above_supported", "slope_increase_supported"]
 
 
 class TestStage4AUsesOnlyThePointEstimate:
 
-    def test_slope_p_is_invariant_to_the_lr_set(self) -> None:
-        """Check that the slope p-value does not move when the LR set does.
+    def test_slope_p_is_invariant_to_the_lr_set(self, monkeypatch) -> None:
+        """Check that the cell's slope p-value does not move when the LR set does.
 
-        The check is behavioural: the p-value depends on the fit and
-        tau_hat alone.
+        The check is behavioural: the real cell path runs twice with the LR
+        set forced to two different sizes, and the Stage-4A results must
+        agree exactly.
         """
         rng = np.random.default_rng(2)
         n = 500
         q = np.linspace(0.002, 0.05, n)
-        y = np.where(q <= 0.02, 0.1 + 0.5 * q, -0.4 + 20.0 * q) + rng.normal(0, 0.01, n)
+        y = (0.1 + 0.5 * q + np.where(q > 0.02, q - 0.02, 0.0)
+             + rng.normal(0, 0.01, n))
         X = np.empty((n, 0))
-        grid = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
-        tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
-        vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
-        p_a = tr.regime_relationship(fit, vcov, tau)["slope_p_one_sided"]
-        # Recompute the LR set under two eta^2 values. They are set relative
-        # to the observed SSE spread: LR* = (SSE(g) - SSE(tau))/eta^2, so an
-        # eta far above the spread makes the set the whole grid and the
-        # comparison vacuous.
-        spread = float(np.max(sse_seq) - np.min(sse_seq))
-        lr_a = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, spread / 1e4)
-        lr_b = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, spread / 1e1)
-        assert lr_a["n_accepted_robust"] != lr_b["n_accepted_robust"], \
+        real_lr = tr.lr_sequence_and_ci
+
+        def run(divisor: float) -> dict:
+            """Run the cell stages with eta^2 set to the SSE spread / divisor.
+
+            Notes
+            -----
+            LR* = (SSE(g) - SSE(tau)) / eta^2, so an eta^2 far above the
+            spread would make the set the whole grid and the comparison
+            vacuous.
+            """
+            def forced(sse_seq, grid, sse_tau, n_obs, eta_hat_sq):
+                spread = float(np.max(sse_seq) - np.min(sse_seq))
+                return real_lr(sse_seq, grid, sse_tau, n_obs, spread / divisor)
+            monkeypatch.setattr(tr, "lr_sequence_and_ci", forced)
+            return tr._estimate_cell_stages("CER", y, q, X, None, n, 19, 1, "FIAR",
+                                            tr.SPEC_BIVARIATE)
+
+        a, b = run(1e4), run(1e1)
+        assert a["lr"]["n_accepted_robust"] != b["lr"]["n_accepted_robust"], \
             "the LR set did not move; the test cannot demonstrate independence"
-        p_b = tr.regime_relationship(fit, vcov, tau)["slope_p_one_sided"]
-        assert p_a == p_b
+        assert a["rel"]["slope_p_one_sided"] == b["rel"]["slope_p_one_sided"]
+        assert a["rel"]["delta_beta"] == b["rel"]["delta_beta"]
 
 
 class TestFullSupportAcceptanceIsFlagged:
@@ -116,20 +125,6 @@ class TestFullSupportAcceptanceIsFlagged:
         assert out["n_accepted_robust"] == 40       # a hull would imply 50
 
 
-class TestTheReportedMethodIsNamedExactly:
-    """Check the method constants that name the reported procedure.
-
-    A confidence set is interpretable only if the reader knows which
-    procedure produced it.
-    """
-
-
-    def test_confidence_level_matches_the_critical_value(self) -> None:
-        assert tr.TAU_CI_CONFIDENCE_LEVEL == 0.95
-        assert tr.LR_CRITICAL_VALUE == pytest.approx(
-            -2.0 * math.log(1.0 - math.sqrt(0.95)), rel=0, abs=1e-12)
-
-
 class TestBoundsAreExportedWithWhatQualifiesThem:
     def test_summary_carries_the_bounds_and_every_qualifier(self) -> None:
         """Check that the summary carries the bounds with their qualifiers.
@@ -153,7 +148,7 @@ class TestBoundsAreExportedWithWhatQualifiesThem:
                     # travels in the same row.
                     "hls_ok", "hls_failure_reason"}
         missing = required - cols
-        assert not missing, f"the summary drops Stage-2b qualifiers: {sorted(missing)}"
+        assert not missing, f"the summary drops qualifiers of the two sets: {sorted(missing)}"
 
     def test_the_set_itself_is_still_exported_as_a_set(self) -> None:
         """Check that the per-candidate flags still reach the LR profile.

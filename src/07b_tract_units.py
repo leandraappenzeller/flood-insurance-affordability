@@ -5,7 +5,7 @@ tract codes to 2020 codes, which per code reads as an exit at the old
 code and a gain at its successors. The stage merges every retired code
 that carries policies with its 2020 successors into one unit (treatment
 A) and writes the unit map and the per-unit pooled sums from which every
-CHANGE outcome (CER, CDI, DII, CTU) is computed. Level outcomes (09's
+change outcome (CER, CDI, DII, CTU) is computed. Level outcomes (09's
 FIAR levels, 11's H4/H6, 11b, 13's level figures) do not read these
 files.
 
@@ -455,7 +455,12 @@ def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
 # tract's published B19013 median, so its FIAR equals fiar_tract's. A merged
 # unit sums the B19001 brackets of its 2020 members with an acs_analysis row
 # (at least one with hh_total > 0) and interpolates the median with 07's
-# interpolate_median_from_b19001. The FIAR ratios come from
+# interpolate_median_from_b19001. The bracket sums skip NaN, so a member row
+# with a missing B19001 bracket would add zero to that bracket; 07's
+# rescue_vintage_tracts instead refuses a successor with a missing bracket. No
+# member row of acs_analysis_2023 or acs_analysis_2024 has a missing bracket,
+# so the two rules agree on these years; a new ACS year needs the same check.
+# The FIAR ratios come from
 # sq1_core.compute_fiar_ratios, as in 09's build_fiar_tract.
 #
 # Covariates are sums of counts over the 2020 members with a row, per ACS
@@ -465,7 +470,8 @@ def size_distribution(tu: pd.DataFrame) -> pd.DataFrame:
 # in_fiar_panel requires at least MIN_POLICIES_PER_TRACT policies at either
 # snapshot (07's threshold) and a finite FIAR_median. The run checks that the
 # unmerged units reproduce the tract membership of 07's
-# matched_tract_B19013_{first year} and records the differences in the
+# matched_tract_B19013_{first year}, in a pass the primary tree's
+# fiar_tract_B19013_{first year} from 09, and records the differences in the
 # manifest.
 
 #: 07's checked in-force wrapper, bound to the name the call sites use.
@@ -974,7 +980,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
              "n_matched_codes_now_merged": int(len(set(matched["fips11"]) - unmerged_codes))}
     print(f"  membership check (unmerged units vs {check['matched_file']}): "
           f"{len(both):,} in both, {len(only_panel):,} only in the unit panel, "
-          f"{len(only_matched):,} only in 07's set, {n_diff} policy-count differences")
+          f"{len(only_matched):,} only in the membership file, "
+          f"{n_diff} policy-count differences")
     pass_checks: dict = {}
     if not ctx.is_primary:
         # FIAR at y0 is read; an unmerged unit is the tract, so its count and
@@ -983,12 +990,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         pf = panel.set_index("unit_id")["FIAR_median"]
         n_fiar_diff = int(sum(float(mf[c]) != float(pf[c]) for c in both))
         check.update(n_fiar_median_differences=n_fiar_diff,
-                     r1_rule="unmerged units: n_policies and FIAR_median == fiar_tract, exactly")
+                     membership_rule="unmerged units: n_policies and FIAR_median == "
+                                     "fiar_tract, exactly (PASS-1 R1)")
         if n_diff or n_fiar_diff:
             raise RuntimeError(
-                f"R1 failed: {n_diff} policy-count and {n_fiar_diff} FIAR_median "
-                f"differences between unmerged units and {check['matched_file']} "
-                "(primary tree); FIAR y0 must be read, never recomputed.")
+                f"Unmerged units differ from {check['matched_file']} (primary tree): "
+                f"{n_diff} policy-count and {n_fiar_diff} FIAR_median differences. "
+                "FIAR y0 must be read, never recomputed (PASS-1 R1).")
         # The pass shares y0 with the primary run, so its NFIP file must count
         # exactly the primary file's in-force policies at y0.
         import duckdb

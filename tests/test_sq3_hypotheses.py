@@ -13,6 +13,7 @@ Synthetic data only; no file is read.
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 
@@ -208,7 +209,7 @@ class TestMisCountsHouseholdsInBothDirections:
         disagreement = row["hh_missed"] + row["hh_wrongly_flagged"]
         assert abs(row["hh_net_difference"]) < disagreement
 
-    def test_shares_sum_to_the_counts(self):
+    def test_shares_are_counts_over_the_total(self):
         row = SQ3.misclassification(_fiar24_two_tracts(), grid=(0.02,)).iloc[0]
         assert row["share_missed"] == pytest.approx(100 / 150)
         assert row["share_wrongly_flagged"] == pytest.approx(50 / 150)
@@ -379,14 +380,15 @@ class TestMarginalEffects:
         pov = rows[0]
         assert -1.0 < pov["ame"] < 0.0
         assert pov["scale"] == "pp of presence per pp of poverty share"
-        # a log control is per log point: x 100 on the 0-1 dydx
+        # a log control is per doubling: x 100 ln 2 on the 0-1 dydx
         m = res.get_margeff(at="overall", method="dydx")
-        assert rows[1]["ame"] == pytest.approx(100.0 * m.margeff[1])
+        per_doubling = 100.0 * math.log(2.0)
+        assert rows[1]["ame"] == pytest.approx(per_doubling * m.margeff[1])
         # the AME CI is get_margeff's conf_int, on the row's scale
         mci = np.asarray(m.conf_int(alpha=0.05))
         assert (pov["ci95_low"], pov["ci95_high"]) == pytest.approx(tuple(mci[0]))
         assert (rows[1]["ci95_low"], rows[1]["ci95_high"]) == pytest.approx(
-            tuple(100.0 * mci[1]))
+            tuple(per_doubling * mci[1]))
         assert pov["ci95_low"] == pytest.approx(pov["ame"] - 1.959964 * pov["se"])
         assert list(rows[0]) == [c for c in SQ3.AME_COLUMNS]
 

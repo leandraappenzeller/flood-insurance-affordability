@@ -1,19 +1,15 @@
-# CL-1 B6 (2026-09-16, author decision): the citable SQ2 tables and their
-# frozen baseline copies are LF in the index and are read by tools that do
-# not care; pin the working-tree form so the LF-writing stages (10's HLS set,
-# 10b's b999 twin, 10e's two CSVs) no longer trigger autocrlf warnings and the
-# plain-to_csv stages keep normalising to LF on add exactly as before. Index
-# content is unchanged by this file: every matched path was already LF.
-output/tables/sq2/**/*.csv          text eol=lf
+# The frozen SQ2 baseline tables are LF in the index; keep them LF in the
+# working tree too, so autocrlf does not rewrite them on a Windows checkout.
 tests/baseline/sq2_current/**/*.csv text eol=lf
 # Evidence transcripts are byte-exact records: tests/test_pass_invariance.py
 # pins digests whose provenance is the transcript's exact bytes, so the index
 # must hold what was measured, not a normalised form (2026-09-25).
 docs/evidence/**                    -text
+# Result tables of the primary tree and of the pass trees: git stores their
+# bytes unchanged, so a sha256 in a manifest matches the committed file.
 output/tables/** -text
-# F-49 (D4.1, 2026-10-06): every CSV under output/tables is LF in the index and
-# in the working tree. The writers write LF (core_io.write_csv); this line comes
-# AFTER the -text line above, which would otherwise win (it is why 21 SQ2
-# tables were CRLF despite the sq2 rule). The 141 CRLF tables in the index are
-# normalised by the author in one commit: git add --renormalize output/tables
+pairs/*/output/tables/** -text
+# Every CSV under these trees is LF in the index and in the working tree.
+# These lines follow the -text lines above, which would otherwise win for CSVs.
 output/tables/**/*.csv              text eol=lf
+pairs/*/output/tables/**/*.csv      text eol=lf

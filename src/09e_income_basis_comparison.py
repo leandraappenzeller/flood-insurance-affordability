@@ -36,8 +36,12 @@ data/processed/fiar_tract_B19013_<year>.parquet
     From 09.
 data/processed/fiar_tract_B25119_owner_<year>.parquet
     From 09.
+output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json
+    From 09.
+output/tables/sq1/primary/sq1_primary_manifest.json
+    From 09.
 
-Both 09 primary manifests and 07's are read for the producer-input check.
+07's manifest is read too, for the producer-input check.
 
 Outputs:
 
@@ -231,25 +235,33 @@ def load_basis_year(proc_dir: str, basis: str, year: int) -> pd.DataFrame:
     return df
 
 
-def stage_inputs(proc_dir: str) -> list[core_io.StageInput]:
+def stage_inputs(proc_dir: str, base_dir: str) -> list[core_io.StageInput]:
     """Return every file the comparison reads, with its producing script.
 
     Parameters
     ----------
     proc_dir : str
         The run's data/processed directory.
+    base_dir : str
+        Repository root.
 
     Returns
     -------
     list of core_io.StageInput
-        The tract file of each basis and year, in the order main() hashes
-        them into the manifest.
+        The tract file of each basis and year, then 09's primary manifest of
+        each basis, in the order main() hashes them into the manifest.
     """
+    bases = (REFERENCE_BASIS, ALTERNATIVE_BASIS)
     return [
         core_io.StageInput(
             path=os.path.join(proc_dir, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y)),
             produced_by=f"{PRIMARY_STAGE_SCRIPT} --income-basis {b}")
-        for b in (REFERENCE_BASIS, ALTERNATIVE_BASIS) for y in YEARS
+        for b in bases for y in YEARS
+    ] + [
+        core_io.StageInput(
+            path=os.path.join(base_dir, core.basis_paths(b).primary_manifest),
+            produced_by=f"{PRIMARY_STAGE_SCRIPT} --income-basis {b}")
+        for b in bases
     ]
 
 
@@ -469,7 +481,7 @@ def compare_one(
         "sample": (
             "every tract present in both bases' tract files"
             if row_kind == ROW_ALL else
-            "tracts whose income was read directly from ACS in BOTH bases "
+            "tracts whose income was read directly from ACS in both bases "
             "(income_vintage_rescued == False on both sides)"),
         "isolates": (
             "the denominator plus any vintage-rescue confound; rescue_confound_note "
@@ -516,7 +528,7 @@ def compare_one(
         "valid_draws": n_valid,
         "seed": seed,
         "shared_resample": (
-            "both medians and their difference come from ONE resample, so the "
+            "both medians and their difference come from one resample, so the "
             "interval on the difference is a paired interval, not a comparison of "
             "two independent intervals"),
     }
@@ -560,16 +572,16 @@ def build_comparison_table(joined_by_year: dict[int, pd.DataFrame]) -> pd.DataFr
                 row["rescue_confound_pp"] = 100.0 * confound if is_all else float("nan")
                 row["rescue_confound_note"] = (
                     "all_common_tracts minus both_unrescued = the magnitude of the "
-                    "VINTAGE-RESCUE CONFOUND, i.e. how much of this row's difference "
-                    "is the imputation estimator rather than the denominator. It is "
-                    "NOT a second denominator effect and must not be added to one."
+                    "vintage-rescue confound, i.e. how much of this row's difference "
+                    "is the vintage-rescue estimator rather than the denominator. It "
+                    "is not a second denominator effect and must not be added to one."
                     if is_all else
                     "not applicable: this row is the unconfounded comparison")
             row["interpretation_guard"] = (
                 "median_income_ratio_f is the median of the per-tract ratio "
                 "income_alternative/income_reference. fiar_median_ratio is the "
                 f"ratio of the two {GL.label('FIAR', False)} medians. They are "
-                "DIFFERENT quantities — "
+                "different quantities — "
                 "the median of a ratio is not the ratio of medians — and neither "
                 "may be substituted for the other.")
             row["verdict"] = (
@@ -628,7 +640,7 @@ def build_excluded_table(
                 "n_tracts_in_unrescued_comparison": n_unrescued,
                 "share_of_common_set_used_by_unrescued_comparison": (
                     n_unrescued / n_common if n_common else float("nan")),
-                "note": ("the unrescued comparison drops a tract if EITHER basis "
+                "note": ("the unrescued comparison drops a tract if either basis "
                          "rescued it, so its sample is the intersection of the two "
                          "unrescued sets, not this basis's alone"),
             })
@@ -664,7 +676,7 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
     print(f"  FIAR definition        : {FIAR_DEF}, equally-weighted tract median")
     print(f"  Inference              : {CI_LEVEL:.0f}% percentile CI, {BOOTSTRAP_UNIT} "
           f"bootstrap, {N_BOOT:,} draws, seed {RANDOM_SEED}")
-    print("\n  This file states NO hypothesis verdict and expresses NO preference")
+    print("\n  This file states no hypothesis verdict and expresses no preference")
     print("  between the two denominators.")
 
     for year in sorted(df["year"].unique()):
@@ -687,7 +699,7 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
         else:
             print(f"\n  Rescue confound: {float(r_all['rescue_confound_pp']):+.3f} pp "
                   f"({ROW_ALL} minus {ROW_UNRESCUED}).")
-            print("    That is the magnitude of the IMPUTATION-ESTIMATOR difference, not a")
+            print("    That is the magnitude of the vintage-rescue estimator difference, not a")
             print("    second denominator effect. It must not be added to the denominator")
             print(f"    effect, which is the {ROW_UNRESCUED} row alone.")
 
@@ -698,7 +710,7 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
                   f"(IQR {float(r['income_ratio_f_p25']):.4f}-"
                   f"{float(r['income_ratio_f_p75']):.4f}); "
                   f"ratio of FIAR medians = {float(r['fiar_median_ratio']):.4f}")
-        print("    The median of a ratio is NOT the ratio of medians. The first is the")
+        print("    The median of a ratio is not the ratio of medians. The first is the")
         print("    typical tract's income ratio; the second is how the reported median")
         print("    moved. Neither may be substituted for the other.")
 
@@ -828,7 +840,7 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
                              "the confound is zero by construction, not estimated"),
         },
         "interpretation_guards": [
-            ("the median of the per-tract income ratio f is NOT the factor by which "
+            ("the median of the per-tract income ratio f is not the factor by which "
              "the FIAR median shifts; the median of a ratio is not the ratio of medians"),
             ("all_common_tracts minus both_unrescued is the magnitude of the rescue "
              "confound, not a second denominator effect"),
@@ -837,7 +849,7 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
             "bootstrap_unit": BOOTSTRAP_UNIT,
             "bootstrap_draws": N_BOOT,
             "seed": RANDOM_SEED,
-            "interval": f"{CI_LEVEL:.0f}% percentile bootstrap",
+            "interval": f"{CI_LEVEL:.0f} % percentile bootstrap",
             "paired": ("both medians and their difference come from one shared "
                        "resample per row"),
             "valid_draws": {f"{int(r['year'])}_{r['row_kind']}": int(r["valid_draws"])
@@ -894,7 +906,8 @@ def main(report_mode: str = "summary") -> None:
     # must still describe the inputs they read, and the two 09 manifests must
     # agree on their shared inputs. A refusal names the producer, the file and
     # both digests.
-    core_io.validate_inputs(stage_inputs(proc_dir), base_dir)
+    declared = stage_inputs(proc_dir, base_dir)
+    core_io.validate_inputs(declared, base_dir)
     manifests = producer_manifests(base_dir)
     producer_stale: list[dict[str, object]] = []
     for manifest_path, produced_by in manifests:
@@ -919,10 +932,7 @@ def main(report_mode: str = "summary") -> None:
     core_io.write_table(df_excl, diag_dir, OUT_EXCLUDED,   written, base_dir)
     assert_diagnostics_only(written)
 
-    input_paths = [
-        os.path.join(proc_dir, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y))
-        for b in (REFERENCE_BASIS, ALTERNATIVE_BASIS) for y in YEARS
-    ]
+    input_paths = [i.path for i in declared]
     inputs = {core_io.project_relative(p, base_dir): core_io.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, inputs, written,

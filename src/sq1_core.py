@@ -5,7 +5,7 @@ The module defines once what SQ1 compares and how: the CBO (2017) and Choi
 calculation, the weighted estimands, the county-block bootstrap and the
 directional H1 verdict. A robustness check and the primary analysis use
 this same code, so a comparison measures the assumption difference and not
-a code difference. Stages 07b, 09, 09b, 09d, 09e and 13 and several test
+a code difference. Stages 07b, 09, 09b, 09d and 09e and several test
 modules use it.
 
 Notes
@@ -16,8 +16,7 @@ every function is pure with respect to the filesystem and the console
 (tests/test_sq1_core.py, TestModuleHygiene). It imports core_stats, labels
 and core_io, whose artefact names give the four file name templates, and
 does not re-export weighted_quantiles. The file name has no pipeline
-number, so consumers write `import sq1_core as core`. 13_figures declares
-the file as a figure input (path existence only). Some source-fact
+number, so consumers write `import sq1_core as core`. Some source-fact
 constants have no code reader and are kept as the record of the source.
 """
 
@@ -41,8 +40,8 @@ import labels as GL
 # These are reference values from the sources; no estimate is computed from them.
 #
 # CBO (2017): "The National Flood Insurance Program: Financial Soundness and
-#   Affordability". Published 2017; the burden figures describe the policies IN
-#   EFFECT ON 31 AUGUST 2016, which is the date the comparison carries
+#   Affordability". Published 2017; the burden figures describe the policies in
+#   effect on 31 August 2016, which is the date the comparison carries
 #   (CBO_BENCHMARK_DATA_DATE).
 #
 #   As recorded in this project, the construction is the tract median premium of
@@ -82,7 +81,7 @@ CBO_REPORT: str = "CBO (2017), NFIP: Financial Soundness and Affordability"
 
 CBO_SOURCE_MEDIAN: str = f"{CBO_REPORT}, p. 18 (median of the tract ratios)"
 CBO_SOURCE_BAND: str = (
-    f"{CBO_REPORT}, p. 18 (range holding the central two thirds OF THE RATIOS, "
+    f"{CBO_REPORT}, p. 18 (range holding the central two thirds of the ratios, "
     f"i.e. of tracts; policies in effect 2016-08-31)")
 CBO_SOURCE_BOX3: str = (
     f"{CBO_REPORT}, p. 20, Box 3 (sample construction, universe, data snapshot, "
@@ -95,8 +94,8 @@ CBO_SOURCE_SUMMARY: str = f"{CBO_REPORT}, p. 2 (report summary)"
 CBO_BENCHMARK: float = 0.008      # only change with a new source; p. 18
 CHOI_BENCHMARK: float = 0.010     # appendix-only; only change with a new source
 
-# CBO (2017) also reports where the BULK of the distribution sits, not only its
-# centre: the central two thirds OF THE RATIOS lie between 0.5% and 1.5% of
+# CBO (2017) also reports where the bulk of the distribution sits, not only its
+# centre: the central two thirds of the ratios lie between 0.5% and 1.5% of
 # household income (p. 18).
 #
 # The unit is tracts, not households. A ratio here is one median premium over
@@ -111,7 +110,7 @@ CHOI_BENCHMARK: float = 0.010     # appendix-only; only change with a new source
 # the band supports a descriptive statement about spread, which is not a test
 # of a hypothesis about a central tendency.
 CBO_BENCHMARK_BAND: tuple[float, float] = (0.005, 0.015)
-# Two thirds OF THE RATIOS = of tracts (p. 18). CBO_BENCHMARK_BAND_SHARE_UNIT
+# Two thirds of the ratios = of tracts (p. 18). CBO_BENCHMARK_BAND_SHARE_UNIT
 # carries the unit into every generated string.
 CBO_BENCHMARK_BAND_SHARE: float = 2.0 / 3.0
 CBO_BENCHMARK_BAND_SHARE_UNIT: str = "tracts"
@@ -145,11 +144,17 @@ CBO_PREMIUM_PRIMARY_SF_NONCONDO: float = 450.0     # 56% of all residential poli
 CBO_COVERAGE_SF_NONCONDO_TOTAL: float = 280_000.0
 
 # --- Box 3: the data snapshot (p. 20) and the universe share (p. 19) ---
-CBO_DATA_SNAPSHOT: str = "2016-08-31"
+CBO_DATA_SNAPSHOT: str = "2016-08-31"     # CBO_BENCHMARK_DATA_DATE aliases this date
 CBO_UNIVERSE_SHARE_PRIMARY_SF_NONCONDO: float = 0.56
+CBO_MIN_POLICIES_PER_TRACT: int = 25      # CBO's tract floor; 09b's ROB3 floor
+
+# A robustness estimate is "stable" (09b) or not "sensitive" (09d) when it
+# stays within this relative distance of its reference. Fixed in advance, so
+# no check can be declared stable after seeing its result.
+STABILITY_TOLERANCE_REL: float = 0.10
 
 
-# --- why the benchmark-aligned aggregation is EQUAL-weighted (Box 3, p. 20) ---
+# --- why the benchmark-aligned aggregation is equal-weighted (Box 3, p. 20) ---
 # Box 3 records a policy weighting, but for a different quantity. It describes
 # two distinct uses of tract-level median income:
 #
@@ -235,7 +240,7 @@ CBO_PREMIUM_COMPONENT_ALIGNMENT: str = (
 # reference is and understate the gap to this project's 2024 cross-section.
 # The citation stays "CBO (2017)"; the comparison is dated 2016.
 CBO_BENCHMARK_YEAR: int = 2016                  # data year — what is compared
-CBO_BENCHMARK_DATA_DATE: str = "2016-08-31"     # policies in effect on this date
+CBO_BENCHMARK_DATA_DATE: str = CBO_DATA_SNAPSHOT  # policies in effect on this date
 CBO_BENCHMARK_PUBLICATION_YEAR: int = 2017      # bibliographic year — how it is cited
 
 # =============================================================
@@ -355,9 +360,9 @@ BENCHMARK_DEFINITION: dict[str, str] = {
 # =============================================================
 # Which ACS median is the FIAR denominator. One run resolves exactly one basis,
 # and every input, output and log path of the run derives from the two
-# mappings below. 07, the writer, keeps its own copies of the matched,
-# unmatched and sample-count templates, and 10_SQ2_threshold spells the B19013
-# tract file name itself.
+# mappings below. Every stage, 07 included, takes the filename templates from
+# core_io; 10_SQ2_threshold fills the tract template with the basis fixed to
+# B19013.
 #
 # The basis definition itself (ACS column, variable, table, universe and
 # whether the vintage rescue may interpolate B19001 brackets) belongs to
@@ -568,7 +573,8 @@ def basis_spec_from_manifest(block: dict, label: str) -> BasisSpec:
     if not isinstance(block, dict):
         raise ValueError(
             f"[{label}] income_basis is not a block; the manifest was written by a "
-            "pre-refactor 09. Re-run 09 so the denominator is recorded.")
+            "version of 09 that did not record the basis. Re-run 09 so the "
+            "denominator is recorded.")
     field_map = {
         "acs_column": "acs_column", "acs_variable": "acs_variable",
         "acs_table": "acs_table", "universe": "universe",
@@ -587,8 +593,8 @@ def basis_spec_from_manifest(block: dict, label: str) -> BasisSpec:
 
 def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
                       snapshot_month_day: str, exclude_cancelled: bool,
-                      rescue_clause: str = ("(cross-year rescue: retained if the floor "
-                                            "is cleared in any analysis year)")) -> str:
+                      rescue_clause: str = ("(cross-year retention: a tract is kept if it "
+                                            "clears the floor in any analysis year)")) -> str:
     """Return the SQ1 sample definition, the one text 09 and 09d both write.
 
     The text names the counting unit, because the same floor means
@@ -744,8 +750,8 @@ def assert_frame_basis(df: pd.DataFrame, expected: BasisSpec, label: str) -> Non
     if "income_basis" not in df.columns:
         raise ValueError(
             f"[{label}] frame carries no income_basis column; it was produced by a "
-            "pre-refactor 07_acs_nfip_match.py. Re-run 07 so the denominator of the "
-            "analysis sample is recorded rather than assumed.")
+            "version of 07_acs_nfip_match.py that did not record the basis. Re-run 07 "
+            "so the denominator of the analysis sample is recorded rather than assumed.")
     found = set(df["income_basis"].dropna().unique())
     if found != {expected.income_basis_value}:
         raise ValueError(
@@ -1094,7 +1100,7 @@ def county_codes(fips11: pd.Series | np.ndarray) -> np.ndarray:
         If a code is not 11 digits after padding.
     """
     s = pd.Series(fips11).astype(str).str.zfill(11)
-    bad = s[s.str.len() != 11]
+    bad = s[~s.str.fullmatch(r"\d{11}")]
     if len(bad):
         raise ValueError(
             f"county_codes: {len(bad)} FIPS code(s) are not 11 digits, "
@@ -1432,8 +1438,11 @@ def benchmark_inferential_status(ci_lo: float, ci_hi: float, benchmark: float) -
     Returns
     -------
     str
-        One of three sentences, the one every SQ1 table writes.
+        One of three sentences, the one every SQ1 table writes, or a fourth
+        that says no valid interval exists when either bound is not finite.
     """
+    if not np.isfinite(ci_lo) or not np.isfinite(ci_hi):
+        return "no valid 95 % CI; the benchmark cannot be placed against it"
     if benchmark < ci_lo:
         return "estimate above benchmark; benchmark outside the 95 % CI"
     if benchmark > ci_hi:
@@ -1504,16 +1513,21 @@ def h1_overall_verdict(
     -------
     str
         "H1 supported", one of two "H1 not supported" forms, or a note that
-        no formal conclusion is available when comparability is only
-        approximate.
+        no formal conclusion is available, either because comparability is
+        only approximate (`COMPARABILITY_APPROX` or
+        `COMPARABILITY_APPROX_OPERATIONAL`) or because the CBO verdict has no
+        valid interval.
     """
-    if cbo_comparability == COMPARABILITY_APPROX:
+    if cbo_comparability in (COMPARABILITY_APPROX, COMPARABILITY_APPROX_OPERATIONAL):
         return ("formal conclusion unavailable: benchmark comparability "
                 "insufficient for the primary benchmark")
+    if cbo_verdict.startswith("inconclusive"):
+        return ("formal conclusion unavailable: no valid interval for the "
+                "primary benchmark")
     if cbo_verdict == "supported":
         return "H1 supported"
     if cbo_verdict == "contradicted":
-        return "H1 not supported: the estimate is significantly BELOW the primary benchmark"
+        return "H1 not supported: the estimate is significantly below the primary benchmark"
     return "H1 not supported"
 
 
@@ -1573,8 +1587,10 @@ PROHIBITED_ALWAYS: tuple[str, ...] = (
     "cannot afford insurance",
 )
 
-# Permitted only inside an explicit denial ("not an exact replication"),
-# because the appendix has to be able to say that it is not a replication.
+# Permitted when any negation appears within _NEGATION_WINDOW characters before
+# the phrase ("not an exact replication"), because the appendix has to be able
+# to say that it is not a replication. The screen does not check that the
+# negation qualifies the phrase itself.
 PROHIBITED_UNLESS_NEGATED: tuple[str, ...] = (
     "exact replication",
     "exact choi replication",
@@ -1704,9 +1720,9 @@ def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
     if missing:
         raise ValueError(
             f"[{label}] missing required column(s): {missing}. A frame without "
-            "income_basis / income_vintage_rescued was produced by a pre-refactor "
-            "07_acs_nfip_match.py; re-run 07 and 09 rather than reconstructing the "
-            "provenance downstream.")
+            "income_basis / income_vintage_rescued was produced by a version of "
+            "07_acs_nfip_match.py that did not record them; re-run 07 and 09 rather "
+            "than reconstructing the provenance downstream.")
 
     fips = df["fips11"].astype(str)
     if (fips.str.len() != 11).any():
@@ -1796,23 +1812,34 @@ def rr2_audit(df: pd.DataFrame, year: int, sample_label: str) -> dict[str, objec
         Flat record for an audit table: policy counts and shares rated
         and not rated under RR 2.0, tracts with missing or partial RR 2.0
         information, and the min, quartiles and max of the tract shares.
+        The count of tracts with missing information is a constant check: it
+        is always 0, because a missing share raises.
 
     Raises
     ------
     ValueError
-        If the frame has no share_RR2 column.
+        If the frame has no share_RR2 column, or if any share_RR2 is not
+        finite.
 
     Notes
     -----
     The policy-weighted share is the headline, because "fully implemented"
     has to mean the share of the sample's policies. A low share never
     raises: whether a year may be called fully implemented is a reporting
-    judgement, not a data-integrity check.
+    judgement, not a data-integrity check. A missing share does raise,
+    because the policy counts are sums over every tract and one missing
+    value would leave them undefined. 07 builds share_RR2 as the RR 2.0
+    count divided by the count of all policies of the tract, so it is never
+    missing in a valid frame.
     """
     if "share_RR2" not in df.columns:
         raise ValueError("rr2_audit: frame has no share_RR2 column")
 
     share = df["share_RR2"].to_numpy(dtype=float)
+    if not np.isfinite(share).all():
+        raise ValueError(
+            f"rr2_audit: {int((~np.isfinite(share)).sum())} tract(s) have a "
+            "non-finite share_RR2; the policy counts would be undefined")
     w     = df["n_policies"].to_numpy(dtype=float)
     n_pol = float(w.sum())
 

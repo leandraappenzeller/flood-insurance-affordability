@@ -6,8 +6,8 @@ minimum-policies filter with cross-year retention, joins ACS income once
 per income basis, classifies every tract that fails the join, and
 reconstructs retired 2010 tracts from their 2020 successors; it computes
 no FIAR ratio. It also holds in_force_predicate, the project's single SQL
-definition of "in force in year Y", which 07b, 09, 09b, 09e, 11b, 13, 15
-and sq2_core load from here.
+definition of "in force in year Y", which 07b, 09, 09b (via aggregate_year),
+09f, 11b, 13, 15 and sq2_core load from here.
 
 Notes
 -----
@@ -15,8 +15,10 @@ Run::
 
     python src/07_acs_nfip_match.py [--allow-dirty] [--force]
 
-Run after 03, 04 and 06; the stage can run under a pass. It refuses a
-dirty working tree unless --allow-dirty and a stale input unless --force.
+Run after 03, 04 and 06, on the primary run only: stage_inputs declares
+and hashes the processed files of the primary run, so a run under a pass
+would hash files it did not read. The stage refuses a dirty working tree
+unless --allow-dirty and a stale input unless --force.
 Every input is required, and all are hashed into the manifest.
 
 Steps A-C (in-force aggregation, minimum-policies filter) do not depend
@@ -361,10 +363,12 @@ CT_LEGACY_COUNTY_FIPS: set[str] = set(core_geo.CT_LEGACY_COUNTY_FIPS)
 #                                 the median is estimated from their summed
 #                                 B19001 counts.
 #   vintage_requires_allocation   merge or many_to_many: a successor also
-#                                 contains another legacy tract, so a
-#                                 reconstruction would need an allocation rule,
-#                                 which the project does not have. A deliberate
-#                                 exclusion, not a failed rescue.
+#                                 contains another legacy tract, or the land
+#                                 parts of a split do not exhaust the legacy
+#                                 tract, so a reconstruction would need an
+#                                 allocation rule, which the project does not
+#                                 have. A deliberate exclusion, not a failed
+#                                 rescue.
 #   vintage_unrescued             an exact partition with a missing or unusable
 #                                 successor or no usable grouped-data median, a
 #                                 GEOID absent from the relationship file, or a
@@ -641,7 +645,7 @@ def aggregate_year(
     finally:
         if isinstance(nfip_path, pd.DataFrame):
             con.unregister("_aggregate_year_frame")
-    # n_policies keeps its name (10/11/12/13/09b read it), so this column is what
+    # n_policies keeps its name (10, 11, 13 and 09b read it), so this column is what
     # carries the meaning of the count downstream.
     df["counting_unit"] = counting_unit_label(year)
     label = " (building-only)" if building_only else ""
@@ -849,8 +853,8 @@ def rescue_vintage_tracts(
     Only one_to_one and pure_split tracts are reconstructed: their
     successors partition the tract without gap or overlap. A merge or
     many_to_many tract is refused, because a shared successor describes a
-    larger geography; using it inflated the median by a factor of about 1.5
-    at the median and up to 147x on the live data. The partition must also
+    larger geography; on the live files it inflates the median by a factor
+    of about 1.5 at the median and up to 147x. The partition must also
     be complete: the successor set of the relationship file is compared as a
     set of GEOIDs with the successors that carry every ACS field read, and
     any gap refuses the tract (UNRESCUED_MISSING_SUCCESSOR_ACS). A summed
@@ -862,8 +866,8 @@ def rescue_vintage_tracts(
     if not rescue_from_brackets:
         raise ValueError(
             "rescue_vintage_tracts was called with rescue_from_brackets=False, "
-            "which selected the withdrawn area-weighted average of successor "
-            "medians. That estimator carries an allocation assumption; only "
+            "which selects an area-weighted average of successor medians. "
+            "That estimator carries an allocation assumption; only "
             "bases in VINTAGE_RESCUE_BASES may be vintage-rescued, and they "
             "all use the B19001 bracket sum.")
     empty = df_vintage.iloc[0:0].copy()
@@ -1475,7 +1479,8 @@ def match_acs(
               f"({pol_rescued:,}).")
         print(f"      {n_alloc:,} excluded as {VINTAGE_REQUIRES_ALLOCATION} "
               f"({pol_alloc:,.0f}) — a successor is shared with another "
-              f"2010 tract, so reconstruction would need an allocation rule.")
+              f"2010 tract, or the split does not exhaust the 2010 tract, so "
+              f"reconstruction would need an allocation rule.")
         print(f"      {n_unresc:,} {VINTAGE_UNRESCUED} (ACS successors unavailable, "
               f"or no official relationship).")
         if n_rescued:

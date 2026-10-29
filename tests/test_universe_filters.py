@@ -3,9 +3,8 @@
 src/nfip_universes.py defines the owner-occupied SFH sample that the
 stages filter on. The tests pin that owner_sfh is the primary universe and
 moves no filter, that the defining filters and building description codes
-are present, that the manifest rule set records what the run uses, and
-that the WHERE clause and the per-filter failure flags come from one
-clause list.
+are present, that the rule-set record names its decision, and that the
+WHERE clause and the per-filter failure flags come from one clause list.
 
 Notes
 -----
@@ -43,7 +42,7 @@ def _clauses(sql: str) -> list[str]:
 # 1. owner_sfh IS THE PRIMARY UNIVERSE AND MOVES NO FILTER
 # =============================================================
 
-class TestOwnerSfhIsUnchanged:
+class TestOwnerSfhIsPrimary:
 
     def test_owner_sfh_moves_no_filter_at_all(self):
         assert U.FILTERS_NOT_APPLIED["owner_sfh"] == {}
@@ -58,15 +57,14 @@ class TestOwnerSfhIsUnchanged:
 # 2. THE FILTERS THAT MUST BE PRESENT
 # =============================================================
 
-class TestOnlyTheDefiningFiltersDiffer:
+class TestOwnerSfhFilters:
 
-    @pytest.mark.parametrize("universe", U.UNIVERSES)
-    def test_filter_25_is_applied_everywhere(self, universe):
+    def test_filter_25_is_applied(self):
         """Filter 25 applies: 24 concerns the property, 25 the policyholder."""
-        assert "tenantIndicator = false" in U.explore_filter_sql(universe)
+        assert "tenantIndicator = false" in U.explore_filter_sql("owner_sfh")
 
-    @pytest.mark.parametrize("universe", U.UNIVERSES)
-    def test_the_untouched_filters_are_present_in_every_universe(self, universe):
+    def test_the_defining_filters_are_present(self):
+        universe = "owner_sfh"
         sql = U.explore_filter_sql(universe)
         for clause in ("agricultureStructureIndicator = false",
                        "condominiumCoverageTypeCode = 'N'",
@@ -92,29 +90,23 @@ class TestBuildingDescriptionCodes:
         for code in (1, 20, 0):
             assert code in codes
 
-    @pytest.mark.parametrize("universe", U.UNIVERSES)
-    def test_null_is_admitted_everywhere(self, universe):
-        assert "buildingDescriptionCode IS NULL" in U.explore_filter_sql(universe)
+    def test_null_is_admitted(self):
+        assert "buildingDescriptionCode IS NULL" in U.explore_filter_sql("owner_sfh")
 
 
 # =============================================================
-# 4. THE MANIFEST RECORD
+# 4. THE RULE-SET RECORD
 # =============================================================
 
 class TestRuleSet:
 
-    @pytest.mark.parametrize("universe", U.UNIVERSES)
-    def test_the_rule_set_records_what_the_run_uses(self, universe):
-        rs = U.rule_set(universe)
-        assert rs["occupancy_predicate"] == U.occupancy_predicate(universe)
-        assert rs["explore_filters_13_26"] == U.explore_filter_sql(universe)
-        assert rs["decision"] == "docs/decisions_sq1.md, D-K"
+    def test_the_rule_set_names_its_decision(self):
+        assert U.rule_set("owner_sfh")["decision"] == "docs/decisions_sq1.md, D-K"
 
-    @pytest.mark.parametrize("universe", U.UNIVERSES)
-    def test_every_universe_has_a_label(self, universe):
-        assert U.UNIVERSE_LABELS[universe].strip()
+    def test_owner_sfh_has_a_label(self):
+        assert U.UNIVERSE_LABELS["owner_sfh"].strip()
 
-    def test_an_unknown_universe_raises_everywhere(self):
+    def test_an_unknown_universe_raises_in_each_function(self):
         for fn in (U.occupancy_predicate, U.explore_filter_sql, U.rule_set):
             with pytest.raises(ValueError, match="unknown universe"):
                 fn("condo")
@@ -139,12 +131,6 @@ class TestClauseList:
     def test_owner_sfh_lists_all_fourteen(self):
         ids = [f for f, _ in U.explore_filter_clauses("owner_sfh")]
         assert ids == [str(n) for n in range(13, 27)]
-
-    def test_the_ids_are_unique_and_ordered(self):
-        for universe in U.UNIVERSES:
-            ids = [f for f, _ in U.explore_filter_clauses(universe)]
-            assert len(ids) == len(set(ids))
-            assert ids == sorted(ids, key=int)
 
     def test_the_alias_reaches_every_clause(self):
         for _, clause in U.explore_filter_clauses("owner_sfh", alias="x"):
@@ -188,10 +174,3 @@ class TestFailureFlag:
         assert kept & flagged == set()
         assert kept | flagged == {1, 2, 3}
         con.close()
-
-    @pytest.mark.parametrize("universe", U.UNIVERSES)
-    def test_every_clause_of_every_universe_yields_a_flag(self, universe):
-        for _, clause in U.explore_filter_clauses(universe):
-            flag = U.failure_flag_sql(clause)
-            assert flag.startswith("NOT COALESCE(")
-            assert clause in flag

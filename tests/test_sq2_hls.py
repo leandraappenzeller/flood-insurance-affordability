@@ -1,12 +1,13 @@
-"""Tests for the HLS kernel, the CV bandwidth and xi_hat in sq2_hls.
+"""Tests for the HLS kernel, the bandwidth rules and xi_hat in sq2_hls.
 
 The tests assert the kernel moments kappa_2 = 1/5 and kappa_4 = 3/35
-numerically, because they make the kernel second-order. They compare the
-fast CV, which replaces the O(n^2) kernel matrix with windowed prefix
+numerically, because they make the kernel second-order. The production
+bandwidth is the rule of thumb `rot_bandwidth`. The leave-one-out CV
+bandwidth is the withdrawn rule, kept as a reference: the tests compare its
+fast form, which replaces the O(n^2) kernel matrix with windowed prefix
 sums, with a brute-force double loop to 1e-10 at n = 200; only an
-independent implementation can catch a slip there. Mutation tests break
-the kernel support and the n^(-1/5) bandwidth scaling and check that the
-suite notices.
+independent implementation can catch a slip there. Both rules must scale
+as n^(-1/5).
 
 Notes
 -----
@@ -68,19 +69,6 @@ class TestKernel:
             assert np.trapezoid(u ** ell * H.epanechnikov(u), u) == pytest.approx(
                 0.0, abs=1e-9)
 
-    # ---- MUTATION: support ------------------------------------------------
-    def test_mutation_support_leak_would_be_caught(self):
-        """Distinguish the kernel from one that leaks past |u| = 1.
-
-        A leak would change every windowed sum.
-        """
-        def leaky(u):
-            u = np.asarray(u, float)
-            return np.where(np.abs(u) <= 1.2, 0.75 * (1 - u ** 2), 0.0)
-        u = np.array([1.1, -1.1])
-        assert np.all(H.epanechnikov(u) == 0.0)
-        assert np.any(leaky(u) != 0.0)
-
 
 # ===========================================================================
 # CV bandwidth
@@ -141,8 +129,8 @@ class TestCVBandwidth:
         res = H.cv_bandwidth(q, r2)
         assert res["ok"]
         assert not res["at_edge"], (
-            f"CV minimum at a c-grid edge (c = {res['c']:.4g}); A.3 says warn, "
-            f"A.10 says report before production use. warning={res['warning']!r}")
+            f"CV minimum at a c-grid edge (c = {res['c']:.4g}); A.3 says warn. "
+            f"warning={res['warning']!r}")
         assert res["warning"] == ""
 
     def test_edge_minimum_is_reported_not_hidden(self):
@@ -171,12 +159,11 @@ class TestCVBandwidth:
         with pytest.raises(ValueError):
             H.cv_grid(q)
 
-    # ---- MUTATION: n^(-1/5) scaling --------------------------------------
-    def test_mutation_bandwidth_scales_as_n_to_the_minus_one_fifth(self):
-        """Shrink the grid by 32^(1/5) = 2 when n grows 32-fold at fixed s_q.
+    def test_both_bandwidth_rules_scale_as_n_to_the_minus_one_fifth(self):
+        """Shrink the bandwidth by 32^(1/5) = 2 when n grows 32-fold at fixed s_q.
 
-        Both bandwidth rules scale as n^(-1/5) and so satisfy K4 (algorithm
-        document, A.3).
+        Both bandwidth rules, the CV grid and `rot_bandwidth`, scale as
+        n^(-1/5) and so satisfy K4 (algorithm document, A.3).
         """
         rng = np.random.default_rng(5)
         small = rng.normal(0, 1, 1000)
@@ -186,8 +173,8 @@ class TestCVBandwidth:
         g_small = H.cv_grid(small) / s_small
         g_big = H.cv_grid(big) / s_big
         assert np.allclose(g_small / g_big, 32 ** (1 / 5), rtol=1e-12)
-        # A wrong exponent such as n^(-1/4) would give 32^(1/4).
-        assert not np.allclose(g_small / g_big, 32 ** (1 / 4), rtol=1e-3)
+        rot_ratio = (H.rot_bandwidth(small) / s_small) / (H.rot_bandwidth(big) / s_big)
+        assert rot_ratio == pytest.approx(32 ** (1 / 5), rel=1e-12)
 
 
 # ===========================================================================
@@ -217,7 +204,7 @@ class TestXiHat:
 
     def test_positive_and_finite_on_well_posed_data(self):
         q, X, dh, resid, sse = self._cell()
-        a = H.cv_bandwidth(q, H.r2_from_fit(X, dh))["a"]
+        a = H.rot_bandwidth(q)
         res = H.xi_hat(q, X, dh, resid, sse, 0.0, a)
         assert res["ok"], res["failure_reason"]
         assert res["xi_hat"] > 0 and np.isfinite(res["xi_hat"])

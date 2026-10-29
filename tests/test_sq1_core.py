@@ -292,7 +292,7 @@ class TestOverallVerdict:
 
     def test_below_benchmark_primary_is_reported_as_such(self):
         v = core.h1_overall_verdict("contradicted", core.COMPARABILITY_CLOSE)
-        assert "BELOW" in v
+        assert "significantly below" in v
 
     def test_insufficient_primary_comparability_blocks_a_formal_conclusion(self):
         v = core.h1_overall_verdict("supported", core.COMPARABILITY_APPROX)
@@ -674,7 +674,7 @@ class TestHolmAndMultiplicity:
         assert len(unpaired) > 0
         assert unpaired["p_value_raw"].isna().all()
         assert unpaired["p_value_holm"].isna().all()
-        assert unpaired["inference_note"].str.contains("DESCRIPTIVE ONLY").all()
+        assert unpaired["inference_note"].str.contains("descriptive only", case=False).all()
 
     @pytest.mark.skipif(not os.path.exists(
         os.path.join(ROBUSTNESS_DIR, "r05_upper_tail_concentration.csv")),
@@ -693,13 +693,24 @@ class TestHolmAndMultiplicity:
 class TestModuleHygiene:
     @pytest.mark.parametrize("filename", ["sq1_core.py", "09_SQ1_national.py",
                                           "09b_SQ1_robustness.py"])
-    def test_importing_prints_nothing_and_writes_nothing(self, filename, tmp_path, capsys):
-        before = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
+    def test_importing_prints_nothing_and_writes_nothing(self, filename, capsys):
+        """Importing writes no file under data/processed/ or output/.
+
+        An absent directory (a fresh clone) counts as empty.
+        """
+        def _files() -> set[str]:
+            """Return every file path under data/processed/ and output/."""
+            out: set[str] = set()
+            for rel in (os.path.join("data", "processed"), "output"):
+                for dirpath, _dirs, names in os.walk(os.path.join(_ROOT, rel)):
+                    out.update(os.path.join(dirpath, n) for n in names)
+            return out
+
+        before = _files()
         _load(filename, f"_purity_{filename.replace('.', '_')}")
         captured = capsys.readouterr()
         assert captured.out == "" and captured.err == ""
-        after = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
-        assert before == after
+        assert _files() == before
 
 
     @pytest.mark.skipif(not os.path.exists(os.path.join(ROBUSTNESS_DIR,
@@ -760,8 +771,8 @@ class TestModuleHygiene:
 class TestTractFilenameTemplate:
     """The fixed-basis tract filename template names the file 09 writes.
 
-    09c and 09d read one fixed basis and format the filename with the year
-    alone; the template comes from one sq1_core function.
+    09d reads one fixed basis and formats the filename with the year alone;
+    the template comes from one sq1_core function.
     """
 
     @pytest.mark.parametrize("basis", list(core.INCOME_BASIS_CHOICES))
@@ -775,7 +786,7 @@ class TestTractFilenameTemplate:
 
 @needs_outputs
 class TestDownstreamCompatibility:
-    """The shared fiar_tract files keep the schema that 10, 11, 13 and 14 read."""
+    """The shared fiar_tract files keep the schema the downstream stages read."""
 
     REQUIRED = [
         "fips11", "state_fips", "propertyState", "analysis_year", "n_policies",
@@ -801,10 +812,15 @@ class TestDownstreamCompatibility:
             pytest.skip("fiar_tract not built")
         core.validate_fiar_frame(pd.read_parquet(path), f"fiar_tract_{year}")
 
-    def test_the_percentile_interface_keeps_the_columns_10_and_13_read(self):
+    def test_the_percentile_table_keeps_its_published_columns(self):
+        """Table 06 keeps its published columns.
+
+        09b requires the table as a primary input and hashes it; no stage
+        reads its columns, so the test pins the published schema.
+        """
         pct = pd.read_csv(os.path.join(PRIMARY_DIR, "06_fiar_percentiles_by_year.csv"))
         for col in ("year", "P50", "P75", "P90", "P95", "n_tracts", "n_policies_total"):
-            assert col in pct.columns, f"downstream consumers need {col}"
+            assert col in pct.columns, f"06_fiar_percentiles_by_year lost column {col}"
         assert set(pct["year"]) >= {2023, 2024}
 
 
@@ -1075,8 +1091,24 @@ class TestPrimaryOutputContract:
                     "outputs", "warnings", "runtime_seconds"):
             assert key in m, f"manifest missing {key}"
         assert m["robustness"]["executed_here"] is False
-        blob = json.dumps(m)
-        assert "C:\\Users" not in blob and "/Users/" not in blob
+
+        def _strings(node):
+            """Yield every key and string value of the decoded manifest."""
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    yield str(k)
+                    yield from _strings(v)
+            elif isinstance(node, list):
+                for v in node:
+                    yield from _strings(v)
+            elif isinstance(node, str):
+                yield node
+
+        # The decoded strings, not json.dumps text: dumps doubles a backslash,
+        # so a Windows path would never match there.
+        user_paths = [s for s in _strings(m)
+                      if "C:\\Users" in s or "C:/Users" in s or "/Users/" in s]
+        assert not user_paths, f"absolute user paths in the manifest: {user_paths[:3]}"
         for entry in m["inputs"]:
             assert len(entry["sha256"]) == 64
 
@@ -1168,7 +1200,7 @@ class TestRobustnessOutputContract:
 
 @needs_outputs
 class TestPrimaryUnaffectedByRobustness:
-    def test_running_09b_leaves_every_primary_output_byte_identical(self):
+    def test_the_primary_hash_guard_passes_and_detects_tampering(self):
         """09b's protection check passes on the primary hashes and detects tampering."""
         rob = _load("09b_SQ1_robustness.py", "_rob_hash")
         primary = rob.load_and_validate_primary(_ROOT)
@@ -1177,10 +1209,11 @@ class TestPrimaryUnaffectedByRobustness:
         with pytest.raises(RuntimeError, match="PRIMARY OUTPUT MODIFIED"):
             rob.assert_primary_unchanged(primary)
 
-    def test_09b_validates_its_required_primary_inputs(self, tmp_path):
-        rob = _load("09b_SQ1_robustness.py", "_rob_validate")
-        with pytest.raises(FileNotFoundError, match="Missing primary SQ1 output"):
-            rob.load_and_validate_primary(str(tmp_path))
+
+def test_09b_validates_its_required_primary_inputs(tmp_path):
+    rob = _load("09b_SQ1_robustness.py", "_rob_validate")
+    with pytest.raises(FileNotFoundError, match="Missing primary SQ1 output"):
+        rob.load_and_validate_primary(str(tmp_path))
 
 
 # =============================================================
@@ -1255,7 +1288,7 @@ class TestInputDeclarations:
     manifests' /inputs order.
     """
 
-    def test_09_declares_exactly_the_six_files_it_hashes(self, tmp_path):
+    def test_09_declares_exactly_the_files_it_hashes(self, tmp_path):
         sq1 = _load("09_SQ1_national.py", "_sq1_declared")
         base = str(tmp_path)
         proc = os.path.join(base, "processed")
@@ -1330,16 +1363,20 @@ class TestInputDeclarations:
             assert {i.produced_by for i in tract} == {
                 f"{rob.PRIMARY_STAGE_SCRIPT} --income-basis {basis}"}
 
-    def test_09e_declares_the_four_tract_files_in_the_order_main_hashes_them(self, tmp_path):
+    def test_09e_declares_the_tract_files_and_09s_manifests(self, tmp_path):
         mod = _load("09e_income_basis_comparison.py", "_sq1_09e_declared")
-        proc = str(tmp_path)
-        hashed = [os.path.join(proc, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y))
-                  for b in (mod.REFERENCE_BASIS, mod.ALTERNATIVE_BASIS) for y in mod.YEARS]
-        declared = mod.stage_inputs(proc)
-        assert [i.path for i in declared] == hashed
+        base = str(tmp_path)
+        proc = os.path.join(base, "p")
+        bases = (mod.REFERENCE_BASIS, mod.ALTERNATIVE_BASIS)
+        expected = [os.path.join(proc, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y))
+                    for b in bases for y in mod.YEARS]
+        expected += [os.path.join(base, core.basis_paths(b).primary_manifest) for b in bases]
+        declared = mod.stage_inputs(proc, base)
+        assert [i.path for i in declared] == expected
         assert [i.produced_by for i in declared] == [
-            f"{mod.PRIMARY_STAGE_SCRIPT} --income-basis {b}"
-            for b in (mod.REFERENCE_BASIS, mod.ALTERNATIVE_BASIS) for _ in mod.YEARS]
+            f"{mod.PRIMARY_STAGE_SCRIPT} --income-basis {b}" for b in bases
+            for _ in mod.YEARS] + [
+            f"{mod.PRIMARY_STAGE_SCRIPT} --income-basis {b}" for b in bases]
         assert not any(i.optional for i in declared)
 
     def test_09e_names_one_primary_manifest_per_basis_and_the_match_manifest(self, tmp_path):

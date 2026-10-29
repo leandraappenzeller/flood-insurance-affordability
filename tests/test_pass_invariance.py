@@ -4,26 +4,21 @@ Each test compares a current primary-tree artefact (NFIP samples, tract
 aggregates, ACS frames, SQ2 indicator panels and the SQ1 and SQ2 summary
 tables) with a pin the author measured on the frozen artefacts and pasted
 into PINS. A pin holds values, not file bytes, so the check fails on a
-changed number and not on a rewritten file. One test also checks that the
-ACS vintage registry covers every configured year.
+changed number and not on a rewritten file. One test also checks that
+each primary year's ACS vintage is the year itself.
 
 Notes
 -----
 Reads data/processed and output/tables; a comparison skips with its reason
-when the artefact or its pin is absent.
-test_the_baseline_directory_is_declared never skips and says so when no
-pin is armed. The pins live in this file rather than as
-byte copies in tests/baseline/pass_invariance/, because two artefacts are
-NFIP parquets of about 270 MB and 330 MB.
+when the artefact or its pin is absent. The pins live in this file rather
+than as byte copies in tests/baseline/pass_invariance/, because two
+artefacts are NFIP parquets of about 270 MB and 330 MB.
 
 The value digest sums hash(row key | value) per column as an exact
 HUGEINT, so it is order-independent, catches swapped values and, unlike
-the bit_xor of compare_values.column_digest, a duplicated row. DuckDB's
-hash() and its DOUBLE->VARCHAR cast are version-specific, so a different
-DuckDB version fails with a request to re-measure. The tract-unit
-treatment (07b) moved the national income-group table and the SQ2
-threshold summary, whose pins were re-measured; the level artefacts must
-not move.
+a bit_xor digest, a duplicated row. DuckDB's hash() and its
+DOUBLE->VARCHAR cast are version-specific, so a different DuckDB version
+fails with a request to re-measure.
 """
 
 from __future__ import annotations
@@ -42,11 +37,6 @@ if SRC not in sys.path:
     sys.path.insert(0, SRC)
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-import core_io  # noqa: E402
-
-#: Tracked directory with a README only; it explains where the pins live.
-BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "pass_invariance")
 
 
 @dataclass(frozen=True)
@@ -142,14 +132,12 @@ PINS: dict[str, _Pin] = {
         values_sha256="7a1793e4d252e03bc12b1f138e98e77f3b72b7f7723a85410dd71e5dbb30d939",
         file_sha256_at_capture="c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         mtime_at_capture="2026-09-14 20:02:26"),
-    # Re-measured after the tract-unit treatment.
     "data/processed/dyn_income_group_national.csv": _Pin(
         key=('indicator', 'group'), n_rows=24, n_keys=24, n_columns=14,
         columns_sha256="f4ab03a72b29728047d9d6bd3b449eac68c0f23118507597b4f7635c6f969833",
         values_sha256="dc6dac9f1e5208beed2fea5dd96afab78a21918a85479dca1dc3908d3e5ade99",
         file_sha256_at_capture="e18857ca185ca29095f5b767576b694b7d87a74428788c46dd81e031d9d95478",
         mtime_at_capture="2026-09-30 10:20:45"),
-    # The unit x zone panel replaces dyn_panel_tract_zone.
     "data/processed/dyn_panel_unit_zone.parquet": _Pin(
         key=('unit_id', 'zone'), n_rows=82598, n_keys=82598, n_columns=31,
         columns_sha256="79293a900e8a32e57f6f5144acb940458f6585eeb63fc48a2bc5f9fa61419358",
@@ -172,8 +160,8 @@ PINS: dict[str, _Pin] = {
 # ------------------------------------------------------------------------------
 
 
-# ---- verbatim from d3c_measure_pass_invariance.py -----------------------------
-# The pins were measured with this code; any change makes them incomparable.
+# ---- the measuring code -------------------------------------------------------
+# The pins were measured with this function; any change makes them incomparable.
 def fingerprint(path: str, key: tuple[str, ...]) -> dict[str, object]:
     """Return the shape and a SHA-256 over the values of one artefact.
 
@@ -229,7 +217,7 @@ def fingerprint(path: str, key: tuple[str, ...]) -> dict[str, object]:
             "\n".join(f"{c}={per_column[c]}" for c in names).encode()).hexdigest(),
         "per_column": per_column,
     }
-# ---- end verbatim -------------------------------------------------------------
+# ---- end of the measuring code ------------------------------------------------
 
 
 def _require(relpath: str, key: tuple[str, ...]) -> None:
@@ -241,8 +229,8 @@ def _require(relpath: str, key: tuple[str, ...]) -> None:
     pin = PINS.get(relpath)
     if pin is None:
         pytest.skip(
-            f"no pin for {relpath}: the author's d3c measurement has not been "
-            f"pasted into PINS. This test arms itself when it is.")
+            f"no pin for {relpath}: no fingerprint(path, key) measurement has "
+            f"been pasted into PINS. This test arms itself when one is.")
     assert pin.key == key, (
         f"{relpath}: the pin was measured on key {pin.key}, the test asks {key}")
     current = os.path.join(REPO_ROOT, relpath.replace("/", os.sep))
@@ -252,7 +240,8 @@ def _require(relpath: str, key: tuple[str, ...]) -> None:
         pytest.fail(
             f"DuckDB {duckdb.__version__} differs from the version the pins were "
             f"measured with ({DUCKDB_AT_CAPTURE}); hash() and the float cast are "
-            f"version-specific, so re-measure with d3c rather than read this as drift")
+            f"version-specific, so re-measure with fingerprint(path, key) rather "
+            f"than read this as drift")
     got = fingerprint(current, key)
     problems = [f"{field}: pinned {getattr(pin, field)!r}, now {got[field]!r}"
                 for field in ("n_rows", "n_keys", "n_columns",
@@ -261,24 +250,7 @@ def _require(relpath: str, key: tuple[str, ...]) -> None:
     assert problems == [], (
         f"{relpath} no longer reproduces its pinned values:\n  "
         + "\n  ".join(problems)
-        + "\n  (re-run d3c for the per-column sums to see which columns moved)")
-
-
-# =============================================================
-# 0. SAY WHEN THE RUN PROVES NOTHING
-# =============================================================
-
-def test_the_baseline_directory_is_declared():
-    """Report, without skipping, when no comparison is armed."""
-    assert BASELINE_DIR.startswith(REPO_ROOT)
-    # Only a pin in PINS arms a comparison; nothing in the baseline
-    # directory does.
-    armed = bool(PINS)
-    if not armed:
-        print("\n  PASS-INVARIANCE TESTS ARE NOT ARMED: PINS in "
-              "tests/test_pass_invariance.py is empty. Every comparison below "
-              "skipped; this run proves nothing about invariance.")
-    assert isinstance(armed, bool)
+        + "\n  (fingerprint(path, key)['per_column'] shows which columns moved)")
 
 
 # =============================================================
@@ -325,27 +297,6 @@ class TestAcs:
     def test_acs_analysis_is_unchanged(self, year):
         # The pins cover the vintage-provenance columns too.
         _require(f"data/processed/acs_analysis_{year}.parquet", key=("fips11",))
-
-    def test_the_vintage_registry_covers_every_configured_year(self):
-        """Check that a year without its own vintage raises, never defaults.
-
-        This test needs no pin or data.
-        """
-        import importlib.util
-        spec = importlib.util.spec_from_file_location(
-            "_acs_for_invariance", os.path.join(SRC, "04_acs_data_load.py"))
-        acs = importlib.util.module_from_spec(spec)
-        sys.modules["_acs_for_invariance"] = acs
-        spec.loader.exec_module(acs)
-        for year in core_io.primary_years():
-            assert acs.acs_vintage_for(year) == year
-        for pair in core_io.PAIR_YEARS.values():
-            for year in (pair or ()):
-                if year in acs.ACS_DENOMINATOR_REUSE:
-                    with pytest.raises(ValueError):
-                        acs.acs_vintage_for(year)
-                else:
-                    assert acs.acs_vintage_for(year)
 
 
 # =============================================================

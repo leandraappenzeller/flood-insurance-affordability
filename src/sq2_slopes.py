@@ -19,14 +19,16 @@ likely, and each per-gamma p-value treats its gamma as known (Hansen
 2000, Lemma A.12). The artefact header carries this caveat.
 
 The sample, design, fit, covariance and slope quantities come from
-10_SQ2_threshold.py's own functions and the acceptance rule from
-sq2_hls, so the module holds no second definition of what was estimated.
+10_SQ2_threshold.py's own functions, so the module holds no second
+definition of what was estimated. The acceptance rule is re-derived here
+and pinned exactly against the set table; only the component split
+(mask_components) comes from sq2_hls.
 
 The accepted set is the acceptance on the full Stage-2 grid, which is
 what threshold_h3_hls_set.csv describes; the 49-point bootstrap view in
 threshold_h3_hls_grid.csv does not reproduce it. The module rebuilds the
-full-grid acceptance by the route of 13_figures.py Part E and pins it
-exactly against the set table. Every CSV is read with
+full-grid acceptance by the route of 13_figures._hls_curve and
+13_figures._hls_panel. Every CSV is read with
 float_precision="round_trip", because pandas' default parser can land
 1 ulp off the written value and the exact pins then fail.
 """
@@ -45,7 +47,7 @@ import core_io
 # =============================================================
 
 #: One row per accepted gamma per cell. Parquet, not CSV: the twelve cells
-#: contribute about 158k rows and only code reads the file.
+#: contribute many rows and only code reads the file.
 SLOPES_OVER_SET_FILENAME: str = "threshold_h3_slopes_over_set.parquet"
 #: One row per cell.
 SLOPES_SUMMARY_FILENAME: str = "threshold_h3_slopes_summary.csv"
@@ -88,8 +90,8 @@ SLOPES_SUMMARY_HEADER_COMMENT: str = (
     "# hls_full_support  carried over from threshold_h3_hls_set.csv. TRUE means the\n"
     "#                 confidence set is the entire admissible support, so the\n"
     "#                 envelope below spans every candidate threshold the grid\n"
-    "#                 allows and the set places no restriction at all. The five\n"
-    "#                 such cells are computed and reported like the rest, and\n"
+    "#                 allows and the set places no restriction at all. Such\n"
+    "#                 cells are computed and reported like the rest, and\n"
     "#                 flagged so no reader mistakes a full-support envelope for\n"
     "#                 an informative one.\n")
 
@@ -146,9 +148,8 @@ def _threshold_module() -> Any:
     core_io.load_sibling executes the module on every call, so the loaded
     module is kept.
     """
-    global _THRESHOLD_MODULE  # noqa: PLW0603 - module state set once by main()
+    global _THRESHOLD_MODULE  # noqa: PLW0603 - loaded once on first use
     if _THRESHOLD_MODULE is None:
-        import core_io
         _THRESHOLD_MODULE = core_io.load_sibling(
             "10_SQ2_threshold.py", "_sq2_threshold_for_sq2_slopes")
     return _THRESHOLD_MODULE
@@ -209,7 +210,7 @@ def accepted_set_for_cell(
 
     Notes
     -----
-    The route is that of 13_figures.py Part E: QLR_n(gamma)/xi_hat =
+    The route is that of 13_figures._hls_curve: QLR_n(gamma)/xi_hat =
     n (SSE(gamma) - SSE(tau_hat)) / SSE(tau_hat) / xi_hat on the full
     Stage-2 grid, against the critical value interpolated linearly from
     the 49 bootstrap points. It uses `sse`, not lr_homosk, because
@@ -254,7 +255,7 @@ def accepted_set_for_cell(
         (hull_lo, float(set_row["hls_set_low"]), "hull low"),
         (hull_hi, float(set_row["hls_set_high"]), "hull high"),
         (float(len(comps)), float(int(set_row["hls_n_components"])), "component count"),
-        (measure, float(set_row["hls_set_width_pp"]), "measure"),
+        (measure, float(set_row["hls_set_width"]), "measure"),
     ):
         if got != want:
             raise AssertionError(
@@ -345,7 +346,7 @@ def _cross_check_grid_view(g_sub: pd.DataFrame,
 
 
 # =============================================================
-# SCOPE A: THE SLOPE SWEEP
+# THE SLOPE SWEEP
 # =============================================================
 
 #: The nine slope columns a refit at tau_hat must reproduce from
@@ -614,7 +615,7 @@ def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
         "tau_hat": float(accepted["tau_hat"]),
         "hls_set_low": float(set_row["hls_set_low"]),
         "hls_set_high": float(set_row["hls_set_high"]),
-        "hls_set_width_pp": float(set_row["hls_set_width_pp"]),
+        "hls_set_width": float(set_row["hls_set_width"]),
         "hls_n_components": int(set_row["hls_n_components"]),
         "hls_full_support": bool(set_row["hls_full_support"]),
         "n_accepted_gamma": n_acc,

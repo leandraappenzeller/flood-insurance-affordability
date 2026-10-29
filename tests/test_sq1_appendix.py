@@ -5,8 +5,8 @@ analysis. The tests check that the appendix measure is the mean-premium
 ratio, that it shares the primary sample, that it cannot reach the H1
 verdict or write upstream, that its wording carries no causal or
 normative-threshold claim, and that its arithmetic and outputs are
-reproducible. They import the shipped code (sq1_core, 09, 09b, 09d)
-instead of re-implementing any formula.
+reproducible. They import the shipped code (sq1_core, core_stats, core_io
+and 09d) instead of re-implementing any formula.
 
 Notes
 -----
@@ -85,7 +85,13 @@ needs_appendix = pytest.mark.skipif(
 
 needs_tracts = pytest.mark.skipif(
     not os.path.exists(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet")),
-    reason="requires fiar_tract_B19013_{YEAR}.parquet from 09_SQ1_national.py")
+    reason=f"requires fiar_tract_B19013_{YEAR}.parquet from 09_SQ1_national.py")
+
+#: A run of 09d reads the tract files of both years.
+needs_09d_inputs = pytest.mark.skipif(
+    not all(os.path.exists(os.path.join(PROC_DIR, f"fiar_tract_B19013_{y}.parquet"))
+            for y in (2023, 2024)),
+    reason="requires fiar_tract_B19013_2023 and _2024.parquet from 09_SQ1_national.py")
 
 
 # =============================================================
@@ -178,7 +184,7 @@ class TestSampleEquivalence:
             "FIAR_median": [0.01, 0.01],
             "FIAR_mean": [0.011, np.nan],
         })
-        with pytest.raises(ValueError, match="DIFFERENT tract"):
+        with pytest.raises(ValueError, match="different tract"):
             app.assert_identical_samples(df, YEAR, [])
 
 
@@ -249,7 +255,7 @@ class TestNoInfluenceOnH1:
             assert not offenders, f"{os.path.basename(path)} carries {offenders}"
 
     @needs_appendix
-    def test_no_stale_choi_row_remains_in_the_primary_h1_table(self):
+    def test_the_primary_h1_table_has_no_choi_row(self):
         b = pd.read_csv(os.path.join(PRIMARY_DIR, f"03_benchmark_comparison_{YEAR}.csv"))
         assert set(b["benchmark_id"]) == {"CBO"}
         h = pd.read_csv(os.path.join(PRIMARY_DIR, f"04_h1_summary_{YEAR}.csv"))
@@ -260,7 +266,7 @@ class TestNoInfluenceOnH1:
     def test_fiar_mean_remains_available_downstream(self):
         """Keep FIAR_mean in the shared tract files.
 
-        09d, 10_SQ2 and 13_figures read it from there.
+        09d, 10_SQ2_threshold and 13_figures read it from there.
         """
         for year in (2023, 2024):
             path = os.path.join(PROC_DIR, f"fiar_tract_B19013_{year}.parquet")
@@ -301,6 +307,7 @@ class TestIsolationFromUpstream:
 
     @pytest.mark.runs_stage
     @needs_appendix
+    @needs_09d_inputs
     def test_running_the_appendix_leaves_every_upstream_hash_untouched(self, tmp_path):
         """Run 09d and check that no upstream file hash changes."""
         watched = [os.path.join(PROC_DIR, f"fiar_tract_B19013_{y}.parquet") for y in (2023, 2024)]
@@ -329,21 +336,25 @@ class TestIsolationFromUpstream:
     def test_the_robustness_values_match_09b_exactly(self):
         """Reproduce 09b's robustness numbers, not approximate them."""
         a04 = pd.read_csv(A04)
-        for filename, rid in (("r02_no_contents_coverage_subsample.csv", "ROB2"),
+        for filename, rid in (("r02_no_contents_coverage_subsample.csv", "ROB2a"),
                               ("r03_minimum_policy_floor.csv", "ROB3"),
                               ("r03_minimum_policy_floor.csv", "ROB3b")):
-            path = os.path.join(ROBUSTNESS_DIR, filename)
-            if not os.path.exists(path):
-                continue
-            src = pd.read_csv(path)
+            src = pd.read_csv(os.path.join(ROBUSTNESS_DIR, filename))
             src_row = src[(src["robustness_id"] == rid) & (src["year"] == YEAR)]
             app_row = a04[a04["robustness_id"] == rid]
-            if src_row.empty or app_row.empty:
-                continue
+            assert not src_row.empty, f"{filename} has no {rid} row for {YEAR}"
+            assert not app_row.empty, f"a04 has no {rid} row"
             assert float(app_row.iloc[0]["robustness_estimate"]) == pytest.approx(
                 float(src_row.iloc[0]["fiar_mean_analog_robust"]), rel=1e-12)
+            # ROB2a is compared with ROB2b, its all-policies row on the same
+            # tract set T; the other checks with the full-sample primary.
+            if rid == "ROB2a":
+                ref = src[(src["robustness_id"] == "ROB2b") & (src["year"] == YEAR)]
+                want = float(ref.iloc[0]["fiar_mean_analog_robust"])
+            else:
+                want = float(src_row.iloc[0]["fiar_mean_analog_primary"])
             assert float(app_row.iloc[0]["primary_estimate"]) == pytest.approx(
-                float(src_row.iloc[0]["fiar_mean_analog_primary"]), rel=1e-12)
+                want, rel=1e-12)
 
     @needs_appendix
     def test_rob1_is_excluded_with_a_stated_reason_rather_than_silently(self):
@@ -518,7 +529,7 @@ class TestImportPurityAndReproducibility:
 
 
     @pytest.mark.runs_stage
-    @needs_tracts
+    @needs_09d_inputs
     def test_repeated_runs_with_the_same_inputs_reproduce_identical_outputs(self, tmp_path):
         """Produce byte-identical outputs in two fresh runs.
 

@@ -29,14 +29,19 @@ RTOL: float = 1e-12
 # =============================================================
 # THE IGNORE LIST
 # =============================================================
-# Manifest keys, as slash-joined paths, that must differ between two runs of
-# identical code on identical inputs and so say nothing about behaviour. A key
-# belongs here only under that rule; every other key is compared. An entry may
-# carry "[*]" where a list index stands (see _volatile_entry_matches).
+# Manifest keys, as slash-joined paths, that are not compared. A key belongs
+# here for one of two reasons; every other key is compared. An entry may carry
+# "[*]" where a list index stands (see _volatile_entry_matches).
 #
-# /environment is here because a ledger entry for it would be a standing
-# licence that hides environment drift; tests/test_environment_agreement.py
-# checks every manifest under output/ against the running interpreter instead.
+# 1. Run-time stamps: the key differs between two runs of identical code on
+#    identical inputs, so it says nothing about behaviour (/executed_utc,
+#    /runtime_seconds, the input mtimes).
+# 2. Blocks checked elsewhere: a ledger entry for them would be a standing
+#    licence that hides drift. tests/test_environment_agreement.py checks
+#    /environment of every manifest under output/ against the running
+#    interpreter, and the clean-tree guard (core_io.require_clean_working_tree)
+#    checks /git; the baseline and the working tree also sit at different
+#    commits.
 VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
     "/executed_utc",        # wall-clock time of the run
     "/runtime_seconds",     # wall-clock duration of the run
@@ -69,6 +74,11 @@ def is_licensed(name: str, licensed: set[str]) -> bool:
     bool
         True when an entry names `name` or a subtree containing it.
 
+    Raises
+    ------
+    ValueError
+        If an entry carries both "[*]" and a trailing "/*".
+
     Notes
     -----
     An entry ending in `/*` licenses a whole JSON subtree. A key such as
@@ -76,12 +86,19 @@ def is_licensed(name: str, licensed: set[str]) -> bool:
     every later index differs; `/outputs/*` declares the real change (a
     different set of files) and stays scoped to that one key. An entry
     with "[*]" where a list index stands ("/inputs[*]/content_sha256")
-    licenses that key at every index, and its subtree.
+    licenses that key at every index, and its subtree. The two forms do
+    not combine: an entry such as "/inputs[*]/*" raises, because
+    "/inputs[*]" already licenses that subtree.
     """
+    for entry in licensed:
+        if "[*]" in entry and entry.endswith("/*"):
+            raise ValueError(
+                f"ledger entry {entry!r} combines '[*]' with a trailing '/*', which "
+                f"licenses nothing; write {entry[:-2]!r}, which licenses the subtree")
     if name in licensed:
         return True
     for entry in licensed:
-        if "[*]" in entry and not entry.endswith("/*"):
+        if "[*]" in entry:
             # Any list index at the [*] position, matched like the volatile
             # list.
             if _volatile_entry_matches(entry, name):

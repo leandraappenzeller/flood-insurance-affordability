@@ -1,19 +1,17 @@
 """Tests that the unit-level input of the H3 threshold analysis is frozen.
 
-H3 uses an equal-weight estimator (docs/decisions_sq2.md, D4). A weighting
-change must not move which units are estimated on or their FIAR and
-outcome values, so these tests pin that input and ignore every estimated
-quantity (tau_hat, p-values, coefficients), which may move. Per outcome
-they pin the unit count, a SHA-256 over the sorted (unit_id, fiar,
-outcome_value) triples, and the sum, minimum and maximum of FIAR and of
-the outcome; the moments show which way the data moved when the digest
-fails.
+The tests freeze the estimation input of H3: which units are estimated on
+and their FIAR and outcome values. They ignore every estimated quantity
+(tau_hat, p-values, coefficients), which may move. Per outcome they pin
+the unit count, a SHA-256 over the sorted (unit_id, fiar, outcome_value)
+triples, and the sum, minimum and maximum of FIAR and of the outcome; the
+moments show which way the data moved when the digest fails.
 
 Notes
 -----
 Reads the final-mode H3 panels of 10_SQ2_threshold.py, skips when they
-are absent and writes nothing. The `weight` column is not pinned, because
-the weighting change removes it. The key is the tract unit of
+are absent and writes nothing. Only unit_id, fiar and outcome_value are
+pinned. The key is the tract unit of
 07b_tract_units.py: a retired 2010 code that carries policies is merged
 with its 2020 successors, and every other tract is its own unit.
 """
@@ -138,7 +136,7 @@ def _load(outcome: str) -> pd.DataFrame:
     missing = [c for c in _PINNED_COLUMNS if c not in df.columns]
     assert not missing, (
         f"{os.path.basename(path)} lost the pinned column(s) {missing}. The panel "
-        "may gain and lose columns freely, but these three ARE the estimation "
+        "may gain and lose columns freely, but these three are the estimation "
         "input and a consumer that drops one has changed what was estimated.")
     return df[_PINNED_COLUMNS].sort_values("unit_id").reset_index(drop=True)
 
@@ -159,7 +157,7 @@ def _digest(df: pd.DataFrame) -> str:
 
 @pytest.mark.parametrize("outcome", sorted(FROZEN))
 class TestTractLevelInputFrozen:
-    def test_one_row_per_unique_tract(self, outcome: str) -> None:
+    def test_one_row_per_unit(self, outcome: str) -> None:
         """Check that each outcome's panel has one row per unit_id.
 
         CDI and DII share one sample today; the check runs for each outcome
@@ -170,20 +168,18 @@ class TestTractLevelInputFrozen:
             f"{outcome}: {len(df) - df['unit_id'].nunique():,} duplicated unit "
             "key(s) - the H3 sample must carry exactly one row per unit")
 
-    def test_tract_count_unchanged(self, outcome: str) -> None:
+    def test_unit_count_unchanged(self, outcome: str) -> None:
         frozen = FROZEN[outcome]
         assert len(_load(outcome)) == frozen.n_units, (
-            f"{outcome}: the estimation sample changed size. Removing the "
-            "regression weight must not move the sample — see docs/decisions_sq2.md "
-            "entry D4, which states the samples are preserved.")
+            f"{outcome}: the estimation sample changed size.")
 
     def test_tract_level_values_unchanged(self, outcome: str) -> None:
         frozen = FROZEN[outcome]
         assert _digest(_load(outcome)) == frozen.sha256, (
             f"{outcome}: the unit-level (unit_id, fiar, outcome_value) input moved. "
-            "Either the indicator construction changed — which the D4 refactor "
-            "forbids — or the sample did. Check the per-outcome moments in the "
-            "other tests in this class to see which way it moved.")
+            "Either the indicator construction or the sample changed. Check the "
+            "per-outcome moments in the other tests in this class to see which "
+            "way it moved.")
 
     def test_moments_unchanged(self, outcome: str) -> None:
         # Reported separately from the digest so a failure names the direction.

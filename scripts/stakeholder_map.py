@@ -64,11 +64,7 @@ MANIFEST_PATH = os.path.join(BASE_DIR, "output", "tables", "provenance",
 # The canvas in layout units (the nodes file's x, y, w, h) and its size on paper.
 CANVAS_W, CANVAS_H = 16.4, 10.55
 INCH_PER_UNIT = 13.0 / 16.4
-# An optional figure title in a strip of TITLE_IN inches above the canvas; the
-# canvas keeps its size and origin, so every layout unit is unchanged. None,
-# because the thesis caption carries the title in the text's own type.
-FIGURE_TITLE: str | None = None
-TITLE_IN = 0.45
+# The figure has no title: the thesis caption carries it in the text's own type.
 PT_PER_UNIT = 72.0 * INCH_PER_UNIT
 
 # Node fills by level, edge colours by kind.
@@ -240,13 +236,8 @@ def draw(nodes: pd.DataFrame, edges: pd.DataFrame):
     from matplotlib.lines import Line2D
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
 
-    canvas_in = CANVAS_H * INCH_PER_UNIT
-    fig_h = canvas_in + (TITLE_IN if FIGURE_TITLE else 0.0)
-    fig = plt.figure(figsize=(CANVAS_W * INCH_PER_UNIT, fig_h), dpi=150)
-    ax = fig.add_axes((0, 0, 1, canvas_in / fig_h))
-    if FIGURE_TITLE:
-        fig.text(0.5, 1 - 0.5 * TITLE_IN / fig_h, FIGURE_TITLE, ha="center",
-                 va="center", fontsize=GL.STYLE_TITLE)
+    fig = plt.figure(figsize=(CANVAS_W * INCH_PER_UNIT, CANVAS_H * INCH_PER_UNIT), dpi=150)
+    ax = fig.add_axes((0, 0, 1, 1))
     ax.set_xlim(0, CANVAS_W)
     ax.set_ylim(0, CANVAS_H)
     ax.axis("off")
@@ -374,7 +365,7 @@ def _rect_edges(r):
 
 
 def _seg_rect(p, q, r) -> float:
-    """Return the distance from a segment to a rectangle's outline."""
+    """Return the distance from a segment to a rectangle (0 if it touches or enters it)."""
     inside = lambda t: r[0] <= t[0] <= r[2] and r[1] <= t[1] <= r[3]  # noqa: E731
     if inside(p) or inside(q):
         return 0.0
@@ -636,7 +627,7 @@ def main() -> int:
         print("dry render: no manifest")
         return 0
     manifest = core_io.stage_manifest(
-        analysis="FIG-SM: NFIP stakeholder map (background chapter)",
+        analysis="NFIP stakeholder map (background chapter)",
         script="scripts/stakeholder_map.py", base_dir=BASE_DIR,
         input_paths=[i.path for i in inputs],
         outputs=[core_io.project_relative(p, BASE_DIR) for p in paths],

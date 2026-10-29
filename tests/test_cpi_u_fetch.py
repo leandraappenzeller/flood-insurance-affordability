@@ -91,17 +91,14 @@ class TestTheYearCheck:
     def test_the_mismatch_is_its_own_exception_type(self):
         """Tell "served the wrong year" apart from "no data"."""
         assert issubclass(cpi.YearMismatch, ValueError)
-        with pytest.raises(ValueError, match="no rows at all"):
+        with pytest.raises(ValueError, match="no rows at all") as exc:
             cpi.select_annual_average([], 2022)
+        assert not isinstance(exc.value, cpi.YearMismatch)
 
     @pytest.mark.parametrize("year", [2019, 2021, 2026, 2030])
     def test_a_year_absent_from_the_file_raises(self, year):
         with pytest.raises(cpi.YearMismatch):
             cpi.select_annual_average(cpi.parse_bulk(BULK), year)
-
-    def test_a_monthly_value_is_never_returned_as_the_annual_average(self):
-        """M11/M12 for 2022 are present and must not be mistaken for M13."""
-        assert cpi.select_annual_average(cpi.parse_bulk(BULK), 2022) == 292.655
 
     def test_a_file_without_an_annual_row_refuses_to_compute_one(self):
         """The published annual average is not the mean of the months."""

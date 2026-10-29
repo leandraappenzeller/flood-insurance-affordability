@@ -21,9 +21,6 @@ import pytest
 
 import helpers
 
-REPO = helpers.REPO_ROOT
-SUMMARY = os.path.join(REPO, "output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
-
 
 @pytest.fixture(autouse=True)
 def _primary_run(monkeypatch):
@@ -40,7 +37,7 @@ def tr():
     module
         The loaded stage.
     """
-    return helpers.load_stage("10_SQ2_threshold.py", "_tr_for_d48")
+    return helpers.load_stage("10_SQ2_threshold.py", "_tr_for_declarations")
 
 
 def _paths(inputs) -> list[str]:
@@ -61,7 +58,7 @@ def test_03_declares_the_run_trees_prefilter_file(tmp_path):
     Its manifest therefore hashes that nfip_sfh_primary.parquet, not the
     primary tree's.
     """
-    m = helpers.load_stage("03_nfip_filters_applied.py", "_s03_for_d48")
+    m = helpers.load_stage("03_nfip_filters_applied.py", "_s03_for_declarations")
     run_root = str(tmp_path / "pairs" / "2024_2025")
     (declared,) = m.stage_inputs(str(tmp_path), run_root)
     assert os.path.normpath(declared.path) == os.path.normpath(os.path.join(
@@ -76,8 +73,8 @@ def test_04_lists_its_own_tables_only(tmp_path):
 
     04b writes its two tables to the same directory.
     """
-    m04 = helpers.load_stage("04_acs_data_load.py", "_s04_for_d48")
-    m04b = helpers.load_stage("04b_acs_race_load.py", "_s04b_for_d48")
+    m04 = helpers.load_stage("04_acs_data_load.py", "_s04_for_declarations")
+    m04b = helpers.load_stage("04b_acs_race_load.py", "_s04b_for_declarations")
     own = [os.path.join(str(tmp_path), f"acs_{t}_{y}.parquet")
            for t in m04.TABLE_DEFINITIONS for y in m04.YEARS]
     race = [m04b.raw_path(str(tmp_path), t, y)
@@ -92,7 +89,7 @@ def test_07_lists_both_tables_beside_the_tract_files(tmp_path):
 
     The two tables are the unmatched-tract table and the sample counts.
     """
-    m = helpers.load_stage("07_acs_nfip_match.py", "_s07_for_d48")
+    m = helpers.load_stage("07_acs_nfip_match.py", "_s07_for_declarations")
     proc = str(tmp_path)
     expected = [os.path.join(proc, m.MATCHED_TRACT_FILENAME_TMPL.format(basis=b, year=y))
                 for b in m.INCOME_DEFINITIONS for y in m.YEARS]
@@ -140,20 +137,24 @@ class _FakeThreshold:
         return (os.path.join(self.root, "tract_units_x.parquet"),
                 os.path.join(self.root, "unit_panel_x.parquet"))
 
+    def _geo_paths(self, crosswalk_path, ct_relationship_path) -> tuple[str, str]:
+        return (os.path.join(self.root, "crosswalk_x.txt"),
+                os.path.join(self.root, "ct_relationship_x.txt"))
+
 
 def test_10d_records_the_unit_files(tmp_path):
-    """10d records the unit files, as it rebuilds the panel through them."""
-    m = helpers.load_stage("10d_SQ2_regime_coefficients.py", "_s10d_for_d48")
+    """10d records the unit and geography files it rebuilds the panel through."""
+    m = helpers.load_stage("10d_SQ2_regime_coefficients.py", "_s10d_for_declarations")
     fake = _FakeThreshold(str(tmp_path))
     summary, nfip = str(tmp_path / "summary.csv"), str(tmp_path / "nfip.parquet")
-    _touch(summary, nfip, *fake.unit_file_paths(""))
+    _touch(summary, nfip, *fake.unit_file_paths(""), *fake._geo_paths(None, None))
     assert m.manifest_read_paths(fake, summary, nfip) == [
-        summary, nfip, *fake.unit_file_paths("")]
+        summary, nfip, *fake.unit_file_paths(""), *fake._geo_paths(None, None)]
 
 
 def test_10e_records_the_unit_files(tmp_path):
     """10e's frame comes from build_analysis_frame -> build_base_panel."""
-    m = helpers.load_stage("10e_SQ2_slopes.py", "_s10e_for_d48")
+    m = helpers.load_stage("10e_SQ2_slopes.py", "_s10e_for_declarations")
     fake = _FakeThreshold(str(tmp_path))
     inputs = {"summary_path": "s", "set_path": "h", "grid_path": "g",
               "hls_set": pd.DataFrame(columns=["outcome", "threshold_variable",

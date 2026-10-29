@@ -36,7 +36,7 @@ def m09():
     module
         The loaded stage module.
     """
-    return helpers.load_stage("09_SQ1_national.py", "_sq1_national_f137")
+    return helpers.load_stage("09_SQ1_national.py", "_sq1_national_ct_join_test")
 
 
 @pytest.fixture()
@@ -101,7 +101,7 @@ def test_the_policy_count_equals_the_tract_sample(m09, world):
     assert int(rec["n_policies"]) == int(world["sample"]["n_policies"].sum())
 
 
-def test_a_non_ct_policy_is_counted_as_before(m09, world):
+def test_an_empty_ct_path_turns_the_rename_off(m09, world):
     """Check that without the rename only the non-CT policy joins.
 
     An empty CT path turns the rename off, as in 07, and the non-CT

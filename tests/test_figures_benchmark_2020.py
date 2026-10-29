@@ -6,7 +6,7 @@ that it reads every printed number from a table: the P50 values, their
 intervals and the tract counts from 09f's table 05, the CBO line from
 09f's table 03 (checked against 09's), and the excluded-tract count from
 table 04. They also check that it refuses to draw when the ECDF median and
-the table disagree by more than 0.005 pp, and that it prints no difference
+the table disagree by more than 0.005 pp, and that it draws no difference
 between the years.
 
 Notes
@@ -100,7 +100,7 @@ def test_every_printed_number_comes_from_a_table(fig, tmp_path, monkeypatch, cap
     assert "2020: 1,234 tracts needing a 2010-to-2020 allocation" in printed
 
 
-def test_no_difference_between_the_years_is_printed(fig, tmp_path, monkeypatch):
+def test_no_difference_between_the_years_is_drawn(fig, tmp_path, monkeypatch):
     joined = "\n".join(_texts(fig, _write_inputs(str(tmp_path)), monkeypatch, tmp_path))
     assert not re.search(r"\bpp\b|[+−-]\s?\d+\.\d+\s?(%|pp)", joined), joined
 

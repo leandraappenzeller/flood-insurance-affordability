@@ -9,7 +9,7 @@ the rule-of-thumb bandwidth, the retained leave-one-out CV bandwidth and
 the scale estimator xi_hat of eq. 16. Part B holds the CLSE gamma_tilde
 (A.2), the strict local minima and the bootstrap grid (A.6), and writes the
 mandatory points per cell. Stage 2b, `hls_confidence_set`, builds the set
-for one cell (A.4, A.5, A.6) and is called by 10 and 10b.
+for one cell (A.4, A.5, A.6) and is called by 10.
 
 Notes
 -----
@@ -55,8 +55,8 @@ output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
     Read by 10_SQ2_threshold, 10b, 13.
 output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json
 
-10 and 10b read the mandatory points through load_mandatory_points;
-output/logs/hls_partB_diag.csv is the per-cell Part B transcript.
+10 reads the mandatory points through load_mandatory_points, and 13 reads
+the CSV; output/logs/hls_partB_diag.csv is the per-cell Part B transcript.
 """
 
 # #####################################################################
@@ -66,7 +66,6 @@ output/logs/hls_partB_diag.csv is the per-cell Part B transcript.
 from __future__ import annotations
 
 import os
-import sys
 from typing import Any
 
 import numpy as np
@@ -242,7 +241,7 @@ def cv_bandwidth(q: np.ndarray, r2: np.ndarray,
     The rule is superseded: the production bandwidth is `rot_bandwidth`,
     and no production path calls this function. It is retained for
     tests/test_sq2_hls.py, which checks it against an independent O(n^2)
-    reference and shows why the rule was withdrawn.
+    reference.
 
     Parameters
     ----------
@@ -307,10 +306,13 @@ def cv_bandwidth(q: np.ndarray, r2: np.ndarray,
                 "failure_reason": ("no bandwidth on the c-grid yielded a single "
                                    "leave-one-out estimate"),
                 "cv_scores": scores, "grid": grid, "i_min": -1,
-                "at_edge": False, "c": float("nan"), "n_usable": 0}
+                "at_edge": False, "c": float("nan"), "n_usable": 0,
+                "n": int(q.size), "warning": ""}
 
     i = int(np.nanargmin(scores))
-    base = grid[0] / CV_C_LOW          # = 2.344 * s_q * n^(-1/5)
+    # The c unit of `cv_grid`, computed directly so that a caller's c_grid
+    # does not change it.
+    base = CV_CONSTANT * float(np.std(q, ddof=1)) * q.size ** (-1.0 / 5.0)
     at_edge = bool(i == 0 or i == grid.size - 1)
     return {
         "a": float(grid[i]),
@@ -570,7 +572,7 @@ def xi_hat(q: np.ndarray, x: np.ndarray, delta_hat: np.ndarray,
 def r2_from_fit(x: np.ndarray, delta_hat: np.ndarray) -> np.ndarray:
     """Return the response r_{2t} = (delta_hat' x_t)^2 of the CV regression.
 
-    Only `cv_bandwidth` and the tests use it; `xi_hat` forms the same
+    Only the tests use it; `xi_hat` forms the same
     expression inline, and tests/test_sq2_hls.py pins the two together.
 
     Parameters
@@ -741,10 +743,9 @@ def build_reference_grid(q_support: np.ndarray, g_ref: int = 38) -> np.ndarray:
     return np.unique(np.quantile(q_support, np.linspace(0.0, 1.0, int(g_ref))))
 
 
-def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
+def build_hls_grid(admissible: np.ndarray, gamma_tilde: float,
                    mandatory_points: list[dict[str, Any]],
-                   min_regime_frac: float, g_ref: int = 38,
-                   admissible: np.ndarray | None = None) -> dict[str, Any]:
+                   g_ref: int = 38) -> dict[str, Any]:
     """Build the bootstrap grid of A.6 (i)-(iii).
 
     (i) Points outside the admissible support are dropped and recorded.
@@ -754,22 +755,15 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
 
     Parameters
     ----------
-    q : numpy.ndarray
-        The threshold variable.
-    gamma_hat : float
-        The threshold estimate.
+    admissible : numpy.ndarray
+        The production candidate grid; its range is the support.
     gamma_tilde : float
         The CLSE.
     mandatory_points : list of dict
         Points with at least gamma, sse and kind, as written to
         sq2_hls_mandatory_points.csv.
-    min_regime_frac : float
-        Regime floor; used only when `admissible` is None.
     g_ref : int, default 38
         Size of the reference grid.
-    admissible : numpy.ndarray or None, optional
-        The production candidate grid; when None, the support is the range
-        of q that leaves `min_regime_frac` of the observations on each side.
 
     Returns
     -------
@@ -780,14 +774,7 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
         n_survivors - mandatory_points_coincident exactly, the last term
         counting survivors that equal a reference point or each other.
     """
-    q = np.asarray(q, dtype=float).ravel()
-    if admissible is None:
-        qs = np.sort(q)
-        lo_i = int(np.floor(min_regime_frac * qs.size))
-        hi_i = int(np.ceil((1.0 - min_regime_frac) * qs.size)) - 1
-        support = qs[lo_i:hi_i + 1]
-    else:
-        support = np.asarray(admissible, dtype=float).ravel()
+    support = np.asarray(admissible, dtype=float).ravel()
     lo, hi = float(np.min(support)), float(np.max(support))
     ref = build_reference_grid(support, g_ref)
 
@@ -971,15 +958,18 @@ HLS_PART_B_DIAG_RELPATH = os.path.join("output", "logs", "hls_partB_diag.csv")
 def panel_input_paths(tr: Any, proc_dir: str, nfip_path: str, run_root: str) -> list[str]:
     """Return the files Part B's estimation frame is built from.
 
-    The paths derive from 10's own constants, so a rename in 10 carries
-    over.
+    These are the files 10's builders (build_base_panel, assemble_outcomes,
+    build_controls) read. The paths derive from 10's own constants, so a
+    rename in 10 carries over.
 
     Parameters
     ----------
     tr : module
         The loaded 10_SQ2_threshold module.
     proc_dir : str
-        The run's data/processed directory.
+        The run's data/processed directory. No path is built from it: the
+        builders read the NFIP file at `nfip_path` and the unit files under
+        `run_root`.
     nfip_path : str
         Path to the NFIP analysis file.
     run_root : str
@@ -988,19 +978,11 @@ def panel_input_paths(tr: Any, proc_dir: str, nfip_path: str, run_root: str) -> 
     Returns
     -------
     list of str
-        The two FIAR tract files, the NFIP analysis file, the baseline ACS
-        file, the two Census geography files and 07b's two unit files. FIAR
-        and ACS paths go through tr.shared_input, so a pass reads the
-        primary tree's.
+        The NFIP analysis file, the two Census geography files and 07b's
+        two unit files, in that order.
     """
     xw, ctrel = tr._geo_paths(None, None)
-    paths = [tr.shared_input(proc_dir, tr.FIAR_TRACT_FILENAME_TMPL.format(year=y))
-             for y in tr.OUTCOME_YEARS]
-    paths += [nfip_path,
-              tr.shared_input(proc_dir,
-                              tr.ACS_ANALYSIS_FILENAME_TMPL.format(year=tr.BASELINE_YEAR)),
-              xw, ctrel, *tr.unit_file_paths(run_root)]
-    return paths
+    return [nfip_path, xw, ctrel, *tr.unit_file_paths(run_root)]
 
 
 def main() -> None:
@@ -1010,14 +992,11 @@ def main() -> None:
     """
     import time
 
-    import duckdb
     import pandas as pd
 
     _started = time.time()
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    sys.path.insert(0, os.path.join(base_dir, "src"))
-    import core_io
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_hls")
 
@@ -1028,17 +1007,7 @@ def main() -> None:
     proc_dir = dirs["proc_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
 
-    con = duckdb.connect()
-    try:
-        con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
-        df_base, _ = tr.build_base_panel(proc_dir)
-        df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
-        df = tr.build_controls(df, proc_dir)
-    finally:
-        con.close()
-    df["weight"] = df["n_policies"].astype(float)
-    df["cluster"] = df["county5"]
+    df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
 
     all_rows, diag = [], []
     for cand_name, cand_col in tr.THRESHOLD_CANDIDATES.items():
@@ -1046,9 +1015,7 @@ def main() -> None:
             for spec in (tr.SPEC_BIVARIATE, tr.SPEC_CENSORING):
                 r = cell_mandatory_points(tr, df, cand_name, cand_col, outcome, spec)
                 all_rows.extend(r["rows"])
-                g = build_hls_grid(r["q"], r["tau_hat"], r["gamma_tilde"],
-                                   r["rows"], tr.MIN_REGIME_FRAC,
-                                   admissible=r["grid"])
+                g = build_hls_grid(r["grid"], r["gamma_tilde"], r["rows"])
                 diag.append({
                     "threshold_variable": cand_name, "outcome": outcome,
                     "specification": spec, "n_tracts": r["n_tracts"],
@@ -1114,10 +1081,7 @@ def main() -> None:
             "min_regime_frac": float(tr.MIN_REGIME_FRAC),
             "local_minimum_rule": (
                 "strict: SSE lower than at BOTH neighbouring grid points; "
-                "endpoints and flat valleys excluded. "
-                "sq2_trim_diagnostic.local_minimum_indices is SUPERSEDED for grid "
-                "purposes (it admits one-sided endpoint minima); the trim "
-                "diagnostic itself is untouched."),
+                "endpoints and flat valleys excluded."),
         },
     )
     core_io.write_manifest(
@@ -1131,8 +1095,9 @@ def main() -> None:
 
 #: A.6/HLS Section 6: B = 399. The set interpolates between grid points, so
 #: the grid density sets its resolution and B only the precision of the
-#: per-point quantile (399 draws place the 95 % quantile at the 380th order
-#: statistic).
+#: per-point quantile. np.quantile interpolates linearly, so with 399 valid
+#: draws the 95 % quantile is interpolated just above the 379th order
+#: statistic.
 HLS_B_PRIMARY: int = 399
 HLS_LEVEL: float = 0.95
 
@@ -1298,8 +1263,8 @@ def _xi_star_by_group(q, W, Y, grid, i_star, a):
 def hls_confidence_set(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, grid: np.ndarray,
     sse_seq: np.ndarray, tau_hat: float, mandatory_points: list[dict[str, Any]],
-    min_regime_frac: float, seed: int, b: int = HLS_B_PRIMARY,
-    level: float = HLS_LEVEL, g_ref: int = 38, c: float = ROT_C,
+    seed: int, b: int = HLS_B_PRIMARY,
+    g_ref: int = 38, c: float = ROT_C,
 ) -> dict[str, Any]:
     """Build the Hidalgo-Lee-Seo (2019) grid-bootstrap set for one cell.
 
@@ -1324,14 +1289,10 @@ def hls_confidence_set(
         The threshold estimate.
     mandatory_points : list of dict
         The cell's points from `load_mandatory_points`.
-    min_regime_frac : float
-        The regime floor, passed to `build_hls_grid`.
     seed : int
         Seed of the multiplier draws.
     b : int, default HLS_B_PRIMARY
         Draws per bootstrap grid point.
-    level : float, default HLS_LEVEL
-        Confidence level.
     g_ref : int, default 38
         Size of the reference grid.
     c : float, default ROT_C
@@ -1343,7 +1304,7 @@ def hls_confidence_set(
         The set summary and `grid_rows`, one row per bootstrap grid point.
         set_low and set_high are the outer hull of the accepted gamma, as
         in Hansen's LR set in 10_SQ2_threshold; with n_components > 1 some
-        gamma between them is rejected. width_pp is the measure, the sum
+        gamma between them is rejected. width is the measure, the sum
         of the component widths, not high minus low. When xi_hat fails,
         ok is False and the set fields are empty.
 
@@ -1352,7 +1313,9 @@ def hls_confidence_set(
     xi_hat is evaluated once, at gamma_hat (A.4 READING: pairing with
     eq. 18's xi_hat* at gamma_hat*). STEP 2 is the V1 generator (A.5
     DEVIATION) and the bandwidth the rule of thumb at c = 1 (A.3); both
-    come from this module, so Part C and the Monte Carlo cannot diverge.
+    come from this module, so 10's Stage 2b and the Monte Carlo cannot
+    diverge. The level is HLS_LEVEL, the 0.95 that the bootstrap_q95
+    column of `grid_rows` names.
     """
     y = np.asarray(y, float).ravel()
     q = np.asarray(q, float).ravel()
@@ -1369,8 +1332,7 @@ def hls_confidence_set(
     W = np.column_stack([np.ones(n), q] + ([X] if X.size else []))
 
     gamma_tilde = float(clse_gamma_tilde(y, q, X, grid)["gamma_tilde"])
-    built = build_hls_grid(q, float(tau_hat), gamma_tilde, mandatory_points,
-                           min_regime_frac, g_ref=g_ref, admissible=grid)
+    built = build_hls_grid(grid, gamma_tilde, mandatory_points, g_ref=g_ref)
     bgrid = np.asarray(built["grid"], float)
 
     i_hat = int(np.argmin(np.abs(grid - float(tau_hat))))
@@ -1407,7 +1369,7 @@ def hls_confidence_set(
         xs = _xi_star_by_group(q, W, Ys, grid, ist, a)
         ok = np.isfinite(xs) & (xs > 0) & np.isfinite(qlr_star)
         n_valid[jb] = int(ok.sum())
-        fstar[jb] = (float(np.quantile(qlr_star[ok] / xs[ok], level))
+        fstar[jb] = (float(np.quantile(qlr_star[ok] / xs[ok], HLS_LEVEL))
                      if ok.sum() > 1 else float("nan"))
 
     crit_on_grid = np.interp(grid, bgrid, fstar)
@@ -1433,7 +1395,7 @@ def hls_confidence_set(
         "bandwidth_a": a, "xi_hat": xi_v,
         "G": int(bgrid.size), "B": int(b), "seed": int(seed),
         "set_low": hull_lo, "set_high": hull_hi,
-        "width_pp": measure,
+        "width": measure,
         "n_components": len(comps),
         "full_support": bool(accepted.all()),
         "touches_floor_low": bool(accepted.any() and np.isclose(hull_lo, lo)),
@@ -1455,7 +1417,7 @@ def _empty_set_fields() -> dict[str, Any]:
     return {
         "gamma_tilde_in_support": False,
         "set_low": float("nan"), "set_high": float("nan"),
-        "width_pp": float("nan"), "n_components": 0,
+        "width": float("nan"), "n_components": 0,
         "full_support": False, "touches_floor_low": False,
         "touches_floor_high": False,
         "mandatory_points_dropped": [], "mandatory_points_merged": 0,

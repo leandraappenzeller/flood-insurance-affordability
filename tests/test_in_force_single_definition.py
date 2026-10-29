@@ -61,7 +61,7 @@ BINDERS: dict[str, int] = {
     "07b_tract_units.py": 2,
     # The 2020-12-31 snapshot, one site (bound to `snapshot`, used in the
     # count, the load and the snapshot flag); 08-31 goes through 09's
-    # in_force_predicate_at, which this file does not call directly.
+    # in_force_predicate_at, so 09f calls 07's predicate only through 09.
     "09f_SQ1_benchmark_2020.py": 1,
     # The 4.1 overview: every NFIP record of the raw extract in force at the
     # 2024-12-31 snapshot, per tract code.
@@ -85,8 +85,9 @@ LOADER_CALLERS: dict[str, int] = {"13_figures.py": 1}
 # call of 07, every site qualified `sq2_core.in_force_sql(...)`.
 CONSUMERS: dict[str, int] = {
     # The tract-level pass (aggregate_year) and the deductible-level pass
-    # (deductible_distribution). The SQ3 stage issues no in-force SQL; it
-    # reads the tract panel that 10 wrote.
+    # (deductible_distribution). 11 writes no in-force SQL itself; its 2024
+    # counts come from sq2_core.aggregate_outcome_year_ct_harmonised, which
+    # uses sq2_core's binding.
     "10_SQ2_indicators.py": 2,
     "11_SQ3_equity.py": 0,
 }
@@ -96,7 +97,7 @@ CONSUMERS: dict[str, int] = {
 # new script calling 07 directly is caught.
 DIRECT_CALLERS_WITHOUT_A_WRAPPER: dict[str, str] = {
     "09_SQ1_national.py": (
-        "it has a DIFFERENT checked helper, in_force_predicate_at(), because "
+        "it has a different checked helper, in_force_predicate_at(), because "
         "SQ1's snapshot-date sensitivity has to ask 07 for the predicate at a "
         "date other than the configured one — a question the config-equality "
         "wrapper cannot express. Its calls are checked there instead."),
@@ -111,7 +112,7 @@ MAY_STATE_THE_WINDOW: dict[str, str] = {
         "place the condition may be written, and it exists so that "
         "pre-correction results can still be reproduced exactly."),
     "00_nfip_data_load.py": (
-        "a LOAD-time year filter over the raw OpenFEMA extract: it decides which "
+        "a load-time year filter over the raw OpenFEMA extract: it decides which "
         "records are downloaded into the project at all, before any analysis "
         "sample or counting unit exists. Narrowing it to the snapshot would "
         "discard the records the snapshot rule itself needs to see."),

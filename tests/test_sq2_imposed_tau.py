@@ -121,8 +121,8 @@ class TestTheImposedThresholdIsUsedVerbatim:
         assert got["imposed_tau"] is True
 
 
-class TestNothingInTheImposedPathCanSearch:
-
+class TestImposedPathIsDeterministic:
+    """Check that the imposed path does not depend on the seed or draw count."""
 
     def test_imposed_tau_is_reproducible_and_seed_independent(self) -> None:
         """Check that two seeds give bit-identical imposed results.
@@ -262,13 +262,25 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         assert got["tau_ci_n_components"] == 0
         assert got["tau_ci_covers_full_support"] is False
 
-    def test_a_stage_2b_failure_does_not_fail_the_variant(self) -> None:
-        """Check that a variant without a tau set still returns a full row."""
+    def test_a_stage_2b_failure_does_not_fail_the_variant(self, monkeypatch) -> None:
+        """Check that a free variant whose Stage 2b fails still returns a full row.
+
+        estimate_eta_hat_sq is forced to fail, so the variant takes the
+        failure branch of 10b rather than the imposed one.
+        """
+        def _failing_eta(*_args, **_kwargs) -> dict:
+            return {"eta_hat_sq": float("nan"), "g1": float("nan"),
+                    "g2": float("nan"), "ok": False,
+                    "failure_reason": "forced failure", "nonpar": tr.ETA_NONPAR_PRIMARY}
+
+        monkeypatch.setattr(tr, "estimate_eta_hat_sq", _failing_eta)
         df = _frame()
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
                                     tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
-                                    fixed_tau=IMPOSED_TAU)
+                                    fixed_tau=None)
         assert got["tau_ci_ok"] is False
+        assert got["tau_ci_method"] == tr.TAU_CI_METHOD
+        assert got["tau_ci_failure_reason"] == "forced failure"
         assert got["estimation_ok"] is True
         for key in ("tau_hat", "beta_below", "beta_above", "delta_beta",
                     "delta_beta_se", "slope_p_one_sided",

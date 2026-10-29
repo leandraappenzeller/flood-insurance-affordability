@@ -2,8 +2,9 @@
 
 08 is the project's single source of the NRI flood risk indicator. The
 tests check build_tract_index, build_state_rollup and stage_inputs: the
-indicator is exactly CFLD + IFLD over the 51-state universe, and the
-POPULATION column left every other column byte-for-byte unchanged.
+indicator is exactly CFLD + IFLD over the 51-state universe, every column
+of the tract index equals a hand-computed frame, and POPULATION is carried
+through without being coalesced.
 
 Notes
 -----
@@ -103,9 +104,34 @@ class TestTractIndex:
         assert (df["fips11"].str.len() == 11).all()
         assert (df["state_fips"].str.len() == 2).all()
 
+    def test_every_column_matches_the_hand_computed_frame(self) -> None:
+        """Check every column except POPULATION against hand-computed values.
 
-class TestPopulationIsAdditive:
-    """Check that adding POPULATION moved no other column."""
+        The percentiles are the ranks of 150, 25, 600 and 75 (and of 150, 35,
+        640 and 75 for the tsunami variant) among four tracts. The test uses
+        assert_frame_equal without a tolerance, so a reordered row or a
+        changed dtype fails it.
+        """
+        expected = pd.DataFrame({
+            "fips11": ["01001000100", "01001000200", "06037000100", "36061000100"],
+            "state_fips": ["01", "01", "06", "36"],
+            "STATEABBRV": ["AL", "AL", "CA", "NY"],
+            "STATE": ["Alabama", "Alabama", "California", "New York"],
+            "CFLD_EALT": [100.0, 0.0, 500.0, 0.0],
+            "IFLD_EALT": [50.0, 25.0, 100.0, 75.0],
+            "TSUN_EALT": [0.0, 10.0, 40.0, 0.0],
+            "FLOOD_EALT": [150.0, 25.0, 600.0, 75.0],
+            "FLOOD_EALT_tsun_robust": [150.0, 35.0, 640.0, 75.0],
+            "flood_pctl_national": [75.0, 25.0, 100.0, 50.0],
+            "flood_pctl_national_tsun_robust": [75.0, 25.0, 100.0, 50.0],
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            df = _build(tmp)
+        pd.testing.assert_frame_equal(df[list(expected.columns)], expected)
+
+
+class TestPopulationColumn:
+    """Check that POPULATION is carried through and stays out of the state file."""
 
     def test_population_is_carried_through_unchanged(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,45 +152,6 @@ class TestPopulationIsAdditive:
             raw.to_csv(path, index=False)
             df = nri.build_tract_index(duckdb.connect(), path).set_index("fips11")
         assert pd.isna(df.loc["01001000200", "POPULATION"])
-
-    def test_every_pre_existing_column_is_byte_stable(self) -> None:
-        """Check that the columns other than POPULATION are identical.
-
-        The test compares the frame with one built by the SELECT without
-        POPULATION, using assert_frame_equal without a tolerance, so a
-        reordered row or a changed dtype fails it.
-        """
-        pre_existing = ["fips11", "state_fips", "STATEABBRV", "STATE",
-                        "CFLD_EALT", "IFLD_EALT", "TSUN_EALT", "FLOOD_EALT",
-                        "FLOOD_EALT_tsun_robust", "flood_pctl_national",
-                        "flood_pctl_national_tsun_robust"]
-        with tempfile.TemporaryDirectory() as tmp:
-            path = _fixture_csv(tmp)
-            df_new = nri.build_tract_index(duckdb.connect(), path)
-            # The SELECT without POPULATION.
-            comp = ",\n            ".join(
-                f"COALESCE({p}_EALT, 0) AS {p}_EALT"
-                for p in nri.FLOOD_COMPONENT_PREFIXES)
-            ind = " + ".join(f"COALESCE({p}_EALT, 0)"
-                             for p in nri.FLOOD_INDICATOR_PREFIXES)
-            rob = " + ".join(f"COALESCE({p}_EALT, 0)"
-                             for p in nri.FLOOD_ROBUST_PREFIXES)
-            df_old = duckdb.connect().execute(f"""
-                SELECT
-                    lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips11,
-                    lpad(CAST(STATEFIPS AS VARCHAR),  2, '0') AS state_fips,
-                    STATEABBRV, STATE,
-                    {comp},
-                    {ind} AS FLOOD_EALT,
-                    {rob} AS FLOOD_EALT_tsun_robust
-                FROM read_csv('{path}')
-                WHERE CAST(STATEFIPS AS INTEGER) <= {nri.STATEFIPS_MAX}
-                ORDER BY fips11
-            """).df()
-            df_old["flood_pctl_national"] = df_old["FLOOD_EALT"].rank(pct=True) * 100.0
-            df_old["flood_pctl_national_tsun_robust"] = (
-                df_old["FLOOD_EALT_tsun_robust"].rank(pct=True) * 100.0)
-        pd.testing.assert_frame_equal(df_new[pre_existing], df_old[pre_existing])
 
     def test_the_state_rollup_does_not_gain_population(self) -> None:
         """Check that the state file has no POPULATION column.
@@ -190,11 +177,24 @@ class TestStateRollup:
         """Check that the dominant hazard is never tsunami.
 
         Tsunami enters only the robustness variant, and its ten-state
-        coverage makes a dominant-tsunami state meaningless.
+        coverage makes a dominant-tsunami state meaningless. The tract frame
+        is built here, with one state whose tsunami EAL exceeds both
+        indicator components, so the test fails if tsunami is counted.
         """
-        with tempfile.TemporaryDirectory() as tmp:
-            state = nri.build_state_rollup(_build(tmp))
-        assert set(state["dominant_hazard"]) <= set(nri.FLOOD_INDICATOR_PREFIXES)
+        tracts = pd.DataFrame({
+            "fips11": ["15001000100", "36061000100"],
+            "state_fips": ["15", "36"],
+            "STATEABBRV": ["HI", "NY"],
+            "STATE": ["Hawaii", "New York"],
+            "CFLD_EALT": [10.0, 0.0],
+            "IFLD_EALT": [5.0, 75.0],
+            "TSUN_EALT": [100.0, 0.0],
+            "FLOOD_EALT": [15.0, 75.0],
+            "FLOOD_EALT_tsun_robust": [115.0, 75.0],
+        })
+        state = nri.build_state_rollup(tracts).set_index("STATEABBRV")
+        assert state.loc["HI", "dominant_hazard"] == "CFLD"
+        assert state.loc["NY", "dominant_hazard"] == "IFLD"
 
     def test_shares_sum_to_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -3,10 +3,10 @@
 The module answers the geography questions every tract join depends on:
 the rename of Connecticut tract GEOIDs from legacy counties to planning
 regions, the shape of each 2010 tract's relationship to the 2020 tracts,
-and the spelling of a GEOID key and the joins on it. It knows nothing
-about policies, premiums, incomes or counting units. Stages 07, 07b, 09b,
-10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 13 and the library
-sq2_core use it.
+and the spelling of a GEOID key. It knows nothing
+about policies, premiums, incomes or counting units. Stages 07, 07b, 09,
+09b, 09f, 10_SQ2_indicators, 10_SQ2_threshold, 11, 11b and 13 and the
+library sq2_core use it.
 
 Notes
 -----
@@ -56,7 +56,9 @@ from typing import Any
 # 09190990000 and the 9901 pair is a 2->2 re-partition, so mapping them would
 # need an allocation rule. They carry no NFIP policy, coverage or deductible in
 # either analysis year; ct_water_tract_geoids lets callers assert that. The
-# 2010->2020 vintage allocation belongs to 07, 07b and 10_SQ2_indicators.
+# 2010->2020 vintage handling belongs to 07 (exact-partition reconstruction
+# only), 07b (merged tract units) and 10_SQ2_indicators (area-weighted
+# allocation of split tracts).
 #
 # SOURCES. Both files are official U.S. Census Bureau products.
 #
@@ -375,11 +377,6 @@ TOPOLOGY_MERGE: str = "merge"
 TOPOLOGY_MANY_TO_MANY: str = "many_to_many"
 TOPOLOGY_UNMAPPED: str = "unmapped"
 
-VINTAGE_TOPOLOGIES: tuple[str, ...] = (
-    TOPOLOGY_ONE_TO_ONE, TOPOLOGY_PURE_SPLIT, TOPOLOGY_MERGE,
-    TOPOLOGY_MANY_TO_MANY, TOPOLOGY_UNMAPPED,
-)
-
 # The two topologies for which summing whole successors reconstructs the legacy
 # tract exactly. Every other topology would need an allocation rule, which the
 # project does not have.
@@ -456,8 +453,8 @@ def classify_vintage_topology(crosswalk_path: str,
     pandas.DataFrame
         One row per legacy tract with legacy_fips11, n_successors,
         max_predecessors_per_successor, successors (comma-separated),
-        exhausts_legacy_land, vintage_topology (one of VINTAGE_TOPOLOGIES)
-        and is_exact_partition.
+        exhausts_legacy_land, vintage_topology (one_to_one, pure_split,
+        merge, many_to_many or unmapped) and is_exact_partition.
 
     Notes
     -----
@@ -467,7 +464,8 @@ def classify_vintage_topology(crosswalk_path: str,
     partition it without gap or overlap. merge: one successor with more
     than one predecessor, whose counts also describe another legacy tract.
     many_to_many: two or more successors, at least one with more than one
-    predecessor. unmapped: the legacy GEOID is absent from the file. Each
+    predecessor, or a split whose land parts do not exhaust the legacy
+    tract. unmapped: the legacy GEOID is absent from the file. Each
     class is a cardinality read off the file plus one land-area identity.
     """
     import pandas as pd  # local: keeps the module import free of pandas
@@ -517,12 +515,12 @@ def classify_vintage_topology(crosswalk_path: str,
 
 
 # ===========================================================================
-# 3  GEOID KEYS AND TRACT JOINS
+# 3  GEOID KEYS
 # ===========================================================================
-# The spelling of a Census key and the joins on it, in one place; 13_figures
-# pads, slices and joins tract codes only through these functions. None of
-# them renames a Connecticut tract or maps a 2010 tract to 2020: a join that
-# needs the CT rename must call harmonize_ct_tracts first.
+# The spelling of a Census key, in one place; 13_figures pads and slices
+# tract codes only through these functions. None of them renames a
+# Connecticut tract or maps a 2010 tract to 2020: a join that needs the CT
+# rename must call harmonize_ct_tracts first.
 
 #: Digits in a Census GEOID at each level.
 GEOID_WIDTH: dict[str, int] = {"state": 2, "county": 5, "tract": 11}
@@ -595,54 +593,3 @@ def parent_geoid(values, level: str):
     if isinstance(values, str):
         return values[:width]
     return pd.Series(values).str[:width]
-
-
-def join_tracts(left, right, on: str, how: str = "inner"):
-    """Join two tract-level frames on a padded key column.
-
-    Both frames must carry the key in the same vintage and the same
-    Connecticut coding; the function checks and changes neither.
-
-    Parameters
-    ----------
-    left : pandas.DataFrame
-        Left frame.
-    right : pandas.DataFrame
-        Right frame.
-    on : str
-        Key column.
-    how : str, default "inner"
-        The pandas merge type.
-
-    Returns
-    -------
-    pandas.DataFrame
-        The merged frame.
-    """
-    return left.merge(right, on=on, how=how)
-
-
-def successor_rescue(relationship, frame, rank: str):
-    """Carry 2010-keyed rows onto their 2020 successor tracts.
-
-    Where several 2010 tracts feed one successor, the row with the highest
-    `rank` wins. The function does not classify the topology.
-
-    Parameters
-    ----------
-    relationship : pandas.DataFrame
-        Rows of the Census 2020-to-2010 tract relationship file with padded
-        GEOID_TRACT_10 and GEOID_TRACT_20 columns.
-    frame : pandas.DataFrame
-        Rows keyed by GEOID_TRACT_10.
-    rank : str
-        Column of the joined frame by which the successor's row is chosen.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per GEOID_TRACT_20, with the columns of both inputs.
-    """
-    return (relationship.merge(frame, on="GEOID_TRACT_10")
-            .sort_values(rank, ascending=False)
-            .drop_duplicates("GEOID_TRACT_20", keep="first"))

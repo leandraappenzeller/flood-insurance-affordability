@@ -50,7 +50,7 @@ def _cell(n=400, jump=1.2, seed=0):
 def _run(b=39, seed=7, **kw):
     """Compute the HLS confidence set on a simulated cell."""
     y, q, X, grid, sse, tau, mp = _cell(**kw)
-    out = H.hls_confidence_set(y, q, X, grid, sse, tau, mp, 0.05, seed=seed, b=b)
+    out = H.hls_confidence_set(y, q, X, grid, sse, tau, mp, seed=seed, b=b)
     return out, grid, tau
 
 
@@ -71,7 +71,7 @@ class TestMaskComponents:
         assert H.mask_components(g, np.zeros(4, bool)) == []
 
     def test_measure_and_hull_differ_on_a_disconnected_set(self):
-        """Show why width_pp is not set_high minus set_low."""
+        """Show why width is not set_high minus set_low."""
         g = np.arange(6.0)
         acc = np.array([1, 1, 0, 1, 0, 1], bool)
         comps = H.mask_components(g, acc)
@@ -94,7 +94,7 @@ class TestConfidenceSet:
     def test_runs_and_reports_the_declared_fields(self):
         out, grid, tau = _run()
         assert out["ok"] is True and out["failure_reason"] == ""
-        for k in ("set_low", "set_high", "width_pp", "n_components",
+        for k in ("set_low", "set_high", "width", "n_components",
                   "full_support", "touches_floor_low", "touches_floor_high",
                   "bandwidth_a", "xi_hat", "G", "B", "gamma_tilde"):
             assert k in out, k
@@ -124,12 +124,12 @@ class TestConfidenceSet:
         acc = out["accepted"]
         comps = H.mask_components(grid, acc)
         assert out["n_components"] == len(comps)
-        assert out["width_pp"] == pytest.approx(sum(h - lo for lo, h, _ in comps))
+        assert out["width"] == pytest.approx(sum(h - lo for lo, h, _ in comps))
         if acc.any():
             assert out["set_low"] == pytest.approx(float(grid[acc].min()))
             assert out["set_high"] == pytest.approx(float(grid[acc].max()))
             # the hull is never narrower than the measure
-            assert out["set_high"] - out["set_low"] >= out["width_pp"] - 1e-12
+            assert out["set_high"] - out["set_low"] >= out["width"] - 1e-12
 
     def test_floor_contact_and_full_support_are_consistent(self):
         out, grid, _ = _run()
@@ -171,7 +171,7 @@ class TestDeterminism:
         a, _, _ = _run(seed=11)
         b, _, _ = _run(seed=11)
         assert np.array_equal(a["accepted"], b["accepted"])
-        assert a["width_pp"] == b["width_pp"]
+        assert a["width"] == b["width"]
         assert a["set_low"] == b["set_low"] and a["set_high"] == b["set_high"]
         assert a["xi_hat"] == b["xi_hat"] and a["bandwidth_a"] == b["bandwidth_a"]
         assert [r["bootstrap_q95"] for r in a["grid_rows"]] == \
@@ -206,7 +206,7 @@ class TestTables:
                     "primary_specification", "tau_hat", "gamma_tilde",
                     "gamma_tilde_in_support", "sse_ratio_tilde_over_hat",
                     "bandwidth_a", "xi_hat", "G", "B", "hls_set_low",
-                    "hls_set_high", "hls_set_width_pp", "hls_n_components",
+                    "hls_set_high", "hls_set_width", "hls_n_components",
                     "hls_full_support", "hls_touches_floor_low",
                     "hls_touches_floor_high", "mandatory_points_dropped",
                     "mandatory_points_merged", "mandatory_points_coincident",
@@ -226,11 +226,12 @@ class TestTables:
         assert len(t) == 1
 
     def test_grid_table_carries_the_cell_key_and_the_five_fields(self):
-        t = TR.build_hls_grid_table([self._row()])
+        row = self._row()
+        t = TR.build_hls_grid_table([row])
         for c in ("threshold_variable", "outcome", "specification", "gamma_j",
                   "qlr_scaled", "bootstrap_q95", "accepted", "n_draws_valid"):
             assert c in t.columns, c
-        assert len(t) == self._row()["_hls"]["G"] or len(t) > 0
+        assert len(t) == row["_hls"]["G"]
 
     def test_a_failed_cell_yields_NaN_not_a_guess(self):
         row = {"threshold_variable": "FIAR", "outcome": "CER",
@@ -244,16 +245,15 @@ class TestTables:
         t = TR.build_hls_set_table([row])
         assert bool(t["hls_ok"].iloc[0]) is False
         assert np.isnan(t["hls_set_low"].iloc[0])
-        assert np.isnan(t["hls_set_width_pp"].iloc[0])
+        assert np.isnan(t["hls_set_width"].iloc[0])
         assert t["hls_failure_reason"].iloc[0] == "xi_hat: degenerate"
         assert TR.build_hls_grid_table([row]).empty
 
 
-class TestSummaryUntouched:
-    """The existing summary must not gain a column or lose one."""
+class TestHlsTablesAreSeparateFiles:
+    """The HLS set and grid tables are written to their own files."""
 
-
-    def test_the_private_key_is_not_a_summary_field(self):
+    def test_the_hls_tables_do_not_overwrite_the_summary(self):
         assert TR.THRESHOLD_H3_HLS_SET_FILENAME != TR.THRESHOLD_H3_SUMMARY_FILENAME
         assert TR.THRESHOLD_H3_HLS_GRID_FILENAME != TR.THRESHOLD_H3_SUMMARY_FILENAME
 

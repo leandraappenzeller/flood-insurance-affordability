@@ -77,6 +77,9 @@ def _describe(before: dict, after: dict) -> list[str]:
             problems.append(f"MODIFIED {rel}  (content digest changed)")
         elif b[0] != a[0]:
             problems.append(f"MODIFIED {rel}  (size {b[0]} -> {a[0]} bytes)")
+        elif b[2] in ("", "unreadable") or a[2] in ("", "unreadable"):
+            problems.append(f"TOUCHED  {rel}  (mtime changed; size unchanged, "
+                            f"content not hashed)")
         else:
             problems.append(f"TOUCHED  {rel}  (mtime changed, content unchanged)")
     return problems

@@ -1,7 +1,7 @@
 # =============================================================
 # SECRETS & LOCAL CONFIG
 # =============================================================
-# Personal config with local paths and API key (T35) — never commit.
+# Personal config with local paths and API key — never commit.
 config.py
 
 # =============================================================
@@ -23,32 +23,33 @@ desktop.ini
 ~$*
 
 # =============================================================
-# DATA  (D-RULE: raw & processed stay out, reference is tracked)
+# DATA  (raw & processed stay out, reference is tracked; see data/README.md)
 # =============================================================
 # Written as data/* rather than data/ so the re-inclusions below can work: git
 # never descends into an excluded DIRECTORY, so a "!" rule cannot rescue
 # anything under a plain `data/` exclusion.
 data/*
 
-# ...except this directory's own README, which documents the boundary rule that
-# decides what may live here at all.
+# ...except this directory's own README, which states the boundary rule that
+# decides what may live here.
 !data/README.md
 
 # ...except small, hand-curated REFERENCE tables (published constants with
-# source and retrieval date). NOTE: this re-includes the whole directory —
-# CSVs, manifests and READMEs under data/reference/ are all tracked, because
-# data/* (a single *, which never crosses a slash) does not reach that depth.
+# source and retrieval date). This re-includes the directory: its CSVs,
+# manifests and READMEs are tracked, because data/* (a single *, which never
+# crosses a slash) does not reach that depth. The file-type rules below
+# (*.log, *.parquet, *.xlsx) still apply inside it.
 !data/reference/
 
 # =============================================================
-# OUTPUT  (D-RULE: tables are citable results and TRACKED;
+# OUTPUT  (tables are citable results and tracked;
 #          figures & logs are regenerated and stay out)
 # =============================================================
 # output/* (not output/) for the same descent reason as data/*. This one rule
-# keeps output/figures/ and output/logs/ out: 13_figures.py rebuilds every
-# figure from the tables below, and a log is the transcript of one run, not a
-# result. Since the D-RULE pass (2026-08-02) every stage log and rendered .txt
-# summary lands in output/logs/, so no further log rule is needed here.
+# keeps output/figures/ and output/logs/ out: the figure stages rebuild every
+# figure and record its sha256 in a manifest, and a log is the transcript of
+# one run, not a result. Every stage log and rendered .txt summary lands in
+# output/logs/, so no further log rule is needed here.
 output/*
 !output/tables/
 
@@ -64,7 +65,7 @@ output/*
 # (1) frozen baselines are complete snapshots — a re-freeze must not silently
 #     skip its parquet artefacts;
 # (2) a parquet under output/tables/ is a citable result table like any CSV
-#     there (D-RULE). Both rescues are anchored to the primary tree, so bulk
+#     there. Both rescues are anchored to the primary tree, so bulk
 #     under pairs/ stays excluded.
 # (3) test fixtures are deliberately tracked miniature samples
 #     (per-table×year, with sample_manifest.txt).
@@ -77,7 +78,7 @@ output/*
 *.xlsx
 
 # =============================================================
-# TIME PASSES  (A3 root split, 2026-08-25)
+# TIME PASSES
 # =============================================================
 # A pass run writes its whole tree under one root:
 #   pairs/<pair>/{data/processed,output/tables,output/logs,output/figures}
@@ -87,13 +88,5 @@ output/*
 pairs/*/data/
 pairs/*/output/logs/
 # Pass figures are regenerated like the primary ones and pinned by the pass
-# figures manifest (CL-4.8).
+# figures manifest.
 pairs/*/output/figures/
-
-# =============================================================
-# SESSION TRANSCRIPTS IN THE REPO ROOT (CL-1 B6, 2026-09-16)
-# =============================================================
-# Suite runs and d3 measurement dumps that working sessions leave beside the
-# code. Never an input, never an artefact. Root-anchored on purpose: the
-# patterns cannot reach into src/, docs/ or tests/, and no tracked file
-# matches them (checked against `git ls-files` when the rule was added).

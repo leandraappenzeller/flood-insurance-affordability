@@ -254,7 +254,7 @@ def test_policycount_gt_1_records_are_not_dropped(synth_result) -> None:
 # The snapshot boundaries
 # =============================================================
 
-def test_termination_on_the_snapshot_is_not_in_force(synth_result, mod, synthetic) -> None:
+def test_termination_on_the_snapshot_is_not_in_force(mod, synthetic) -> None:
     import duckdb
     con = duckdb.connect()
     pred = mod._in_force_sql(2020)
@@ -337,8 +337,8 @@ def test_2025_comes_from_the_extract_behind_both_checks(series) -> None:
     r = row.iloc[0]
     if r.completeness_status == "COMPLETE":
         assert r.data_source == "local OpenFEMA v2 parquet extract", (
-            f"2025 is published from {r.data_source!r}; since 2026-10-05 every "
-            "year comes from the local extract.")
+            f"2025 is published from {r.data_source!r}; every year comes from the "
+            "local extract.")
         assert "2024-12-31" in r.notes and "2025-12-31" in r.notes, (
             "a published 2025 must name the two local-vs-API checks it passed")
     else:
@@ -450,32 +450,26 @@ def test_yoy_is_consistent_with_the_published_levels(series) -> None:
 # Output trees
 # =============================================================
 
-def test_the_stage_writes_only_to_its_own_trees(mod) -> None:
+def test_the_stage_declares_its_output_trees(mod) -> None:
+    """The tables, figures, log and manifest go under output/.
+
+    The one write outside output/ is the API response cache under data/raw/.
+    """
     assert mod.OUT_DIR == os.path.join("output", "tables", "pipeline", "nfip_long_run")
     assert mod.FIG_DIR == os.path.join("output", "figures", "diagnostics")
     assert mod.LOG_PATH.startswith(os.path.join("output", "logs"))
     assert mod.OUT_MANIFEST.startswith(os.path.join("output", "tables", "pipeline",
                                                     "nfip_long_run"))
+    assert mod.API_CACHE_RELPATH == os.path.join("data", "raw", "openfema_v2_api",
+                                                 "nfip_snapshot_partitions.json")
 
 
-def test_the_diagnostic_figure_lands_in_the_diagnostics_tree(mod) -> None:
-    assert "diagnostics" in mod.FIG_DIR
-
-
-def test_config_nfip_path_is_neither_imported_nor_repaired(mod, source) -> None:
-    """The stage neither imports nor repairs the stale config.NFIP_PATH.
-
-    Repairing it belongs to 00_nfip_data_load; the stage resolves the
-    extract itself and may mention the constant only in prose.
-    """
-    assert not hasattr(mod, "NFIP_PATH"), (
-        "the stage imported config.NFIP_PATH, which points at a directory that "
-        "does not exist on this machine")
-    import re
-    code = "\n".join(ln for ln in source.splitlines()
-                     if not ln.lstrip().startswith("#"))
-    assert not re.search(r"^\s*from config import[^\n]*NFIP_PATH", code, re.M)
-    assert mod.RAW_RELPATH.endswith("FimaNfipPoliciesV2.parquet")
+def test_the_extract_path_is_the_file_config_names(mod) -> None:
+    """RAW_RELPATH, joined to the repository root, is config.NFIP_PATH."""
+    import config
+    assert mod.RAW_RELPATH == os.path.join("data", "raw", "FimaNfipPoliciesV2.parquet")
+    assert (os.path.normcase(os.path.normpath(os.path.join(mod.BASE_DIR, mod.RAW_RELPATH)))
+            == os.path.normcase(os.path.normpath(config.NFIP_PATH)))
 
 
 # =============================================================
@@ -572,18 +566,23 @@ def test_long_run_table_fema_rows_equal_the_reference(long_run) -> None:
 
 
 def test_plotted_values_equal_the_two_sources(mod, series, long_run) -> None:
-    """The line joins FEMA's counts to 2008 and the stage's series without adjustment."""
+    """The line joins FEMA's counts to 2008 and the stage's series without adjustment.
+
+    A year the series writes as NA (2025 without its API check) is a gap in
+    the line, so only the years with a value are compared.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots()
     mod.draw_long_run(ax, long_run, mod.read_reform_events(EVENTS_REF))
     (line,) = [ln for ln in ax.get_lines() if ln.get_gid() == "policies_in_force"]
-    plotted = [round(v * 1e6) for v in line.get_ydata()]
+    plotted = [None if pd.isna(v) else round(float(v) * 1e6) for v in line.get_ydata()]
     plt.close(fig)
     ref = pd.read_csv(FEMA_REF).set_index("year")["policies_in_force"]
     own = series.set_index("year")["policies_in_force"]
-    expected = [int(ref[y]) for y in range(1978, 2009)] + [int(own[y]) for y in range(2009, 2026)]
+    expected = ([int(ref[y]) for y in range(1978, 2009)]
+                + [None if pd.isna(own[y]) else int(own[y]) for y in range(2009, 2026)])
     assert plotted == expected
 
 
@@ -639,7 +638,7 @@ def test_the_sfh_premium_figure_draws_the_real_median_only(mod, monkeypatch) -> 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots()
-    draw = {k: v for k, v in kw.items() if k not in ("note", "no_data_note", "tick_years", "title")}
+    draw = {k: v for k, v in kw.items() if k not in ("note", "no_data_note", "tick_years")}
     mod.draw_long_run(ax, seen["table"], events, shade_no_data=False, **draw)
     lines = [ln for ln in ax.get_lines() if ln.get_gid()]
     plt.close(fig)

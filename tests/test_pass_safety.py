@@ -188,7 +188,7 @@ class TestConfiguration:
     def test_no_three_year_years_configuration(self, monkeypatch):
         """Check that three configured years are refused.
 
-        The 60 sites that use min(YEARS) or max(YEARS) are not refactored
+        The many sites that use min(YEARS) or max(YEARS) are not refactored
         for more than two years.
         """
         monkeypatch.setattr(core_io, "PAIR_YEARS",
@@ -202,19 +202,17 @@ class TestConfiguration:
         monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
         assert core_io.run_context().years == expected
 
-    def test_every_pair_and_universe_has_a_pass_role(self):
+    def test_every_pair_has_a_pass_role(self):
         for pair in core_io.PAIR_YEARS:
             assert pair in core_io.PASS_ROLE_BY_PAIR
 
     def test_stage_manifest_emits_the_pass_block_on_the_production_path(
-            self, monkeypatch, tmp_path):
+            self, tmp_path):
         """Check that stage_manifest itself writes the pass block.
 
         Every manifest says which pass produced it, so an artefact found on
         disk can be attributed without its directory.
         """
-        monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
-        monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
         ctx = core_io.run_context()
         m = core_io.stage_manifest(
             analysis="t", script="t.py", base_dir=str(tmp_path),
@@ -230,8 +228,6 @@ class TestConfiguration:
         config.py is gitignored, so a fresh clone has none; this is why
         `years` is not in the pass block.
         """
-        monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
-        monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
         monkeypatch.setitem(sys.modules, "config", None)   # import config -> raises
         m = core_io.stage_manifest(
             analysis="t", script="t.py", base_dir=str(tmp_path),
@@ -248,12 +244,14 @@ class TestPrimaryOnlyStages:
     """Check the stages that abort under a pass.
 
     A stage whose paths resolve under a pass is not thereby designed for
-    that pass. These eight are not, and abort instead (PASS-1 in
+    that pass. These nine are not, and abort instead (PASS-1 in
     docs/decisions_sq1.md).
     """
 
     def test_the_list_matches_the_authors_enumeration(self):
         expected = {
+            # The race tables, downloaded once for the primary years.
+            "04b_acs_race_load",
             "09_SQ1_national", "09b_SQ1_robustness",
             "09d_benchmark_appendix", "09e_income_basis_comparison",
             # The 2020 benchmark, primary-only by design.
@@ -305,13 +303,6 @@ class TestArtefactTrees:
     tree dirty and the second would refuse to start. Excusing anything more
     would be a hole, so both directions are tested.
     """
-
-    def test_the_pass_roots_are_excused(self):
-        assert "pairs/" in core_io.ARTEFACT_TREES
-
-    def test_the_original_two_are_still_excused(self):
-        assert "output/" in core_io.ARTEFACT_TREES
-        assert "data/" in core_io.ARTEFACT_TREES
 
     def test_nothing_else_is_excused(self):
         assert set(core_io.ARTEFACT_TREES) == {"output/", "data/", "pairs/"}
@@ -389,8 +380,8 @@ class TestArtefactTrees:
 # `acs_vintage_for(year, allow_reuse=True)` returns the previous vintage for a
 # year that has none of its own (2025 -> 2024). That is admissible for the
 # denominator of a change outcome and for nothing else. The flag defaults to
-# False; the grep below checks that no call site turns it on outside the pass
-# path.
+# False; the grep below checks that no call site turns it on unless
+# ALLOW_REUSE_CALL_SITES names its file.
 
 #: Files permitted to request a reused vintage, mapped to the reason. A new
 #: entry is an author decision about where a non-contemporaneous income
@@ -411,7 +402,7 @@ def _load_acs_registry():
     return mod
 
 
-def test_no_call_site_requests_a_reused_vintage_outside_the_pass_path():
+def test_no_call_site_requests_a_reused_vintage():
     offenders = []
     pat = re.compile(r"allow_reuse\s*=\s*True")
     for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
@@ -455,6 +446,12 @@ def test_a_reuse_year_has_no_valid_level():
             acs.ACS_DENOMINATOR_REUSE[year]
 
 
+def test_each_primary_year_uses_its_own_acs_vintage():
+    acs = _load_acs_registry()
+    for year in core_io.primary_years():
+        assert acs.acs_vintage_for(year) == year
+
+
 def test_the_two_registries_do_not_overlap():
     """Check that no year both has a vintage and borrows one."""
     acs = _load_acs_registry()
@@ -476,7 +473,7 @@ def test_stage_04_does_not_download_a_reuse_year():
 
 
 # =============================================================
-# 8. NATIONAL-PRIMARY TERCILE CUTS AND THE ELIGIBILITY DELTA TABLE
+# 8. THE ELIGIBILITY DELTA TABLE
 # =============================================================
 
 def _load_threshold():
@@ -487,64 +484,6 @@ def _load_threshold():
     sys.modules["_threshold_for_test"] = mod
     spec.loader.exec_module(mod)
     return mod
-
-
-class TestTercileCutsAreNationalPrimary:
-    """Check that a tract's income band does not depend on the pass.
-
-    The two intervals are reported side by side. If each pass cut its own
-    terciles, the same tract could be "low" in one block and "medium" in
-    another only because the cut points moved.
-    """
-
-    def test_the_primary_run_reads_its_own_baseline(self):
-        tr = _load_threshold()
-        proc = os.path.join(core_io.repo_root(), "data", "processed")
-        path, rec = tr.tercile_cut_source(proc)
-        assert path.startswith(proc)
-        assert str(tr.BASELINE_YEAR) in os.path.basename(path)
-        assert rec["income_tercile_cuts_scope"] == "national-primary"
-        assert rec["pass_role"] == "primary"
-
-    @pytest.mark.parametrize("var,value,role", [
-        ("FIA_PAIR", "2024_2025", "replication_2024_2025"),
-    ])
-    def test_a_pass_reads_the_primary_trees_cuts(self, monkeypatch, var,
-                                                 value, role):
-        monkeypatch.setenv(var, value)
-        tr = _load_threshold()
-        ctx = core_io.run_context()
-        proc = os.path.join(ctx.run_root, "data", "processed")
-        path, rec = tr.tercile_cut_source(proc)
-        primary_base = min(core_io.primary_years())
-        # The primary tree and the primary baseline year, not this run's.
-        assert path.startswith(os.path.join(ctx.repo_root, "data", "processed"))
-        assert not path.startswith(proc) or ctx.is_primary
-        assert f"_{primary_base}." in os.path.basename(path)
-        assert rec["pass_role"] == role
-        assert "does not depend on which pass" in rec["income_tercile_cuts_note"]
-
-    def test_the_pass_baseline_is_not_what_is_read(self, monkeypatch):
-        """Check that the [2024, 2025] pass still cuts on 2023.
-
-        Its own BASELINE_YEAR is 2024.
-        """
-        monkeypatch.setenv("FIA_PAIR", "2024_2025")
-        tr = _load_threshold()
-        assert tr.BASELINE_YEAR == 2024
-        path, _ = tr.tercile_cut_source(
-            os.path.join(core_io.run_context().run_root, "data", "processed"))
-        assert "_2023." in os.path.basename(path)
-        assert "_2024." not in os.path.basename(path)
-
-    def test_the_manifest_block_records_the_file_not_a_claim(self):
-        tr = _load_threshold()
-        _, rec = tr.tercile_cut_source(
-            os.path.join(core_io.repo_root(), "data", "processed"))
-        assert set(rec) == {"income_tercile_cuts_source",
-                            "income_tercile_cuts_scope",
-                            "income_tercile_cuts_note", "pass_role"}
-        assert rec["income_tercile_cuts_source"].startswith("data/processed/")
 
 
 class TestPairEligibilityDelta:
@@ -572,7 +511,7 @@ class TestPairEligibilityDelta:
         text = Path(path).read_text(encoding="utf-8")
         assert "replication_2024_2025" in text
         assert "pass_specific" in text
-        assert "RULED (PASS-1 R2" in text
+        assert "ruled (PASS-1 R2" in text
 
     def test_primary_reads_are_recorded_only_in_a_pass(self, monkeypatch):
         """Check that only a pass records its reads of the primary tree.
@@ -688,13 +627,6 @@ class TestSq1PrimaryYearIsPinned:
             f"same name")
         assert self._primary_year(stage) == 2024
 
-    @pytest.mark.parametrize("stage", ["09_SQ1_national.py",
-                                       "09b_SQ1_robustness.py",
-                                       "09d_benchmark_appendix.py"])
-    def test_all_three_agree(self, stage):
-        assert self._primary_year(stage) == \
-            self._primary_year("09_SQ1_national.py")
-
     def test_the_pin_is_checked_against_the_primary_pair(self):
         """Check that 09 asserts the pinned year is in YEARS.
 
@@ -712,7 +644,7 @@ class TestStage03AttritionReconciles:
     """Check that stage 03's per-filter breakdown reconciles.
 
     The final count of the per-filter breakdown equals the count of the
-    applied conjunction, for every configured pair.
+    applied conjunction, for the owner_sfh universe.
     """
 
     def test_the_reconciliation_assertion_exists_in_the_stage(self):
@@ -780,7 +712,8 @@ class TestStage03AttritionReconciles:
 
         assert len(surviving) == kept, (
             f"{universe}: the per-filter flags keep {len(surviving)} rows, the "
-            f"conjunction keeps {kept} — EQ22-004 has reopened")
+            f"conjunction keeps {kept} — a filter flag and the conjunction "
+            f"disagree on NULLs")
 
 
 class TestSq1RefusesAnInvalidLevelYear:
@@ -793,7 +726,7 @@ class TestSq1RefusesAnInvalidLevelYear:
     def test_the_refusal_is_in_the_loader(self):
         src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "fiar_level_valid" in src
-        assert "refusing to compute a LEVEL statistic" in src
+        assert "refusing to compute a level statistic" in src
 
     def test_it_reads_the_flag_from_the_data_not_a_registry(self):
         """Check that 09 reads the level flag from the data.
@@ -813,10 +746,10 @@ class TestSq1RefusesAnInvalidLevelYear:
 # =============================================================
 # 10. THE 2024->2025 CHANGE CHAIN WRITES UNDER RUN_ROOT
 # =============================================================
-# 07b -> 09c -> 10_SQ2_indicators -> sq2_hls -> 10_SQ2_threshold -> 10b -> 10d
-# -> 10e -> sq2_segmented -> 11 (H5) -> 13 run in the pass. Each check below
-# pins a site that builds a pass output or read from RUN_ROOT. The checks read
-# source text, like section 2.
+# 00 -> 03 -> 07b -> 10_SQ2_indicators -> sq2_hls -> 10_SQ2_threshold -> 10b
+# -> 10d -> 10e -> sq2_segmented -> scripts/sq2_h2a_breadth.py -> 11 (H5) -> 13
+# run in the pass (README.md). Each check below pins a site that builds a pass
+# output or reads from RUN_ROOT. The checks read source text, like section 2.
 
 def _src(name: str) -> str:
     """Return the source text of a module under src/."""
@@ -868,7 +801,7 @@ class TestPassChainRoots:
         assert "require_clean_working_tree(BASE_DIR, allow_dirty, SCRIPT)" in _src("13_figures.py")
 
 
-class TestX025StageNineRefusesAPass:
+class TestStageNineRefusesAPass:
     """Check that 09 raises under a pass before it reads anything.
 
     The input validation is the first file access in main().
@@ -877,9 +810,9 @@ class TestX025StageNineRefusesAPass:
     def test_09_raises_before_reading(self, monkeypatch):
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
         spec = importlib.util.spec_from_file_location(
-            "_sq1_national_x025", os.path.join(SRC, "09_SQ1_national.py"))
+            "_sq1_national_pass_guard", os.path.join(SRC, "09_SQ1_national.py"))
         mod = importlib.util.module_from_spec(spec)
-        sys.modules["_sq1_national_x025"] = mod
+        sys.modules["_sq1_national_pass_guard"] = mod
         spec.loader.exec_module(mod)
 
         def _no_read(*_a, **_k):

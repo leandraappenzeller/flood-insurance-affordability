@@ -53,7 +53,7 @@ data/raw/acs_B25119_<year>.parquet
 
 Outputs:
 
-No file of the repository tree.
+No tracked file.
 
 Prints only; log output/logs/acs_quality_check.log.
 """
@@ -96,7 +96,6 @@ Z_90CI       = 1.645   # z-value for 90% confidence interval (all ACS MOEs)
 EA_BOUNDARY_MINUS = "2,500-"
 EA_BOUNDARY_PLUS  = "250,000+"
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
 # data/processed, output/tables and output/logs move under the pass tree,
 # and BASE_DIR still names the repository (core_io.run_root).
@@ -198,8 +197,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B19013 — MEDIAN HOUSEHOLD INCOME
     # =============================================================
-    # FIAR denominator: FIAR = mean SFH premium / median_hh_income, per tract,
-    # in vintage end-year dollars. Median interpolated within 101 x $2,500
+    # FIAR denominator: FIAR_median = median premium / median_hh_income, per
+    # tract, in vintage end-year dollars (FIAR_mean uses the mean premium).
+    # Median interpolated within 101 x $2,500
     # intervals (ACS Subject Definitions, Appendix A). Open-ended boundary
     # intervals produce censored values (see CHECK 3).
     #
@@ -473,8 +473,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"  P95 CV:                    {df_cv['cv'].quantile(0.95):>10.1f}%")
         print(f"  CV > {CV_THRESHOLD}%:               {n_above:>10,}  "
               f"({n_above / len(df_cv) * 100:.2f}%)")
-        print(f"  CV > 61% (Census 1-yr threshold, for reference): "
-              f"{n_above_61:>6,}  ({n_above_61 / len(df_cv) * 100:.2f}%)")
+        print(f"  Per-tract CV > 61% (the level of the 1-year table-median rule, "
+              f"for reference): {n_above_61:>6,}  "
+              f"({n_above_61 / len(df_cv) * 100:.2f}%)")
 
         df_cv["cv_flag"] = df_cv["cv"] > CV_THRESHOLD
         state_cv = (
@@ -488,19 +489,20 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print("\n  Top 10 states by share of high-CV tracts:")
         print(state_cv.to_string())
 
-        # RESULT: No tract exceeds the Census 1-year threshold of CV > 61%.
+        # RESULT: No tract has a CV above 61%, the level of the 1-year
+        # table-median rule.
         # The share above 30% is stable: 4.97% (2023, n=4,100) and 4.95%
         # (2024, n=4,075), highest in LA, MS, NM, NY, GA, AL and DC in both
         # vintages.
 
         # ----------------------------------------------------------
-        # CHECK 6b: MOE distribution (5% CV bins, 0-61%)
+        # CHECK 6b: MOE distribution (5% CV bins, 0-60%)
         # ----------------------------------------------------------
         # Shows where the 30% threshold sits in the CV distribution. Reuses
         # df_cv from CHECK 6.
         n_excluded = len(df) - len(df_cv)
 
-        print("\n--- CHECK 6b: MOE distribution (CV bins, 0-61%) ---")
+        print("\n--- CHECK 6b: MOE distribution (CV bins, 0-60%) ---")
         print(f"  Tracts with computable CV: {len(df_cv):>8,}")
         print(f"  Tracts excluded:           {n_excluded:>8,}  "
               f"(NaN in E or MOE, E = 0, or flagged MOE)")
@@ -508,7 +510,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"  {'-'*48}")
 
         bins  = list(range(0, 62, 5))
-        labels = [f"{b}-{b+5}%" for b in bins[:-1]] + [">61%"]
+        labels = [f"{b}-{b+5}%" for b in bins[:-1]] + [">=60%"]
         cuts  = pd.cut(
             df_cv["cv"],
             bins=bins + [float("inf")],
@@ -572,9 +574,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B19001 — HOUSEHOLD INCOME DISTRIBUTION (16 BINS)
     # =============================================================
-    # Input for HBS(tau*): the mean SFH premium divided by the midpoint of
-    # each of the 16 bins (core_stats.B19001_MIDPOINTS) gives 16 ratios per
-    # tract, weighted by the bin household counts checked here. B19001 has
+    # Two later stages use the bin counts. 07 sums the counts of a retired
+    # tract's successors and interpolates their median income
+    # (rescue_vintage_tracts). The MIS comparison in 11_SQ3_equity.py divides
+    # the tract's median premium by the midpoint of each of the 16 bins
+    # (core_stats.B19001_MIDPOINTS) and weights the 16 ratios per tract by
+    # the bin household counts checked here. B19001 has
     # no annotation columns, so the boundary and annotation checks of
     # B19013 do not apply; bin additivity (CHECK 3) takes their place.
     #
@@ -614,7 +619,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                     continue
                 actual_dtype = str(df[c].dtype)
                 if c.endswith("_flag"):
-                    dtype_ok = actual_dtype in {"object", "string"}
+                    dtype_ok = actual_dtype in {"object", "string", "str"}
                 else:
                     dtype_ok = actual_dtype == "float64"
                 status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
@@ -657,9 +662,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 3: Bin additivity (structural integrity)
         # ----------------------------------------------------------
-        # B19001_002E to 017E sum to B19001_001E by construction. The
-        # HBS(tau*) calculation in 10_SQ2_threshold.py relies on this when it
-        # uses the bin counts as weights.
+        # B19001_002E to 017E sum to B19001_001E by construction. The 07
+        # rescue interpolator and the MIS comparison in 11_SQ3_equity.py rely
+        # on this when they use the bin counts as a partition and as weights.
         bin_sum = df[BIN_COLS].sum(axis=1)
         diff = bin_sum - df["hh_total"]
         n_mismatch = (diff != 0).sum()
@@ -677,7 +682,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(mism.to_string(index=False))
 
         # RESULT: 0 mismatches in both vintages (84,400 / 84,401 tracts), so
-        # 10_SQ2_threshold.py can use the bin counts as additive weights.
+        # 07 and 11 can use the bin counts as additive weights.
 
         # ----------------------------------------------------------
         # CHECK 4: Negative values
@@ -698,8 +703,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # CHECK 5: Zero-population tracts
         # ----------------------------------------------------------
         # A tract with hh_total == 0 (e.g. industrial, airport or park
-        # tracts) has 0/0 bin shares and must stay out of HBS(tau*) in
-        # 10_SQ2_threshold.py, as NaN tracts do for B19013.
+        # tracts) has 0/0 bin shares. It gives no weight to the MIS
+        # comparison in 11_SQ3_equity.py, because all 16 counts are 0.
         zero_mask = df["hh_total"] == 0
         n_zero = zero_mask.sum()
         bins_also_zero = (df.loc[zero_mask, BIN_COLS].sum(axis=1) == 0).all()
@@ -804,8 +809,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # CHECK 7: CV > 30% (statistical reliability of hh_total)
         # ----------------------------------------------------------
         # CV as in B19013 CHECK 6, for hh_total only (no per-bin MOEs), so
-        # the reliability of the 16 bin counts that feed HBS(tau*) stays
-        # unassessed. Tracts with hh_total == 0 have no CV.
+        # the reliability of the 16 bin counts that 07 and the MIS comparison
+        # use stays unassessed. Tracts with hh_total == 0 have no CV.
         cv_mask = df["hh_total"] > 0
         df_cv = df[cv_mask].copy()
         df_cv["cv"] = (df_cv["hh_total_moe"].abs() / Z_90CI) / df_cv["hh_total"] * 100
@@ -827,8 +832,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # ----------------------------------------------------------
         # CHECK 8: National income-bin distribution
         # ----------------------------------------------------------
-        # The national share of each bin shows the shape HBS(tau*) weights
-        # against and can be compared with the published national
+        # The national share of each bin shows the shape the MIS weights
+        # follow and can be compared with the published national
         # distribution.
         national = df[BIN_COLS].sum()
         national_pct = national / national.sum() * 100
@@ -883,7 +888,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                     continue
                 actual_dtype = str(df[c].dtype)
                 if c.endswith("_flag"):
-                    dtype_ok = actual_dtype in {"object", "string"}
+                    dtype_ok = actual_dtype in {"object", "string", "str"}
                 else:
                     dtype_ok = actual_dtype == "float64"
                 status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
@@ -1381,8 +1386,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"    P95 CV:                    {df_cv['cv'].quantile(0.95):>10.1f}%")
             print(f"    CV > {CV_THRESHOLD}%:               {n_above:>10,}  "
                   f"({n_above / len(df_cv) * 100:.2f}%)")
-            print(f"    CV > 61% (Census 1-yr threshold, for reference): "
-                  f"{n_above_61:>6,}  ({n_above_61 / len(df_cv) * 100:.2f}%)")
+            print(f"    Per-tract CV > 61% (the level of the 1-year table-median "
+                  f"rule, for reference): {n_above_61:>6,}  "
+                  f"({n_above_61 / len(df_cv) * 100:.2f}%)")
 
             df_cv["cv_flag"] = df_cv["cv"] > CV_THRESHOLD
             state_cv = (
@@ -1401,17 +1407,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # (renter). Share above 30%: 4.97% / 4.95% (tenure_total, equal to
         # B19013 CHECK 6, as CHECK 8 explains), 9.57% / 9.62% (owner), 31.11%
         # / 32.20% (renter). No estimate exceeds CV > 61%. High-CV tracts
-        # cluster in the B19013 states (LA, MS, NM, NY, GA, DC, TX); DC ranks
+        # cluster in the B19013 states (LA, MS, NM, NY, GA, AL, DC); DC ranks
         # first for the owner median (22.15% / 21.66%).
 
         # ----------------------------------------------------------
-        # CHECK 6b: MOE distribution (5% CV bins, 0-61%)
+        # CHECK 6b: MOE distribution (5% CV bins, 0-60%)
         # ----------------------------------------------------------
         # As B19013 CHECK 6b, for the owner median, on the CHECK 6 frame.
         df_cv = b25119_cv_frames[B25119_OWNER]
         n_excluded = len(df) - len(df_cv)
 
-        print(f"\n--- CHECK 6b: MOE distribution ({B25119_OWNER}, CV bins, 0-61%) ---")
+        print(f"\n--- CHECK 6b: MOE distribution ({B25119_OWNER}, CV bins, 0-60%) ---")
         print(f"  Tracts with computable CV: {len(df_cv):>8,}")
         print(f"  Tracts excluded:           {n_excluded:>8,}  "
               f"(NaN in E or MOE, E = 0, or flagged MOE)")
@@ -1421,7 +1427,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"\n  {'CV bin':<20} {'N':>8}  {'%':>7}  {'cumul. %':>9}")
             print(f"  {'-'*48}")
             bins   = list(range(0, 62, 5))
-            labels = [f"{b}-{b+5}%" for b in bins[:-1]] + [">61%"]
+            labels = [f"{b}-{b+5}%" for b in bins[:-1]] + [">=60%"]
             cuts   = pd.cut(
                 df_cv["cv"],
                 bins=bins + [float("inf")],
@@ -1439,7 +1445,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # RESULT: Unimodal, with its mass at 5-15% (57.83% / 57.08% of tracts
         # below 15%). The 30% threshold sits at the 90.43% / 90.38% cumulative
         # point, so it cuts off roughly the top decile, not a thin tail. 66 /
-        # 53 tracts exceed 61%; 5,201 / 5,472 tracts have no CV.
+        # 53 tracts fall in the CV >= 60% bin; 5,201 / 5,472 tracts have no CV.
 
         # ----------------------------------------------------------
         # CHECK 7: EA/MA annotation redundancy
@@ -1797,7 +1803,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                     continue
                 actual_dtype = str(df[c].dtype)
                 if c.endswith("_flag"):
-                    dtype_ok = actual_dtype in {"object", "string"}
+                    dtype_ok = actual_dtype in {"object", "string", "str"}
                 else:
                     dtype_ok = actual_dtype == "float64"
                 status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
@@ -2037,7 +2043,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                     continue
                 actual_dtype = str(df[c].dtype)
                 if c.endswith("_flag"):
-                    dtype_ok = actual_dtype in {"object", "string"}
+                    dtype_ok = actual_dtype in {"object", "string", "str"}
                 else:
                     dtype_ok = actual_dtype == "float64"
                 status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
@@ -2174,16 +2180,18 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"    P50:    {merged['persons_per_hh'].quantile(0.50):>8.2f}")
             print(f"    P99:    {merged['persons_per_hh'].quantile(0.99):>8.2f}")
 
-        # RESULT: poverty_total exceeds hh_total in every tract, with a median
-        # of ~2.5 persons per household (P1 ~1.5, P99 ~4.1), as expected for a
-        # count of individuals.
+        # RESULT: The ratio has a median of ~2.5 persons per household (P1
+        # ~1.5, P99 ~4.1), so poverty_total exceeds hh_total in at least 99% of
+        # tracts, as expected for a count of individuals. The check prints no
+        # minimum, so it does not show the remaining 1%.
 
         # ----------------------------------------------------------
         # CHECK 8: Zero-universe tracts vs. B19001 zero-household / B19013
         #          suppressed tracts
         # ----------------------------------------------------------
         # B17001's universe also includes non-institutional group quarters
-        # such as dormitories and shelters, which B19001 lacks, so a tract can
+        # such as shelters or group homes (college dormitories are excluded),
+        # which B19001 lacks, so a tract can
         # have hh_total == 0 and poverty_total > 0. The check tests whether
         # the poverty_total == 0 tracts are a subset of B19001's
         # zero-household tracts and of B19013's suppressed tracts.
@@ -2224,28 +2232,28 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B25032 — TENURE BY UNITS IN STRUCTURE (owner-occupied SFH stock)
     # =============================================================
-    # Loaded for the equity reconstruction. The quantity used is the D2
-    # construct
+    # B25032 is loaded and checked here, and 06 joins it into the filtered
+    # ACS file, but no analysis stage uses it. The checks concern the
+    # owner-occupied single-family stock
     #
     #     owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
-    #                   = B25032_003E            + B25032_004E
-    #
-    # the denominator of the descriptive "relative observed NFIP presence"
-    # ratio and the housing-market-size control in the equity models. Each
+    #                   = B25032_003E            + B25032_004E.
+    # The size
+    # control of the equity models is log1p(owner_occupied) from B25003. Each
     # check is an identity, not a tolerance: if one fails, the variable ids no
     # longer mean what 04's labels say, and the run stops rather than sum the
     # wrong categories.
     #
-    # D2 is broader than the population that can appear in the NFIP
-    # numerator: it includes owner-occupied seasonal and second homes, units
-    # in non-participating and emergency-program communities, and condominium
-    # units (no ACS variable separates condominium tenure from the "1,
-    # attached" structure category; 0 of 1,199 published 2024 5-year table
-    # groups and 0 of 28,475 published variables mention condominiums). All
-    # three push the same way, so a ratio built on D2 sits below a true
-    # policy-per-eligible-unit rate by an unknown amount. It is a
-    # policy-to-stock ratio, never a take-up, penetration, insurance or
-    # coverage rate.
+    # owner_occ_sfh is broader than the population that can appear in the
+    # NFIP numerator: it includes owner-occupied seasonal and second homes,
+    # units in non-participating and emergency-program communities, and
+    # condominium units (no ACS variable separates condominium tenure from
+    # the "1, attached" structure category; 0 of 1,199 published 2024 5-year
+    # table groups and 0 of 28,475 published variables mention
+    # condominiums). All three push the same way, so a ratio built on
+    # owner_occ_sfh would sit below a true policy-per-eligible-unit rate by
+    # an unknown amount. It would be a policy-to-stock ratio, never a
+    # take-up, penetration, insurance or coverage rate.
     # =============================================================
     B25032_OWNER_CATS = [
         "owner_occ_sfh_detached", "owner_occ_sfh_attached",
@@ -2305,35 +2313,35 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print("\n--- CHECK 2: SKIPPED - B25003 parquet not found.")
 
         # ----------------------------------------------------------
-        # CHECK 3: the D2 construct, its zero tracts and its attached share
+        # CHECK 3: owner_occ_sfh, its zero tracts and its attached share
         # ----------------------------------------------------------
-        # Zero D2 is not a data error and no reason to drop a tract: only the
-        # ratio is undefined there. The count gives the later "denominator >
-        # 0" population flag a measured expectation.
+        # A zero owner_occ_sfh is not a data error and no reason to drop a
+        # tract: only a ratio over it would be undefined there.
         #
-        # The attached share matters because a detached-only denominator was
-        # rejected on construct grounds: the NFIP numerator does not exclude
-        # attached single-family dwellings, so dropping them from the
-        # denominator would count policies whose stock is not in the base. The
-        # share is small nationally and very large in a few places.
-        d2 = df["owner_occ_sfh_detached"] + df["owner_occ_sfh_attached"]
-        n_zero = int((d2 == 0).sum())
-        att = float(df["owner_occ_sfh_attached"].sum() / d2.sum())
-        print("\n--- CHECK 3: the owner_occ_sfh (D2) construct ---")
-        print(f"  national D2 total:                {d2.sum():>14,.0f}")
-        print(f"  tracts with D2 == 0:              {n_zero:>14,}  "
+        # The attached share matters because a detached-only stock would not
+        # match the NFIP numerator, which does not exclude attached
+        # single-family dwellings. The share is small nationally and very
+        # large in a few places.
+        sfh = df["owner_occ_sfh_detached"] + df["owner_occ_sfh_attached"]
+        n_zero = int((sfh == 0).sum())
+        att = float(df["owner_occ_sfh_attached"].sum() / sfh.sum())
+        print("\n--- CHECK 3: owner_occ_sfh (detached + attached) ---")
+        print(f"  national owner_occ_sfh total:     {sfh.sum():>14,.0f}")
+        print(f"  tracts with owner_occ_sfh == 0:   {n_zero:>14,}  "
               f"({n_zero / len(df) * 100:.2f}%)")
-        print(f"  attached share of national D2:    {att:>14.4f}")
-        print(f"  tracts with attached > 10% of D2: "
-              f"{int((df['owner_occ_sfh_attached'] > 0.10 * d2).sum()):>14,}")
-        if bool((d2 < 0).any()) or bool(d2.isna().any()):
-            raise AssertionError(f"B25032 {year}: negative or missing D2 values.")
+        print(f"  attached share of national total: {att:>14.4f}")
+        print(f"  tracts with attached > 10% of it: "
+              f"{int((df['owner_occ_sfh_attached'] > 0.10 * sfh).sum()):>14,}")
+        if bool((sfh < 0).any()) or bool(sfh.isna().any()):
+            raise AssertionError(
+                f"B25032 {year}: negative or missing owner_occ_sfh values.")
 
         # ----------------------------------------------------------
         # CHECK 4: MOE availability on the two SFH components
         # ----------------------------------------------------------
-        # The MOEs serve the denominator-uncertainty diagnostic; 04 already
-        # maps MOE sentinels to NaN. The check counts how many are missing.
+        # 04 maps MOE sentinels to NaN. The check counts how many MOEs are
+        # missing; no later stage reads them.
+        print("\n--- CHECK 4: MOE availability on the two SFH components ---")
         for c in ("owner_occ_sfh_detached_moe", "owner_occ_sfh_attached_moe"):
             n_na = int(df[c].isna().sum())
             print(f"  {c:<32} missing: {n_na:>7,}  median: {df[c].median():,.0f}")
@@ -2343,33 +2351,24 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B25118 — TENURE BY HOUSEHOLD INCOME (owner-occupied brackets)
     # =============================================================
-    # Loaded for the equity reconstruction. B25118 is the primary H7
-    # income-distribution universe; B19001 stays unchanged as the H7
-    # sensitivity.
+    # B25118 is loaded and checked here; no analysis stage reads its owner
+    # brackets. The burden grid and the MIS comparison in 11_SQ3_equity.py
+    # use the B19001 brackets.
     #
     # Universe: "Occupied housing units" (B19001's is "Households"), same
     # 5-year vintage and inflation basis as the B19001 pull.
     #
     # Eleven owner categories against B19001's sixteen, and the top category
-    # opens at $150,000, not $200,000. The interpolator walks the brackets in
-    # order, so CHECK 2 asserts a contiguous increasing partition rather than
-    # trusting the id sequence.
+    # opens at $150,000, not $200,000.
     #
     # Owner-occupied households are not NFIP policyholders; nothing derived
     # from this table may be called policyholder income.
     # =============================================================
-    B25118_BRACKETS = [
-        ("owner_hh_lt5k",        0.0,      5000.0),
-        ("owner_hh_5k_10k",      5000.0,  10000.0),
-        ("owner_hh_10k_15k",    10000.0,  15000.0),
-        ("owner_hh_15k_20k",    15000.0,  20000.0),
-        ("owner_hh_20k_25k",    20000.0,  25000.0),
-        ("owner_hh_25k_35k",    25000.0,  35000.0),
-        ("owner_hh_35k_50k",    35000.0,  50000.0),
-        ("owner_hh_50k_75k",    50000.0,  75000.0),
-        ("owner_hh_75k_100k",   75000.0, 100000.0),
-        ("owner_hh_100k_150k", 100000.0, 150000.0),
-        ("owner_hh_150k_plus", 150000.0,     None),
+    B25118_BRACKET_COLS = [
+        "owner_hh_lt5k", "owner_hh_5k_10k", "owner_hh_10k_15k",
+        "owner_hh_15k_20k", "owner_hh_20k_25k", "owner_hh_25k_35k",
+        "owner_hh_35k_50k", "owner_hh_50k_75k", "owner_hh_75k_100k",
+        "owner_hh_100k_150k", "owner_hh_150k_plus",
     ]
 
     for year in YEARS:
@@ -2382,7 +2381,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             print(f"  SKIPPED - {os.path.basename(filepath)} not found.")
             continue
         df = pd.read_parquet(filepath)
-        cols = [c for c, _lo, _hi in B25118_BRACKETS]
+        cols = B25118_BRACKET_COLS
         print(f"  Tracts: {len(df):,}   Owner brackets: {len(cols)}")
 
         # ----------------------------------------------------------
@@ -2397,54 +2396,34 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 f"B25118_002E (max |diff| {d_br.max()}).")
 
         # ----------------------------------------------------------
-        # CHECK 2: bracket edges are contiguous and strictly increasing
-        # ----------------------------------------------------------
-        # The interpolator assumes bracket k covers [edge_lo_k, edge_hi_k) and
-        # edge_hi_k == edge_lo_{k+1}.
-        ok = True
-        for i in range(len(B25118_BRACKETS) - 1):
-            _c, lo, hi = B25118_BRACKETS[i]
-            _c2, lo2, _hi2 = B25118_BRACKETS[i + 1]
-            if hi is None or hi != lo2 or not (lo < hi):
-                ok = False
-        top_lo = B25118_BRACKETS[-1][1]
-        print("\n--- CHECK 2: bracket edges contiguous and increasing ---")
-        print(f"  contiguous / increasing: {ok}")
-        print(f"  top category open above ${top_lo:,.0f}: "
-              f"{B25118_BRACKETS[-1][2] is None}")
-        if not ok or B25118_BRACKETS[-1][2] is not None:
-            raise AssertionError(
-                f"B25118 {year}: declared bracket edges are not a contiguous "
-                f"increasing partition with an open top category.")
-
-        # ----------------------------------------------------------
-        # CHECK 3: owner subtotal vs the project's independent tenure count
+        # CHECK 2: owner subtotal vs the project's independent tenure count
         # ----------------------------------------------------------
         b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
         if os.path.exists(b25003_path):
             t = pd.read_parquet(b25003_path, columns=["fips11", "owner_occupied"])
             m = df[["fips11", "owner_hh_total"]].merge(t, on="fips11", how="inner")
             d_own = (m["owner_hh_total"] - m["owner_occupied"]).abs()
-            print("\n--- CHECK 3: B25118 owner subtotal vs B25003 owner_occupied ---")
+            print("\n--- CHECK 2: B25118 owner subtotal vs B25003 owner_occupied ---")
             print(f"  joined tracts: {len(m):,}   max |diff|: {d_own.max():.6g}")
             if len(m) != len(df) or d_own.max() > 0:
                 raise AssertionError(
                     f"B25118 {year}: owner subtotal does not equal B25003 "
                     f"owner_occupied on every tract (max |diff| {d_own.max()}).")
         else:
-            print("\n--- CHECK 3: SKIPPED - B25003 parquet not found.")
+            print("\n--- CHECK 2: SKIPPED - B25003 parquet not found.")
 
         # ----------------------------------------------------------
-        # CHECK 4: coverage against B19001, and the open-top mass
+        # CHECK 3: coverage against B19001, and the open-top mass
         # ----------------------------------------------------------
-        # Reported, not filtered. The open-top share makes the low end of the
-        # H7 burden grid uncertain under this universe, so it is measured here.
+        # Reported, not filtered. The open-top share shows how much of the
+        # owner universe lies above $150,000, where the brackets give no
+        # detail.
         b19001_path = os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet")
         if os.path.exists(b19001_path):
             h = pd.read_parquet(b19001_path, columns=["fips11", "hh_total"])
             m = df[["fips11", "owner_hh_total"]].merge(h, on="fips11", how="inner")
             cov = float(m["owner_hh_total"].sum() / m["hh_total"].sum())
-            print("\n--- CHECK 4: universe size against B19001 ---")
+            print("\n--- CHECK 3: universe size against B19001 ---")
             print(f"  owner-occupied units: {m['owner_hh_total'].sum():>14,.0f}")
             print(f"  all households:       {m['hh_total'].sum():>14,.0f}")
             print(f"  coverage:             {cov:>14.4f}")
@@ -2452,7 +2431,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         top_share = float(df["owner_hh_150k_plus"].sum() / df["owner_hh_total"].sum())
         print(f"  tracts with owner_hh_total == 0: {n_zero:,}")
         print(f"  share of owner units in the open top category "
-              f"(>= ${top_lo:,.0f}): {top_share:.4f}")
+              f"(>= $150,000): {top_share:.4f}")
 
     print("\nB25118 checks finished.")
     print("\nScript finished.")

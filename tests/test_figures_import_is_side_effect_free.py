@@ -1,9 +1,10 @@
 """Tests that importing 13_figures.py draws, prints and writes nothing.
 
 `core_io.load_sibling` executes the module it loads, so every stage must
-guard its pipeline behind `if __name__ == "__main__":`. Other stages are
-loaded by siblings in ordinary runs, where a missing guard fails at once;
-13_figures is loaded by nothing, so this explicit check keeps its guard.
+guard its pipeline behind `if __name__ == "__main__":`. 11b_SQ3_coverage_gaps
+and tests/test_figures_registry.py load 13_figures too, but a missing guard
+would show there only as a side effect of another test; this test isolates
+that failure.
 
 Notes
 -----

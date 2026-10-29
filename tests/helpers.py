@@ -3,7 +3,7 @@
 The module holds one copy of each helper that two or more test modules
 need: a stage loader, change-ledger look-ups, the empty-container
 footprint test, fixture-file writers and a synthetic threshold-data
-generator. The test modules call them through thin wrappers of their own
+generator. Most test modules call them through thin wrappers of their own
 names.
 
 Notes

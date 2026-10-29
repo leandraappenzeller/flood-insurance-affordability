@@ -3,11 +3,12 @@
 10_SQ2_threshold.estimate_outcome_h3 must consume q_i =
 sub["FIAR_median"][i] and y_i = sub[outcome][i], one row per unit_id (an
 unmerged tract or a merged unit), and no national ratio-of-sums of the
-kind 10_SQ2_indicators.py computes. Dropping the n_policies regression
-weight (docs/decisions_sq2.md) leaves each tract's own indicators intact,
-and a pooled indicator is a different estimand that would still look
-plausible downstream. The tests check one row per tract, that q and y
-echo the input columns row for row, and that y is not a pooled value.
+kind 10_SQ2_indicators.py computes. The regression is unweighted
+(docs/decisions_sq2.md, D4), so each tract's own indicators enter as they
+are, and a pooled indicator is a different estimand that would still look
+plausible downstream. The tests check one row per tract, that the regime
+split partitions those rows, and that q and y echo the input columns row
+for row, which rules out a pooled value.
 
 Notes
 -----
@@ -33,11 +34,7 @@ tr = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_tract_level_tes
 
 
 def _frame(n: int = 400, seed: int = 7) -> pd.DataFrame:
-    """Build a synthetic estimation sample with one row per tract.
-
-    Policy counts vary widely, so a pooled ratio-of-sums and a mean of
-    tract values lie far apart and a swap of one for the other shows.
-    """
+    """Build a synthetic estimation sample with one row per tract."""
     rng = np.random.default_rng(seed)
     fiar = np.linspace(0.002, 0.05, n)
     # A break at 0.02 gives the estimator something to find.
@@ -46,10 +43,6 @@ def _frame(n: int = 400, seed: int = 7) -> pd.DataFrame:
         "unit_id": [f"{i:011d}" for i in range(n)],
         "FIAR_median": fiar,
         "CER": y,
-        # Present so that the frame is accepted; the estimator does not
-        # depend on `weight`.
-        "n_policies": rng.integers(10, 5000, n).astype(float),
-        "weight": rng.integers(10, 5000, n).astype(float),
         "cluster": [f"c{i % 40:03d}" for i in range(n)],
     })
 
@@ -65,6 +58,15 @@ class TestOneRowPerTract:
         panel = res["_panel"]
         assert len(panel) == len(df)
         assert panel["unit_id"].nunique() == len(panel), "the estimator saw a duplicated unit"
+
+    def test_the_regime_split_partitions_the_rows(self) -> None:
+        """Check that the recorded n and the two regimes count the rows."""
+        df = _frame()
+        res = tr.estimate_outcome_h3("CER", df, "FIAR_median", n_boot=20, seed=1)
+        assert res["n_tracts"] == len(df)
+        assert res["n_below"] + res["n_above"] == len(df), (
+            "the regime split does not partition the tracts; the estimator is "
+            "counting something other than one observation per tract")
 
 
 # =============================================================
@@ -83,37 +85,3 @@ class TestRegressionVectorsAreTheTractColumns:
             "q is not sub['FIAR_median'] — something re-derived the threshold variable"
         assert np.array_equal(merged["outcome_value"].to_numpy(), merged["CER"].to_numpy()), \
             "y is not sub[outcome] — something re-derived the outcome"
-
-
-# =============================================================
-# 3. Tract vector, not ratio-of-sums
-# =============================================================
-class TestTractVectorIsNotAPooledRatio:
-    def test_estimator_y_differs_from_the_policy_pooled_ratio(self) -> None:
-        """Check that y is the tract vector, not a pooled value.
-
-        On this frame the two differ; a substituted pooled ratio would
-        collapse y toward one number.
-        """
-        df = _frame()
-        pooled = float(np.average(df["CER"], weights=df["n_policies"]))
-        res = tr.estimate_outcome_h3("CER", df, "FIAR_median", n_boot=20, seed=1)
-        y = res["_panel"]["outcome_value"].to_numpy()
-        assert y.std() > 0, "the outcome vector is constant — a pooled value was substituted"
-        # _frame builds these far apart.
-        assert abs(float(y.mean()) - pooled) > 1e-6
-        assert np.array_equal(np.sort(y), np.sort(df["CER"].to_numpy()))
-
-    def test_checksum_moments_are_not_regression_inputs(self) -> None:
-        """Check that the recorded n is the row count, not a sum-derived value.
-
-        test_sq2_tract_inputs_frozen.py freezes sum(FIAR) and sum(outcome)
-        as integrity checksums; the estimator must not read such an
-        aggregate.
-        """
-        df = _frame()
-        res = tr.estimate_outcome_h3("CER", df, "FIAR_median", n_boot=20, seed=1)
-        assert res["n_tracts"] == len(df)
-        assert res["n_below"] + res["n_above"] == len(df), (
-            "the regime split does not partition the TRACTS — the estimator is "
-            "counting something other than one observation per tract")

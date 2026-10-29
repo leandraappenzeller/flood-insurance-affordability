@@ -38,12 +38,14 @@ def fig(monkeypatch):
     module
         The loaded module; each stub draw writes its output file name.
     """
+    # Cleared before the import, because 13_figures resolves RUN_ROOT and
+    # YEARS from the run context at import time.
+    monkeypatch.delenv("FIA_PAIR", raising=False)
+    monkeypatch.delenv("FIA_UNIVERSE", raising=False)
     spec = importlib.util.spec_from_file_location(
         "figures_full_run_probe", os.path.join(SRC, "13_figures.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    monkeypatch.delenv("FIA_PAIR", raising=False)
-    monkeypatch.delenv("FIA_UNIVERSE", raising=False)
 
     def stub(inputs, out_path):
         with open(out_path, "wb") as fh:
@@ -92,10 +94,28 @@ def test_every_registered_figure_is_written(fig, tmp_path):
 
 
 def test_existing_png_without_force_is_left_and_exits_0(fig, tmp_path):
-    _materialise_inputs(fig, str(tmp_path))
-    fig.run(str(tmp_path), allow_dirty=True)
-    assert fig.run(str(tmp_path), allow_dirty=True) == 0
-    assert fig.run(str(tmp_path), allow_dirty=True, force=True) == 0
+    base = str(tmp_path)
+    _materialise_inputs(fig, base)
+    assert fig.run(base, allow_dirty=True) == 0
+    paths = {f.stem: os.path.join(base, *f.output.split("/")) for f in fig.FIGURES}
+    # Back-date every PNG, so that a redraw would move its mtime.
+    old_ns = 1_000_000_000
+    for path in paths.values():
+        os.utime(path, ns=(old_ns, old_ns))
+    # One PNG is removed, so the second run draws it and writes a manifest.
+    redrawn, kept = fig.FIGURES[0], fig.FIGURES[1:]
+    os.remove(paths[redrawn.stem])
+
+    assert fig.run(base, allow_dirty=True) == 0
+    manifest = _manifest(fig, base)
+    assert list(manifest["figures_drawn"]) == [redrawn.output]
+    for f in kept:
+        assert manifest["figures_not_drawn"][f.stem] == fig.EXISTS_NO_FORCE
+        assert os.stat(paths[f.stem]).st_mtime_ns == old_ns, f.stem
+
+    assert fig.run(base, allow_dirty=True, force=True) == 0
+    for f in kept:
+        assert os.stat(paths[f.stem]).st_mtime_ns != old_ns, f.stem
 
 
 def test_missing_input_and_failed_draw_are_recorded_and_exit_1(fig, tmp_path, monkeypatch):

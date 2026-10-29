@@ -96,7 +96,7 @@ _CODES = [f"{n:06d}" for n in (100100, 100200, 100300, 200100, 200200)]
 class TestTheMappingIsForcedNotChosen:
     """Check that the builder refuses anything it would have to guess."""
 
-    def test_identical_unique_code_sets_build_a_map(self, tmp_path):
+    def test_identical_unique_code_sets_reach_the_pair_count_check(self, tmp_path):
         xw, ct = _write_fixture(tmp_path, legacy_codes=_CODES, new_codes=_CODES)
         # CT_EXPECTED_TRACT_PAIRS pins the real universe, so a valid
         # five-pair fixture fails the pair count; the fixture tests therefore
@@ -349,8 +349,7 @@ class TestAgainstTheLivePanel:
             "whole change no longer holds")
 
 
-@needs_census
-class TestTheStagesDeclareTheNewInput:
+class TestTheStagesDeclareTheCtRelationshipFile:
     def test_both_stages_declare_the_ct_relationship_file(self):
         for filename, alias in (("07_acs_nfip_match.py", "_ct_in_07"),
                                 ("10_SQ2_indicators.py", "_ct_in_10")):
@@ -410,7 +409,7 @@ class TestTheTwoPropertiesAreIndependent:
         out = self._classify(["09001990000"], crosswalk_2010={"09001050300"})
         assert out["category"].iloc[0] == "ct_reorg"
 
-    def test_without_the_crosswalk_the_classification_is_the_old_one(self):
+    def test_without_the_crosswalk_ct_codes_stay_ct_reorg(self):
         """Check that the default None keeps the classification without it.
 
         Otherwise every caller that does not pass the crosswalk would change
@@ -563,7 +562,12 @@ class TestStage07AndStage10AgreeOnTheGeography:
     identities.
     """
 
-    def test_both_stages_resolve_the_same_successor_geoids(self):
+    def test_stage_10_resolves_the_renamed_official_successors(self):
+        """Check stage 10's successors against core_geo's rename of the official ones.
+
+        No 07 code runs here: the expected set is core_geo's map applied to
+        the official successor pairs in CT_RESIDUAL_VINTAGE_TRACTS.
+        """
         ind = _load_stage("10_SQ2_indicators.py", "_ct_s10")
         m = core_geo.ct_tract_map(XWALK, CTREL)
         df = pd.DataFrame({
@@ -574,10 +578,10 @@ class TestStage07AndStage10AgreeOnTheGeography:
         harm, counts = ind.crosswalk_harmonize(df, XWALK, "area", "crosswalk",
                                                ct_relationship_path=CTREL)
         stage10 = set(harm["fips11_2020"])
-        stage07 = {m[s] for succ in CT_RESIDUAL_VINTAGE_TRACTS.values() for s in succ}
-        assert stage10 == stage07, (
-            "the two stages disagree about which modern tracts these are:\n"
-            f"  stage 10: {sorted(stage10)}\n  stage 07: {sorted(stage07)}")
+        expected = {m[s] for succ in CT_RESIDUAL_VINTAGE_TRACTS.values() for s in succ}
+        assert stage10 == expected, (
+            "stage 10 does not resolve the renamed official successors:\n"
+            f"  stage 10: {sorted(stage10)}\n  expected: {sorted(expected)}")
         assert counts["split"] == len(CT_RESIDUAL_VINTAGE_TRACTS)
 
     def test_stage_10_conserves_the_allocated_totals(self):
@@ -593,22 +597,3 @@ class TestStage07AndStage10AgreeOnTheGeography:
         for c in ind.SUM_COLS:
             assert float(harm[c].sum()) == pytest.approx(
                 float(df[c].sum()), rel=0, abs=1e-9), c
-
-
-class TestSnapshotCountingUnit:
-    """Check that CT output uses the project's counting-unit label.
-
-    Under the canonical IN_FORCE_MODE "snapshot" one record is a policy in
-    force, and counting_unit_label must not call it a policy term.
-    """
-
-    def test_the_canonical_label_is_the_only_definition(self):
-        eq = _load_stage("07_acs_nfip_match.py", "_ct_cu")
-        label = eq.counting_unit_label(2024)
-        if eq.IN_FORCE_MODE == "snapshot":
-            assert "policies in force" in label
-            assert "policy terms" not in label
-        else:
-            assert "policy terms" in label, (
-                "window mode must keep saying policy terms; that is the whole "
-                "reason the label exists")

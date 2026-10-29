@@ -278,6 +278,16 @@ class TestRob3bChangesOnlyItsTwoRules:
 # ===========================================================================
 # ROB4
 # ===========================================================================
+def test_the_rob4_category_list_covers_every_final_outcome():
+    """Check that 09b's category list holds 07's three final outcomes.
+
+    The check reads only module constants, so it needs no data.
+    """
+    for label in (MATCH.VINTAGE_RESCUED, MATCH.VINTAGE_REQUIRES_ALLOCATION,
+                  MATCH.VINTAGE_UNRESCUED):
+        assert label in ROB.VINTAGE_CATEGORIES
+
+
 @needs_pipeline
 class TestRob4AuditsTheThreeFinalOutcomes:
 
@@ -285,11 +295,6 @@ class TestRob4AuditsTheThreeFinalOutcomes:
     @classmethod
     def audit(cls, primary):
         return ROB.run_rob4_vintage_crosswalk(_PROC, _RAW, primary)
-
-    def test_the_category_list_covers_every_final_outcome(self):
-        for label in (MATCH.VINTAGE_RESCUED, MATCH.VINTAGE_REQUIRES_ALLOCATION,
-                      MATCH.VINTAGE_UNRESCUED):
-            assert label in ROB.VINTAGE_CATEGORIES
 
     def test_the_accounting_is_exhaustive_and_exclusive(self, audit):
         """Check that no vintage candidate vanishes or is counted twice."""
@@ -343,9 +348,9 @@ class TestRob4AuditsTheThreeFinalOutcomes:
     def test_a_contradiction_fails_the_audit_instead_of_being_modelled(
             self, tmp_path, primary, topology):
         """Check that a rescued tract needing allocation fails the audit."""
-        merge_ids = topology.index[
+        many_to_many_ids = topology.index[
             topology["vintage_topology"] == core_geo.TOPOLOGY_MANY_TO_MANY]
-        bad = sorted(merge_ids)[0]
+        bad = sorted(many_to_many_ids)[0]
         year = ROB.YEARS[-1]
         pd.DataFrame([{
             "year": year, "fips11": bad, "state_fips": bad[:2], "propertyState": "XX",
@@ -358,7 +363,7 @@ class TestRob4AuditsTheThreeFinalOutcomes:
             str(tmp_path), _RAW, primary)
         assert not bool(summary["audit_pass"].iloc[0])
         assert "rescued_topology_not_exact_partition" in tract["violations"].iloc[0]
-        assert any("AUDIT FAILURE" in w for w in warnings)
+        assert any("audit failure" in w for w in warnings)
 
     def test_an_unrescued_row_without_a_reason_fails_the_audit(
             self, tmp_path, primary, topology):
@@ -393,14 +398,7 @@ class TestRob1bKeepsLegacyKeyTracts:
     @pytest.fixture(scope="class")
     @classmethod
     def result(cls, primary):
-        cpi = ROB.core_io.load_cpi_u(_ROOT) if hasattr(ROB.core_io, "load_cpi_u") else None
-        if cpi is None:
-            import csv
-            cpi = {}
-            with open(os.path.join(_ROOT, ROB.core_io.CPI_U_REFERENCE_PATH),
-                      encoding="utf-8") as fh:
-                for row in csv.DictReader(fh):
-                    cpi[int(row["year"])] = float(row["cpi_u_annual_average"])
+        cpi = ROB.core_io.load_cpi_u(_ROOT)
         warnings: list[str] = []
         df = ROB.run_rob1b_income_vintage_tract_level(_PROC, _RAW, primary, warnings, cpi)
         return df, warnings
@@ -419,10 +417,12 @@ class TestRob1bKeepsLegacyKeyTracts:
         assert int(r["n_tracts_common_support"]) > int(r["n_tracts_direct_prior_match"])
 
 
-    def test_both_estimates_are_computed_on_the_same_rows(self, result):
-        """Check that both vintages are compared on the common support.
+    def test_both_incomes_are_read_from_the_one_joined_frame(self, result):
+        """Check in the source that both vintages' incomes come from one frame.
 
-        The difference therefore cannot absorb a composition change.
+        Both estimates then rest on the same common-support rows, so the
+        difference cannot absorb a composition change. The check pins the
+        two source lines, not the row sets.
         """
         df, _ = result
         r = df.iloc[0]
@@ -448,11 +448,11 @@ class TestRob1bKeepsLegacyKeyTracts:
                 == int(r["n_tracts_primary_full"]))
 
     def test_incomplete_coverage_is_stated_not_claimed_away(self, result):
-        """Check that 'the SAME primary tracts' is claimed only when true."""
+        """Check that 'the same primary tracts' is claimed only when true."""
         df, warnings = result
         r = df.iloc[0]
         if not bool(r["coverage_complete"]):
-            assert "SAME primary tracts" not in str(r["assumption_changed"])
+            assert "same primary tracts" not in str(r["assumption_changed"])
             assert "common-support subset" in str(r["assumption_changed"])
             assert any("common-support" in w for w in warnings)
 
@@ -462,6 +462,7 @@ class TestRob1bKeepsLegacyKeyTracts:
 # ===========================================================================
 class TestInputAndOutputContract:
 
+    @needs_pipeline
     def test_the_geography_files_are_declared_inputs(self):
         declared = {os.path.basename(i.path)
                     for i in ROB.require_geography_inputs(_ROOT)}
@@ -474,13 +475,6 @@ class TestInputAndOutputContract:
     def test_the_ct_filename_comes_from_core_geo(self):
         """Check that 09b takes the CT file name from core_geo, as 07 and 10 do."""
         assert ROB.CT_RELATIONSHIP_FILENAME == core_geo.CT_RELATIONSHIP_FILENAME
-
-
-    def test_nothing_is_written_outside_the_robustness_directory(self):
-        src = inspect.getsource(ROB.assert_robustness_only)
-        assert "robustness" in src
-        with pytest.raises(RuntimeError):
-            ROB.assert_robustness_only(["output/tables/sq1/primary/02_fiar_distribution.csv"])
 
 
 # ===========================================================================
@@ -504,7 +498,12 @@ class TestRob2UsesThePrimaryGeography:
     @pytest.fixture(scope="class")
     @classmethod
     def rebuilt_T(cls, con, primary):
-        """Rebuild T and its two source frames the way ROB2 does."""
+        """Rebuild the no-contents subsample and take T from 09b itself.
+
+        The subsample is rebuilt here so the raw keys and the CT report are
+        visible; T and both frames restricted to it come from 09b's
+        `_rob2_reference_set`, so the checks below test 09b's T.
+        """
         import contextlib
         import io as _io
         out = {}
@@ -518,12 +517,10 @@ class TestRob2UsesThePrimaryGeography:
                 sub["fips11"], XWALK, CTREL)
             sub = sub.assign(fips11=harmonised)
             full = primary[year]
-            merged = sub.merge(full[["fips11", "median_hh_income"]],
-                               on="fips11", how="inner")
-            T = sorted(set(merged["fips11"]) & set(full["fips11"]))
+            T, sub_T, full_T = ROB._rob2_reference_set(sub, full)
             out[year] = {
-                "raw_keys": raw_keys, "sub": merged, "full": full, "T": T,
-                "report": report,
+                "raw_keys": raw_keys, "sub": sub, "full": full, "T": T,
+                "sub_T": sub_T, "full_T": full_T, "report": report,
             }
         return out
 
@@ -589,25 +586,16 @@ class TestRob2UsesThePrimaryGeography:
     def test_the_only_difference_is_the_policy_restriction(self, rebuilt_T, year):
         """Check that only the policies in the tract statistics differ.
 
-        Tracts and denominator are the same on both sides.
+        Both frames 09b returns hold the tracts of T in the same order, and
+        the subsample holds a subset of the policies of each tract.
         """
         d = rebuilt_T[year]
-        T = d["T"]
-        sub_T = d["sub"][d["sub"]["fips11"].isin(T)].set_index("fips11").loc[T]
-        full_T = d["full"][d["full"]["fips11"].isin(T)].set_index("fips11").loc[T]
-        # The denominator is the same on both sides by construction.
-        assert (sub_T["median_hh_income"].astype(float)
-                - full_T["median_hh_income"].astype(float)).abs().max() == 0.0
-        # The subsample holds a subset of the policies.
+        sub_T, full_T = d["sub_T"], d["full_T"]
+        assert list(sub_T["fips11"]) == list(d["T"])
+        assert list(full_T["fips11"]) == list(d["T"])
         assert (sub_T["n_policies"].to_numpy(dtype=float)
                 <= full_T["n_policies"].to_numpy(dtype=float)).all()
         assert sub_T["n_policies"].sum() < full_T["n_policies"].sum()
-
-    @pytest.mark.parametrize("year", list(ROB.YEARS))
-    def test_no_tract_enters_that_the_primary_sample_does_not_have(
-            self, rebuilt_T, year):
-        d = rebuilt_T[year]
-        assert set(d["T"]) <= set(d["full"]["fips11"])
 
     # --- Vintage geography ---------------------------------------------------
     @pytest.mark.parametrize("year", list(ROB.YEARS))

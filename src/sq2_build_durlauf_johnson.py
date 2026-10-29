@@ -13,9 +13,9 @@ Run::
 
     python src/sq2_build_durlauf_johnson.py
 
-The file name has no pipeline digit because the script touches no
-analysis stage, and a digit prefix would force an importlib shim on every
-consumer.
+The file name has no pipeline digit because the script is a one-off
+converter outside the stage chain: no stage imports it, and its consumers
+read only the CSV it writes.
 
 Every filter, column index and transform is transcribed from Hansen's
 hansen/growth.R, the script behind the published Section 5 results, with
@@ -85,7 +85,7 @@ RAW_COLUMNS: list[str] = [
 ]
 MISSING_CODE = -999.0
 
-# growth.R L44: g + delta, Hansen's (and Mankiw-Romer-Weil's) fixed 0.05.
+# growth.R L48: g + delta, Hansen's (and Mankiw-Romer-Weil's) fixed 0.05.
 G_PLUS_DELTA: float = 0.05
 
 # Hansen's published sample size: an anchor, not a setting.
@@ -117,9 +117,12 @@ def load_raw(base_dir: str) -> pd.DataFrame:
         raise FileNotFoundError(
             f"Missing {RAW_PATH}. It is tracked in this repository; restore it from git "
             f"rather than re-downloading, so the SHA-256 in the manifest stays meaningful.")
-    raw = pd.read_csv(path, sep=r"\s+", header=None, names=RAW_COLUMNS)
+    # Read without names: with names, read_csv returns exactly len(names)
+    # columns whatever the field count, and the check below could not fire.
+    raw = pd.read_csv(path, sep=r"\s+", header=None)
     if raw.shape[1] != len(RAW_COLUMNS):
         raise ValueError(f"{RAW_PATH}: expected {len(RAW_COLUMNS)} columns, got {raw.shape[1]}")
+    raw.columns = RAW_COLUMNS
     return raw
 
 
@@ -283,7 +286,7 @@ def main() -> None:
                  f"citability is governed by docs/decisions_sq1.md D9 — an artefact is "
                  f"provisional unless it was produced in the author's own environment, "
                  f"and the environment block in this manifest is what decides that. "
-                 f"The 96-row count is an EXTERNAL anchor (Hansen's published n), not "
+                 f"The 96-row count is an external anchor (Hansen's published n), not "
                  f"a tuned parameter."),
     }
     man_path = os.path.join(out_dir, OUT_MANIFEST)

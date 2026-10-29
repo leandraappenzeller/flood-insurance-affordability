@@ -114,12 +114,14 @@ def test_a_many_to_many_chain_is_one_component():
     assert set(comp["code"]) == {A, Bb, X, Y, Z}
     assert comp["n_codes_2010"].unique().tolist() == [2]
     assert comp["n_tracts_2020"].unique().tolist() == [3]
-    # A rescue code without policies spawns no edge: Bb alone would not merge A's side.
+    # A rescue code without policies spawns no edge. Without policies in Bb,
+    # Bb's edges are not built, so A's unit is {A, X, Y}.
     solo = U.build_units(rel, {A})
     assert set(solo.loc[solo["unit_id"] == A, "code"]) == {A, X, Y}
 
 
-def test_an_unchanged_tract_is_its_own_unit_and_keeps_its_fiar():
+def test_an_unchanged_tract_is_its_own_unit_and_keeps_its_fiar(tmp_path):
+    import duckdb
     rel = _rel([(A, B), (A, C), (D, D)])
     units = U.build_units(rel, {A, D})
     d = units[units["code"] == D].iloc[0]
@@ -130,13 +132,27 @@ def test_an_unchanged_tract_is_its_own_unit_and_keeps_its_fiar():
     inc = U.unit_income(members, acs).set_index("unit_id")
     assert inc.loc[D, "median_hh_income"] == 48_250.0          # published, not interpolated
     assert inc.loc[D, "income_method"] == U.INCOME_TRACT
+    # The unit's premiums come from 07b's own aggregation of three policies
+    # (900, 965, 1,165: median 965, mean 1,010); the tract's are those values
+    # written out, so the FIAR comparison runs through the unit code.
+    nfip = str(tmp_path / "nfip.parquet")
+    _policies(nfip, [(D, *Y23, cost) for cost in (900.0, 965.0, 1_165.0)])
+    con = duckdb.connect()
+    try:
+        agg = U.unit_aggregates(con, nfip, units.assign(nfip_code=units["code"]),
+                                2023, CAPS).set_index("unit_id")
+    finally:
+        con.close()
     tract = pd.DataFrame({"median_premium": [965.0], "mean_premium": [1_010.0],
                           "median_hh_income": [48_250.0]})
-    unit = pd.DataFrame({"median_premium": [965.0], "mean_premium": [1_010.0],
-                         "median_hh_income": [inc.loc[D, "median_hh_income"]]})
+    unit = pd.DataFrame({
+        "median_premium": [float(agg.loc[D, "median_premium"])],
+        "mean_premium": [float(agg.loc[D, "premium_sum"] / agg.loc[D, "n_policies"])],
+        "median_hh_income": [inc.loc[D, "median_hh_income"]]})
     f_t = sq1_core.compute_fiar_ratios(tract, core_stats.B19001_MIDPOINTS)
     f_u = sq1_core.compute_fiar_ratios(unit, core_stats.B19001_MIDPOINTS)
     assert f_u["FIAR_median"].item() == f_t["FIAR_median"].item()
+    assert f_u["FIAR_mean"].item() == f_t["FIAR_mean"].item()
     loc = U.locate_units(units, pd.Series({D: 12.0, B: 4.0, C: 9.0}))
     assert (loc.loc[D, "state_fips"], loc.loc[D, "county"]) == ("01", "01001")
     assert loc.loc[A, "county"] == "01001" and not bool(loc.loc[A, "cross_state"])

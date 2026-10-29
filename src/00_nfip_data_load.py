@@ -3,7 +3,7 @@
 The stage reads the raw OpenFEMA policy extract and keeps the owner
 single-family universe of nfip_universes: occupancyType 1 or 11, without
 the occupancyType 1 floor-5 mobile-home proxy. It also keeps only the
-policy terms in force at some point in the first or last analysis year.
+policy terms that overlap the first or last analysis year.
 It writes the result as the NFIP primary file; 03_nfip_filters_applied.py
 applies every further filter.
 
@@ -13,8 +13,10 @@ Run::
 
     python src/00_nfip_data_load.py [--allow-dirty] [--force]
 
-Run first. The stage refuses a dirty working tree unless --allow-dirty and
-a stale input unless --force, and the manifest records either override.
+Run first. The stage refuses a dirty working tree unless --allow-dirty,
+and the manifest records the override. --force exists so that every stage
+takes the same options; it has no effect here, because the one input
+declares no upstream file the staleness guard could compare it with.
 
 The load window is wider than the analysis snapshot: it keeps every term
 overlapping min(YEARS) or max(YEARS), because the snapshot rule
@@ -25,15 +27,17 @@ this file to state the window condition.
 The stage can run in a pass (FIA_PAIR set): YEARS then comes from the run
 context and the outputs go under the run root. The primary file holds no
 2025 policies, because the window keeps terms touching 2023 or 2024 only.
-MOBILE_HOME_FLOOR_CODE copies the value in 01, 02 and 03.
+The manifest records nfip_universes.OWNER_SFH_OCCUPANCY_TYPES and
+MOBILE_HOME_FLOOR_CODE, the values the filter applies.
 
 Inputs:
 
 data/raw/FimaNfipPoliciesV2.parquet
     Raw download.
 
-The OpenFEMA v2 extract (73,601,802 records, 2026-08 re-pull; provenance in
-docs/raw_inputs_provenance.md).
+The OpenFEMA v2 extract (73,601,802 records, 2026-08 re-pull). Its
+provenance record is written by scripts/nfip_v2_provenance_pull.py into
+data/provenance.json.
 
 Outputs:
 
@@ -62,7 +66,7 @@ import core_io
 # The one definition of each universe; stage 03 reads the same module for
 # filters 13-26.
 import nfip_universes
-from config import NFIP_PATH, OCCUPANCY_TYPE, PROCESSED_DATA_DIR
+from config import NFIP_PATH, PROCESSED_DATA_DIR
 
 # The one universe (owner-occupied SFH).
 UNIVERSE: str = nfip_universes.PRIMARY_UNIVERSE
@@ -73,22 +77,19 @@ YEARS = list(core_io.run_context().years)
 # #####################################################################
 # 2  CONSTANTS
 # #####################################################################
-# Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
-MOBILE_HOME_FLOOR_CODE = 5
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
-# data/processed, output/tables and output/logs move under the pass tree
-# while BASE_DIR still identifies the repository.
+# The data and output root. It equals the repository root unless FIA_PAIR
+# is set; then data/processed, output/tables and output/logs move under the
+# pass tree while main's base_dir still identifies the repository.
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
 # 3  PROVENANCE
 # #####################################################################
 ANALYSIS_NAME: str = ("NFIP structural pre-filter: single-family residences "
-                      "in force in the analysis years")
+                      "with a policy term overlapping an analysis year")
 LOG_PATH: str = os.path.join("output", "logs", "nfip_data_load.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
                                  "nfip_data_load_manifest.json")
@@ -209,9 +210,9 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
     --                      by FEMA's own definition
     WHERE {_occupancy_sql}
 
-    -- PRE-FILTER 2: Policies in force during {ANALYSIS_YEAR_MIN} and/or {ANALYSIS_YEAR_MAX}.
-    -- A policy is "in force" if it was active at any point during the calendar year,
-    -- i.e. effective before year-end AND terminating after year-start.
+    -- PRE-FILTER 2 (load window): terms overlapping {ANALYSIS_YEAR_MIN} and/or
+    -- {ANALYSIS_YEAR_MAX}, i.e. effective before year-end and terminating after
+    -- year-start. "In force" is kept for the year-end snapshot of 07.
     AND (
         (policyEffectiveDate <= '{ANALYSIS_YEAR_MIN}-12-31'
             AND policyTerminationDate >= '{ANALYSIS_YEAR_MIN}-01-01')
@@ -252,8 +253,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     allow_dirty : bool, default False
         Run although the git working tree is dirty; the manifest records it.
     force : bool, default False
-        Run although a declared input is older than what it was derived
-        from; the manifest records the overridden inputs.
+        Accepted so that every stage takes the same options. It has no
+        effect here, because the one input declares no depends_on.
     """
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
     _started = time.time()
@@ -293,9 +294,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             "role": "structural pre-filter (stage 00)",
             "declared_inputs": _declared,
             "config": {
-                "occupancy_type": list(OCCUPANCY_TYPE),
+                "occupancy_type": list(nfip_universes.OWNER_SFH_OCCUPANCY_TYPES),
                 "years": list(YEARS),
-                "mobile_home_floor_code": MOBILE_HOME_FLOOR_CODE,
+                "mobile_home_floor_code": nfip_universes.MOBILE_HOME_FLOOR_CODE,
                 "n_records_kept": int(n_kept),
             },
         },
@@ -314,8 +315,8 @@ if __name__ == "__main__":
                               "such a run correspond to no commit and must not be cited as "
                               "reproducible from one.")
     _parser.add_argument("--force", action="store_true",
-                         help="run even though a declared input is older than something it "
-                              "was derived from. The manifest records which.")
+                         help="accepted so that every stage takes the same options; no "
+                              "effect here, because the input declares no upstream file.")
     _args = _parser.parse_args()
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout

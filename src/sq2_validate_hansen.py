@@ -12,7 +12,7 @@ Notes
 -----
 Run::
 
-    python src/sq2_validate_hansen.py --mode smoke|final
+    python src/sq2_validate_hansen.py [--mode smoke|final]   (default final)
     python src/sq2_validate_hansen.py --emit validation [--n-boot N]
 
 Run after sq2_build_durlauf_johnson.py. The file name has no pipeline digit,
@@ -135,8 +135,7 @@ EXISTENCE_BAND: float = 0.02
 PROV_IN_REPO: str = (
     "in-repo: hansen/growth.R prints 'Sub-Sample, Incomes over 863'")
 PROV_AUTHOR: str = (
-    "author-confirmed 2026-07-29, to be page-verified against Hansen (2000) "
-    "Section 5 by the author before thesis citation")
+    "page-verified by the author against Hansen (2000), Section 5, pp. 587-588")
 
 VALIDATION_HEADER_COMMENT: str = (
     "# hansen_validation.csv - Hansen (2000) Section 5 replication of the SQ2\n"
@@ -147,19 +146,19 @@ VALIDATION_HEADER_COMMENT: str = (
     "# figures he publishes. Nothing in the estimator is adapted to pass: every\n"
     "# setting is passed as an argument to a function that already takes it.\n"
     "#\n"
-    "# TARGET PROVENANCE. Exactly ONE target is verifiable inside this repository\n"
-    "# -- gamma_hat = 863, which hansen/growth.R prints in its own console banner.\n"
-    "# The other four (18/78, [594, 1794], 40 countries inside, existence\n"
-    "# p = 0.088) are recorded as author-confirmed on 2026-07-29 and are TO BE\n"
-    "# PAGE-VERIFIED against Hansen (2000) Section 5 by the author before any\n"
-    "# thesis citation. The paper is deliberately not held in this repository.\n"
+    "# TARGET PROVENANCE. One target is verifiable inside this repository:\n"
+    "# gamma_hat = 863, which hansen/growth.R prints in its own console banner.\n"
+    "# All other targets (among them 18/78, [594, 1794], 40 countries inside\n"
+    "# and existence p = 0.088) are page-verified by the author against\n"
+    "# Hansen (2000), Section 5, pp. 587-588. The paper is not held in this\n"
+    "# repository.\n"
     "# The per-row target_provenance column says which is which.\n"
     "#\n"
-    "# THE TWO ETA-VARIANT ROWS ARE THE POINT, NOT A REDUNDANCY. Hansen's\n"
+    "# THE TWO ETA-VARIANT ROWS. They are the point, not a redundancy. Hansen's\n"
     "# heteroskedastic LR interval needs a nuisance scale eta^2, and thr_est.R\n"
     "# publishes two ways to get one: nonpar=1 (quadratic regression) and nonpar=2\n"
     "# (Epanechnikov kernel with his plug-in bandwidth, the value his distributed\n"
-    "# code ships as its default). Both are computed here from the SAME fit, so\n"
+    "# code ships as its default). Both are computed here from the same fit, so\n"
     "# the eta^2 route is the only thing that differs between the two blocks.\n"
     "# gamma_hat and the regime split do not depend on eta^2 at all and are\n"
     "# reported once, with eta_variant = '(none)'.\n"
@@ -174,7 +173,7 @@ VALIDATION_HEADER_COMMENT: str = (
     "#   gamma_hat, regime split, LR interval endpoints, countries inside  EXACT\n"
     "#   existence p                                                      +-0.02\n"
     "# The existence band was fixed for the split-1 target (0.088). The split-2\n"
-    "# rows (0.152) are reported under the same band by analogy; that band was NOT\n"
+    "# rows (0.152) are reported under the same band by analogy; that band was not\n"
     "# separately author-fixed, and the tolerance column says so.\n"
     "#\n"
     "# BLOCKED ROWS. Hansen's literacy thresholds keep x = [1, gdp60, iony, pgro,\n"
@@ -251,21 +250,15 @@ def hansen_design(df: pd.DataFrame) -> dict[str, np.ndarray]:
     Returns
     -------
     dict
-        Keys y, q_model, q_level, lit, X, w (unit weights) and clusters
-        (one per row). q_model is log(GDP60), the threshold variable the
-        estimator receives; q_level is GDP60 and serves only to map results
-        back to Hansen's units.
+        Keys y, q_model, q_level and X. q_model is log(GDP60), the
+        threshold variable the estimator receives; q_level is GDP60 and
+        serves only to map results back to Hansen's units.
     """
     return {
         "y": df["diff"].to_numpy(float),
         "q_model": df["gdp60"].to_numpy(float),
         "q_level": df["q"].to_numpy(float),
-        "lit": df["lit"].to_numpy(float),
         "X": df[["iony", "pgro", "sch"]].to_numpy(float),
-        "w": np.ones(len(df), dtype=float),
-        # With one cluster per row, v_g(gamma)*u_g' collapses exactly to
-        # v_g(gamma)*v_g(gamma)', his thr_het.R L138 formula.
-        "clusters": np.arange(len(df)),
     }
 
 
@@ -389,8 +382,8 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     # eta^2 two ways: the quadratic route and Hansen's nonpar=2 kernel. r1
     # comes from the estimator's own _regime_difference(), so the two routes
     # differ only in how the ratio is smoothed at gamma-hat. nonpar=1 is
-    # passed explicitly because the estimator's default is nonpar=2, which
-    # would make both rows the same statistic.
+    # passed explicitly, so this row stays the quadratic route whatever the
+    # estimator's default is.
     _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                   nonpar=tr.ETA_NONPAR_QUADRATIC)
     eta_project = _eta["eta_hat_sq"] if _eta["ok"] else float("nan")
@@ -435,7 +428,7 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
                      f"[{T_CI_LO}, {T_CI_HI}] (his h=1 figure)",
                      f"[{_level_of(q, d['q_level'], lo0)}, {_level_of(q, d['q_level'], hi0)}]",
                      "reported", "b", "reported",
-                     note="growth.R sets h=1, so this is NOT his published configuration; "
+                     note="growth.R sets h=1, so this is not his published configuration; "
                           "reported because it isolates eta^2 as the only moving part"))
     return rows, tau
 
@@ -520,7 +513,10 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
     frame["run_mode"] = mode
     frame["valid_for_inference"] = (mode == "final")
     frame["seeds"] = ",".join(str(s) for s in SEEDS)
-    frame["target_provenance"] = "as reported (author-confirmed 2026-07-29); paper not in repo"
+    # gamma-hat 863 is printed by hansen/growth.R; every other target is
+    # page-verified by the author.
+    frame["target_provenance"] = np.where(
+        frame["target"] == "gamma-hat, split 1 (GDP1960)", PROV_IN_REPO, PROV_AUTHOR)
     runtime = time.perf_counter() - t0
 
     manifest = {
@@ -540,8 +536,9 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
         "git": core_io.git_state(BASE_DIR),
         "environment": core_io.environment_info(),
         "runtime_seconds": runtime,
-        "note": ("Targets are as reported (author-confirmed); the paper is deliberately not "
-                 "held in this repository. Citability is governed by docs/decisions_sq1.md "
+        "note": ("Targets are page-verified by the author against Hansen (2000), "
+                 "Section 5, pp. 587-588; the paper is not held in this repository. "
+                 "Citability is governed by docs/decisions_sq1.md "
                  "D9; the producing environment and git state are recorded in this manifest."),
     }
     return frame, manifest
@@ -700,7 +697,7 @@ def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
         # verdict uses the +-0.02 band.
         mc = _mc_band(target_p, n_boot)
         tol = TOL_BAND if band_is_fixed else (
-            TOL_BAND + " (by analogy; NOT author-fixed for this target)")
+            TOL_BAND + " (by analogy; not author-fixed for this target)")
         for seed in seeds:
             p = float(tr.existence_test(y[sub], q[sub], X[sub], gsub,
                                         n_boot, seed)["existence_p"])
@@ -842,15 +839,15 @@ def main_validation(n_boot: int | None = None) -> None:
     print("\nSaved %s (%d rows) and %s"
           % (VALIDATION_CSV, len(frame), VALIDATION_MANIFEST))
     print("Legacy artefact output/tables/sq2/diagnostics/hansen_replication/hansen_replication.csv "
-          "NOT touched.")
+          "not touched.")
 
 
-def main(mode: str = "smoke") -> None:
+def main(mode: str = "final") -> None:
     """Write the legacy replication table and manifest and print them.
 
     Parameters
     ----------
-    mode : str, default "smoke"
+    mode : str, default "final"
         "smoke" or "final".
     """
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
@@ -880,7 +877,7 @@ def main(mode: str = "smoke") -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Hansen (2000) Section 5 replication.")
-    parser.add_argument("--mode", choices=["smoke", "final"], default="smoke")
+    parser.add_argument("--mode", choices=["smoke", "final"], default="final")
     # --emit is the only switch between the two emitters.
     parser.add_argument("--emit", choices=["legacy", "validation"],
                         default="legacy",

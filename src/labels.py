@@ -3,10 +3,11 @@
 The module is the single source of every human-readable name, unit,
 abbreviation and confidence-interval phrase that reaches a table, figure or
 console line, so a concept is called the same thing everywhere. It also
-defines the formatters that build titles, legends, ticks and wrapped figure
-text from the glossary, and the figure text sizes. Every stage that writes
-a label (03b, 09-09e, 10, 10b, 11-11c, 13, 15), sq1_core, sq2_core and the
-SQ2 diagnostics import it.
+defines the formatters that build titles, legend and footnote text and
+wrapped figure text from the glossary, and the figure text sizes. The
+stages 09, 09b, 09d, 09e, 10_SQ2_threshold, 10b, 11, 11b, 11c, 13 and 15,
+the libraries sq1_core, sq2_core and sq2_segmented, and
+scripts/stakeholder_map.py import it.
 
 Notes
 -----
@@ -18,7 +19,6 @@ re-capture. tests/test_labels.py checks the key set.
 
 from __future__ import annotations
 
-import re
 import textwrap
 
 # ---------------------------------------------------------------------------
@@ -136,21 +136,6 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
                           "the observations of every change outcome (CER, CDI, DII, "
                           "CTU): each merged tract unit, and every other tract as a "
                           "unit of its own (C20)"),
-    # income terciles (national cut points, core_stats)
-    "tercile_low": ("low income tercile", NO_UNIT,
-                    "bottom third of tracts by median household income"),
-    "tercile_middle": ("middle income tercile", NO_UNIT,
-                       "middle third of tracts by median household income"),
-    "tercile_high": ("high income tercile", NO_UNIT,
-                     "top third of tracts by median household income"),
-    # poverty terciles (one common cut, 11c_SQ3_group_means); the unit is that
-    # of the cut points
-    "poverty_tercile_low": ("low poverty tercile", PCT,
-                            "bottom third of tracts by poverty share"),
-    "poverty_tercile_middle": ("middle poverty tercile", PCT,
-                               "middle third of tracts by poverty share"),
-    "poverty_tercile_high": ("high poverty tercile", PCT,
-                             "top third of tracts by poverty share"),
     # race and ethnicity, always as a share of the tract population
     "black_nh": ("Black, non-Hispanic", PCT, "share of population (ACS B03002)"),
     "hispanic": ("Hispanic", PCT, "share of population (ACS B03002)"),
@@ -162,7 +147,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
     "tau_hat": (TAU_HAT, NO_UNIT, "estimated threshold (Hansen 2000)"),
     "gamma": ("candidate threshold γ", NO_UNIT, "a grid point at which the threshold is "
               "evaluated"),
-    "spec_bivariate": ("bivariate", NO_UNIT, "threshold model without controls"),
+    "spec_bivariate": ("without controls", NO_UNIT, "threshold model without controls"),
     "spec_censoring_controls": ("with censoring controls", NO_UNIT,
                                 "threshold model with the censoring controls"),
     # outcome variants, the mean premium, sample terms and ACS shares the stages use
@@ -212,10 +197,10 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
     "rob_ROB2a": ("Policies without contents coverage, on the fixed tract set T", NO_UNIT,
                   "ROB2a"),
     "rob_ROB2b": ("All policies, on the fixed tract set T", NO_UNIT, "ROB2b"),
-    "rob_ROB2a-ROB2b": ("Difference within T: POLICY COMPOSITION", NO_UNIT,
-                        "ROB2a minus ROB2b"),
-    "rob_ROB2b-primary": ("Difference T vs full sample: TRACT SELECTION", NO_UNIT,
-                          "ROB2b minus the primary estimate"),
+    "rob_ROB2a-ROB2b": ("Difference within the fixed tract set T: policy composition",
+                        NO_UNIT, "ROB2a minus ROB2b"),
+    "rob_ROB2b-primary": ("Difference between T and the full sample: tract selection",
+                          NO_UNIT, "ROB2b minus the primary estimate"),
     "rob_ROB3": ("Minimum-policy floor 10 -> 25", NO_UNIT, "ROB3"),
     "rob_ROB3b": ("Rescue rules removed (floor unchanged)", NO_UNIT, "ROB3b"),
     "rob_ROB4": ("Vintage classification audit", NO_UNIT, "ROB4"),
@@ -231,7 +216,8 @@ _GLOSSARY["slope_pattern"] = (
 _GLOSSARY["multiplicity_none"] = (
     f"none - {_GLOSSARY['CER'][0]}, {_GLOSSARY['CDI'][0]} and {_GLOSSARY['DII'][0]} are "
     f"reported as three independent tests, each at alpha; no union claim across outcomes "
-    f"is made (author decision 2026-08-20)", NO_UNIT, "multiplicity correction of H2/H3")
+    f"is made (decision D-A, docs/decisions_sq2.md)", NO_UNIT,
+    "multiplicity correction of H2/H3")
 
 LABEL: dict[str, str] = {k: v[0] for k, v in _GLOSSARY.items()}
 UNIT: dict[str, str] = {k: v[1] for k, v in _GLOSSARY.items()}
@@ -261,18 +247,9 @@ _FORMAT: dict[str, str] = {
 
 #: The 95 % intervals drawn in the project, by construction.
 CI: dict[str, str] = {
-    "bin_mean": "95 % CI of the bin mean (mean ± 1.96 × standard error, not clustered)",
-    "mean": "95 % CI of the mean (mean ± 1.96 × standard error, not clustered)",
     "mean_county_cluster": "95 % CI: mean +/- 1.96 * SE, county-clustered",
-    "county_bootstrap": "95 % county-clustered bootstrap CI (percentile, 2,000 county "
-                        "resamples)",
-    "county_bootstrap_grid": "95 % county-clustered bootstrap CI (percentile, 500 county "
-                             "resamples)",
     # the caller passes its own draw count: ci("county_block_bootstrap", n_draws=N)
     "county_block_bootstrap": "95 % CI, county block bootstrap, {n_draws} draws",
-    "hc0": "95 % CI (± 1.96 × HC0 standard error)",
-    "hls_set": "95 % grid-bootstrap confidence set (Hidalgo, Lee & Seo 2019)",
-    "lr_set": "95 % likelihood-ratio confidence set (Hansen 2000)",
 }
 
 
@@ -360,41 +337,6 @@ def period(y0: int, y1: int) -> str:
     return f"{y0}{ARROW}{y1}"
 
 
-def tercile(key: str, lo: float, hi: float) -> str:
-    """Return a tercile label with its cut points, for a legend.
-
-    Parameters
-    ----------
-    key : str
-        Tercile glossary key ending in _low, _middle or _high.
-    lo : float
-        Lower cut point: a share for a % key, USD for the income terciles.
-    hi : float
-        Upper cut point, in the same unit as `lo`.
-
-    Returns
-    -------
-    str
-        The label with its range, e.g. "low income tercile (up to USD <lo>
-        thousand)". A % key prints the shares in %; the income terciles
-        print USD thousand.
-    """
-    pos = key.rsplit("_", 1)[1]
-    if UNIT[key] == PCT:
-        def k(v: float) -> str:
-            return f"{100 * v:.1f}"
-        cut = {"low": f"up to {k(lo)} {PCT}",
-               "middle": f"{k(lo)}-{k(hi)} {PCT}",
-               "high": f"above {k(hi)} {PCT}"}[pos]
-    else:
-        def k(v: float) -> str:
-            return f"{v / 1000:,.0f}"
-        cut = {"low": f"up to {USD} {k(lo)} thousand",
-               "middle": f"{USD} {k(lo)}-{k(hi)} thousand",
-               "high": f"above {USD} {k(hi)} thousand"}[pos]
-    return f"{LABEL[key]} ({cut})"
-
-
 def ci(key: str, **fill) -> str:
     """Return the legend or footnote text of a 95 % interval.
 
@@ -458,44 +400,6 @@ def title(key: str, unit: bool = False) -> str:
         The capitalised label.
     """
     return cap(label(key, unit))
-
-
-def name(key: str) -> str:
-    """Return the name without its abbreviation.
-
-    Parameters
-    ----------
-    key : str
-        Glossary key.
-
-    Returns
-    -------
-    str
-        LABEL[key] without a trailing parenthesised abbreviation when the
-        key has one in ABBR ("net policy loss rate" for CER); otherwise the
-        label unchanged.
-    """
-    base = LABEL[key]
-    if key in ABBR and base.endswith(")"):
-        return re.sub(r"\s*\([^()]*\)$", "", base)
-    return base
-
-
-def tick(key: str) -> str:
-    """Return a category tick label: the name, then the abbreviation.
-
-    Parameters
-    ----------
-    key : str
-        Glossary key.
-
-    Returns
-    -------
-    str
-        The name, a line break and the abbreviation in parentheses for a
-        key that has one; otherwise the label alone.
-    """
-    return f"{name(key)}\n({ABBR[key]})" if key in ABBR else LABEL[key]
 
 
 # ---------------------------------------------------------------------------
@@ -595,7 +499,6 @@ def text_height(text: str, height_in: float, fontsize: float = 8.0) -> float:
 # stays a literal at that site.
 STYLE_TITLE: float = 13.0        # the figure headline, every figure
 STYLE_PANEL: float = 10.0        # a panel's own title inside a multi-panel figure
-STYLE_SUBTITLE: float = 9.0
 STYLE_AXIS_LABEL: float = 10.0
 STYLE_TICK: float = 9.0
 STYLE_LEGEND: float = 9.0

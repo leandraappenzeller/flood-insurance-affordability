@@ -64,11 +64,15 @@ def test_every_script_writing_a_stage_manifest_is_indexed():
 
 
 def test_every_correction_names_a_finding():
-    """Every correction to the record belongs to a named finding."""
-    assert set(ix.FINDINGS) == {f"D4.6-{n}" for n in range(1, 6)}
+    """Every corrected stage is a module and maps to a finding in FINDINGS.
+
+    Every finding also backs at least one correction.
+    """
     corrected = (set(ix.EXTRA_INPUTS) | set(ix.EXTRA_OUTPUTS) | set(ix.EXTRA_OUTPUTS_PRIMARY)
                  | set(ix.EXCLUDE_OUTPUTS))
     assert corrected <= set(ix.MODULES)
+    assert set(ix.FINDING_OF) == corrected
+    assert set(ix.FINDING_OF.values()) == set(ix.FINDINGS)
 
 
 def test_data_flow_diagram_is_current():

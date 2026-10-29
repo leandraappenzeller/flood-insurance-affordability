@@ -3,8 +3,9 @@
 The stage builds the ACS analysis sample that the later stages share. It
 merges the eight ACS tables of each analysis year on fips11, drops tracts
 whose median household income (B19013) is suppressed, and writes one
-analysis-ready ACS file per year. A year without an ACS vintage of its own
-gets a flagged copy of its source vintage's file instead.
+analysis-ready ACS file per year. Every analysis year needs the raw tables
+of its own ACS vintage; a pass runs without this stage and reads the primary
+tree's files.
 
 Notes
 -----
@@ -22,16 +23,14 @@ filtered; `load_and_merge` asserts on every run that no join changes the
 row count.
 
 B25032 (tenure by units in structure) and B25118 (tenure by household
-income) serve the equity reconstruction. 05_acs_quality_check.py measures
-that each covers B19013's tract set exactly in both vintages (84,400 /
-84,401, zero missing, zero extra), which is why they join inner like
-B25003 and B25091. B25032 supplies the owner-occupied single-family
-denominator owner_occ_sfh = owner_occ_sfh_detached +
+income) are loaded and checked but read by no analysis stage.
+05_acs_quality_check.py measures that each covers B19013's tract set
+exactly in both vintages (84,400 / 84,401, zero missing, zero extra),
+which is why they join inner like B25003 and B25091. From B25032 the
+stage builds owner_occ_sfh = owner_occ_sfh_detached +
 owner_occ_sfh_attached (B25032_003E + B25032_004E) and the other eight
 owner structure categories, so that the additivity identity can be
-asserted. B25118 supplies the owner-occupied household-income bracket
-distribution for the H7 affordability-measurement block; B19001 stays the
-all-household universe and the H7 sensitivity.
+asserted.
 
 B25119 (median household income by tenure) is kept for inspection only.
 Its universe splits occupied housing units by tenure, so a tract can have
@@ -40,18 +39,18 @@ inner join would drop such a tract (see JOIN_TYPES).
 
 One filter suffices. 05_acs_quality_check.py (B19001 CHECK 5c, B25003
 CHECK 5a, B17001 CHECK 8) shows that the zero-population, zero-occupancy
-and zero-universe tracts of B19001, B25003, B25091 and B17001 are strict
-subsets of the tracts with a suppressed median_hh_income. The filter
-therefore removes every tract with an undefined FIAR, homeownership,
-"free and clear" or poverty ratio.
+and zero-universe tracts of B19001, B25003 and B17001 are strict subsets
+of the tracts with a suppressed median_hh_income. The filter therefore
+removes every tract with an undefined FIAR, homeownership or poverty
+ratio.
 
 The stage keeps, for the main analysis, censored median- and median+
 values of median_hh_income, tracts with a CV above 30%, tracts with a
-suppressed B25119 tenure median, and tracts with owner_occ_sfh == 0;
-robustness checks may exclude them later. A zero owner-occupied
-single-family stock leaves the relative-presence ratio undefined, not the
-tract invalid: the tract keeps its poverty, income, race and flood-risk
-values and stays in every model that does not divide by it. The printed
+suppressed B25119 tenure median, tracts with owner_occ_sfh == 0, and
+tracts without owner-occupied units in B25091 (05's B25091 CHECK 5/5b
+counts them; some are renter-only tracts, which have households and
+usually a published median income);
+robustness checks may exclude them later. The printed
 attrition report gives the tract count removed per vintage, as in
 03_nfip_filters_applied.py.
 
@@ -111,10 +110,9 @@ import pandas as pd
 # ACS year serves which analysis year.
 _acs = core_io.load_sibling("04_acs_data_load.py", "_acs_for_06")
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Data and output root. It equals BASE_DIR unless FIA_PAIR is set; then
-# data/processed, output/tables and output/logs move under the pass tree,
-# and BASE_DIR still names the repository (core_io.run_root).
+# Data and output root. It equals the repository root unless FIA_PAIR is
+# set; then data/processed, output/tables and output/logs move under the
+# pass tree (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 
 # #####################################################################
@@ -271,8 +269,9 @@ def apply_acs_filters(df: pd.DataFrame, attrition_log: AttritionLog,
     # Filter 1: median_hh_income missing (suppressed, E = NaN), from
     # 05_acs_quality_check.py, B19013 CHECK 2. It removes every tract with
     # an undefined FIAR denominator and with them the zero-population,
-    # zero-occupancy and zero-universe tracts of B19001, B25003, B25091 and
-    # B17001 (strict subsets, see 05 CHECKs 5c/5a/8).
+    # zero-occupancy and zero-universe tracts of B19001, B25003 and B17001
+    # (strict subsets, see 05 CHECKs 5c/5a/8). Tracts without owner-occupied
+    # units in B25091 are not such a subset and stay.
     df = apply_filter(
         df,
         df["median_hh_income"].notna(),
@@ -280,8 +279,8 @@ def apply_acs_filters(df: pd.DataFrame, attrition_log: AttritionLog,
         attrition_log,
     )
 
-    # Every frame carries the same three columns, so a reader can query them
-    # without knowing which kind of year the frame holds.
+    # Every frame carries the three vintage columns that the readers of
+    # acs_analysis query.
     df["acs_vintage_reused"] = False
     df["acs_vintage_source"] = acs_vintage_source
     df["fiar_level_valid"] = True
@@ -300,19 +299,14 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         Run even though a declared input is older than what it was derived
         from; the manifest records the overridden inputs.
 
-    Raises
-    ------
-    FileNotFoundError
-        If a year that reuses another vintage finds no file for that
-        vintage.
-
     Notes
     -----
     For each analysis year the function reads the raw ACS tables, merges
     them on the tract key, applies the filter, prints the attrition report
     and writes data/processed/acs_analysis_<year>.parquet under the run
-    root. A year without an ACS vintage of its own gets a flagged copy of
-    its source vintage's file.
+    root. `stage_inputs` declares the raw tables of every year as required,
+    so a year without an ACS vintage of its own stops the run before any
+    work.
     """
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim, and an input superseded by something it was
@@ -325,8 +319,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _inputs = stage_inputs(_base)
     _declared = core_io.validate_inputs(_inputs, _base)
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "06_acs_filters_applied.py")
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
+    raw_dir  = os.path.join(_base, RAW_DATA_DIR)
     out_dir  = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     os.makedirs(out_dir, exist_ok=True)
 
@@ -336,33 +329,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"\n{'=' * 60}")
         print(f"Analysis Year {year}")
         print(f"{'=' * 60}")
-
-        # A year with no ACS vintage of its own (2025) has no raw tables. Its
-        # frame is the source vintage's frame, copied and flagged, so every
-        # downstream reader sees that the covariates are not
-        # contemporaneous. The flags travel in the data rather than in a
-        # note, because a note gets lost.
-        if not _acs.acs_level_is_valid(year):
-            source = _acs.ACS_DENOMINATOR_REUSE[year]
-            src_path = os.path.join(out_dir,
-                                    core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=source))
-            if not os.path.exists(src_path):
-                raise FileNotFoundError(
-                    f"analysis year {year} reuses the {source} vintage as its "
-                    f"denominator, but {src_path} does not exist. Run stage 06 "
-                    f"for {source} first.")
-            df = pd.read_parquet(src_path)
-            df["acs_vintage_reused"] = True
-            df["acs_vintage_source"] = source
-            df["fiar_level_valid"] = False
-            out_path = os.path.join(out_dir, core_io.ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
-            df.to_parquet(out_path, index=False)
-            print(f"  no ACS vintage ends in {year}: reusing the {source} frame "
-                  f"as the CHANGE denominator ({len(df):,} tracts).")
-            print(f"  acs_vintage_reused=True, acs_vintage_source={source}, "
-                  f"fiar_level_valid=False — no level statistic is valid for "
-                  f"{year} (docs/decisions_sq2.md, D-G item 3).")
-            continue
 
         joins = ", ".join(
             f"{t} ({JOIN_TYPES.get(t, 'inner')})" for t in ACS_TABLES[1:])

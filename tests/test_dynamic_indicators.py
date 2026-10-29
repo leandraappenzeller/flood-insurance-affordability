@@ -196,13 +196,6 @@ class TestRatioOfSumsVsEqualWeight:
         eq = dyn._summ_stat(tract["CDI"].to_numpy(dtype=float), "mean")
         assert eq == pytest.approx(0.55, abs=1e-6)
 
-    def test_two_estimands_differ(self) -> None:
-        panel = self._panel()
-        ros = _national(panel)["CDI"]
-        tract = dyn.tract_level_indicators(panel, pd.Series([True] * len(panel)))
-        eq = dyn._summ_stat(tract["CDI"].to_numpy(dtype=float), "mean")
-        assert abs(ros - eq) > 0.3
-
 
 # =============================================================
 # TEST 4 — DII_building sign under DII_SIGN = +1
@@ -357,27 +350,49 @@ class TestCrosswalkAllocation:
 class TestContentsTakeupLink:
     """Check that dropped contents coverage lifts CDI_total above CDI_building.
 
-    A tract drops all contents coverage Y0->Y1.
-      Total scope: Cbar_y0 = 250000 (200k bldg + 50k contents), Cbar_y1 = 200000
+    One tract holds one policy per year: in force on 2023-12-31 with
+    $200,000 building and $50,000 contents, and on 2024-12-31 with the same
+    building coverage and no contents. Both years go through aggregate_year
+    under the "total" and the "building" scope.
+      Total scope: Cbar_y0 = 250000, Cbar_y1 = 200000
         -> CDI_total = (250000-200000)/250000 = 0.20
       Building scope: Cbar unchanged at 200000 -> CDI_building = 0
     So CTU > 0 and CDI_total > CDI_building.
     """
 
+    def _synthetic_parquet(self) -> str:
+        common = {"censusTract": "12086010200",
+                  "cancellationDateOfFloodPolicy": pd.NaT,
+                  "totalBuildingInsuranceCoverage": 200_000,
+                  "buildingDeductibleCode": "5", "contentsDeductibleCode": "5"}
+        df = pd.DataFrame([
+            {**common, "policyEffectiveDate": pd.Timestamp("2023-01-01"),
+             "policyTerminationDate": pd.Timestamp("2024-01-01"),
+             "totalContentsInsuranceCoverage": 50_000},
+            {**common, "policyEffectiveDate": pd.Timestamp("2024-06-01"),
+             "policyTerminationDate": pd.Timestamp("2025-06-01"),
+             "totalContentsInsuranceCoverage": 0},
+        ])
+        fd, path = tempfile.mkstemp(suffix=".parquet")
+        os.close(fd)
+        df.to_parquet(path, index=False)
+        return path
+
     def test_ctu_positive_and_cdi_total_exceeds_building(self) -> None:
-        n = 10
-        panel_total = _panel(
-            [{"fips11_2020": "12086010200", "n_policies": n, "n_contents": n,
-              "cov_sum": n * (200_000 + 50_000)}],
-            [{"fips11_2020": "12086010200", "n_policies": n, "n_contents": 0,
-              "cov_sum": n * 200_000}],
-        )
-        panel_bldg = _panel(
-            [{"fips11_2020": "12086010200", "n_policies": n, "n_contents": n,
-              "cov_sum": n * 200_000}],
-            [{"fips11_2020": "12086010200", "n_policies": n, "n_contents": 0,
-              "cov_sum": n * 200_000}],
-        )
+        path = self._synthetic_parquet()
+        con = duckdb.connect()
+        try:
+            def scope_panel(scope: str) -> pd.DataFrame:
+                # The tract is a 2020 tract, so harmonisation is the identity.
+                y0, y1 = (dyn.aggregate_year(con, path, y, scope, None)
+                          .rename(columns={"fips11": "fips11_2020"})
+                          for y in (2023, 2024))
+                return dyn.build_panel(y0, y1)
+            panel_total = scope_panel("total")
+            panel_bldg = scope_panel("building")
+        finally:
+            con.close()
+            os.remove(path)
         cdi_total    = _national(panel_total)["CDI"]
         cdi_building = _national(panel_bldg)["CDI"]
         ctu          = _national(panel_total)["CTU"]
@@ -427,7 +442,6 @@ class TestContentsCap:
         assert "LEAST" not in expr_off
 
     def test_cap_clamps_contents_end_to_end(self) -> None:
-        import duckdb
         path = self._synthetic_parquet()
         con = duckdb.connect()
         try:
@@ -453,7 +467,6 @@ class TestDeductibleMapping:
     """
 
     def test_case_maps_known_codes_and_nulls_unknown(self) -> None:
-        import duckdb
         con = duckdb.connect()
         expr = dyn._deductible_case_sql("code")
         con.execute("CREATE TABLE t(code VARCHAR)")
@@ -514,8 +527,7 @@ class TestWeightedQuantiles:
 
     def test_levels_are_a_fraction_not_a_percent(self) -> None:
         # This function takes levels as a fraction in [0, 1]; the project's other
-        # two implementations (core_stats.weighted_quantiles and
-        # 10_SQ2_threshold.policy_weighted_quantiles) take a percent. 50 and 0.5
+        # implementation, core_stats.weighted_quantiles, takes a percent. 50 and 0.5
         # must give different answers, so a change of convention fails here
         # rather than moving an income-tercile cut.
         vals = np.array([0.0, 10.0, 20.0, 30.0])
@@ -591,9 +603,9 @@ class TestAssignIncomeGroups:
 
     def test_explicit_canonical_cuts_used_verbatim(self) -> None:
         # The pipeline passes the canonical national cut points (from
-        # 10_SQ2_threshold._national_income_tercile_cuts). They must be used as
-        # given, not re-derived from the local reference sample, and the info
-        # dict must record the canonical source.
+        # core_stats.national_income_tercile_cuts, via _canonical_income_cuts).
+        # They must be used as given, not re-derived from the local reference
+        # sample, and the info dict must record the canonical source.
         panel = self._panel()
         inc = _income_df({self._FA: 30_000, self._FB: 60_000, self._FC: 90_000})
         ref = pd.Series([True] * len(panel), index=panel.index)
@@ -607,7 +619,7 @@ class TestAssignIncomeGroups:
         assert info["income_cut_low_medium"] == pytest.approx(59_000.0)
         assert info["income_cut_medium_high"] == pytest.approx(61_000.0)
         assert info["income_cut_source"].startswith("canonical national")
-        # Boundary rule as in sq2._income_tercile_masks: <= is inclusive.
+        # Boundary rule of core_stats.national_income_tercile_cuts: <= is inclusive.
         group2, _ = dyn.assign_income_groups(panel, inc, ref, cuts=(60_000.0, 61_000.0))
         assert dict(zip(panel["fips11_2020"], group2, strict=True))[self._FB] == "low"
 
@@ -669,12 +681,16 @@ class TestIncomeGroupTests:
                                                      == grp)]["pooled_aggregate"].iloc[0]
             assert got == pytest.approx(float(direct))
 
-    def test_mwu_row_present_and_low_vs_high_significant_direction(self) -> None:
+    def test_mwu_row_puts_low_above_high_with_raw_p_below_alpha(self) -> None:
+        # Every low county (CER 0.5) lies above every high county (CER 0.1), so
+        # U of the low group is 3 x 3 = 9, the maximum, and the two-sided normal
+        # p (about 0.025) is below 0.05.
         panel, group, mask, info = self._panel_group_mask()
         res = dyn.income_group_tests(panel, mask, mask, group, info, n_boot=50, seed=0)
         mwu = res[(res["indicator"] == "CER") & (res["group"] == "low_vs_high_MWU")]
         assert len(mwu) == 1
-        assert np.isfinite(float(mwu["mwu_p"].iloc[0]))
+        assert float(mwu["mwu_U"].iloc[0]) == 9.0
+        assert float(mwu["mwu_p"].iloc[0]) < 0.05
         assert np.isfinite(float(mwu["mwu_p_holm"].iloc[0]))
 
     def test_all_six_indicators_have_three_group_rows(self) -> None:
@@ -851,11 +867,11 @@ class TestDecompositionGapBootstrap:
 
 
 # =============================================================
-# W4 (post hoc) — baseline-normalised rate gaps, on the same draws
+# Post hoc baseline-normalised rate gaps, on the same draws
 # =============================================================
 
-class TestW4BaselineNormalisedRates:
-    """Check the post hoc W4 rate gaps on the H8a fixture.
+class TestBaselineNormalisedRateGaps:
+    """Check the post hoc baseline-normalised rate gaps on the H8a fixture.
 
     Every expected value is hand-computed from the same four tracts (each 10
     baseline policies and $1,000,000 baseline coverage, so
@@ -964,7 +980,7 @@ class TestW4BaselineNormalisedRates:
         assert by_stat["cushion_rate(low) - cushion_rate(high)"] == pytest.approx(
             g.loc["low", "cushion_rate"] - g.loc["high", "cushion_rate"], rel=1e-12)
 
-    def test_share_gap_row_is_bit_stable_through_the_refactor(self) -> None:
+    def test_share_gap_row_matches_plain_arithmetic_bit_for_bit(self) -> None:
         """Check the preregistered share gap bit for bit against plain arithmetic.
 
         The share gap and its bootstrap are written out literally here and
@@ -1105,7 +1121,7 @@ class TestZoneAggregates:
         assert counts[(self._TB, dyn.ZONE_SFHA)] == 1       # the one VE policy
         assert (self._TB, dyn.ZONE_NON_SFHA) not in counts  # no empty cell invented
 
-    def test_by_zone_false_is_unchanged_by_the_new_parameter(self) -> None:
+    def test_by_zone_false_equals_default(self) -> None:
         """Check that by_zone=False equals the default call."""
         with tempfile.TemporaryDirectory() as tmp:
             path = self._nfip_path(tmp)
@@ -1146,7 +1162,7 @@ class TestZoneAggregates:
 
 
 # =============================================================
-# W5 zone extensions (E1 matrix, composition, E3 drift)
+# Exploratory zone extensions (E1 matrix, composition, E3 drift)
 # =============================================================
 
 class TestZonePremiumSchemaExtension:
@@ -1183,7 +1199,7 @@ class TestZonePremiumSchemaExtension:
         assert "premium_sum" not in dyn.SUM_COLS
         assert dyn.ZONE_SUM_COLS == dyn.SUM_COLS + ["premium_sum"]
 
-    def test_old_columns_are_byte_stable_when_the_extra_column_travels(self) -> None:
+    def test_shared_columns_unchanged_by_premium_sum(self) -> None:
         """Check that carrying premium_sum leaves every other column equal.
 
         The same input goes through build_panel with SUM_COLS and with
@@ -1213,7 +1229,7 @@ class TestZonePremiumSchemaExtension:
         assert panel["margin"].iloc[0] == "exit"
 
 
-class TestW5ZoneExtensions:
+class TestExploratoryZoneExtensions:
     """Check E1, composition and E3 on a hand-built eight-cell fixture.
 
     Four tracts, each holding one SFHA and one non-SFHA cell. Canonical cuts

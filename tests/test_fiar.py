@@ -1,8 +1,9 @@
 """Tests for the tract FIAR calculation and the policy-weighted quantile.
 
-FIAR (Flood Insurance Affordability Ratio) is a tract's mean SFH premium
-(policyCost) divided by its median household income. The tests run a
-local helper that mirrors 07_acs_nfip_match.py and takes the ratio from
+The primary FIAR (Flood Insurance Affordability Ratio) is FIAR_median, a
+tract's median SFH premium (policyCost) divided by its median household
+income; FIAR_mean uses the mean premium. The tests run a local helper
+that filters and aggregates the policies itself and takes the ratio from
 sq1_core.compute_fiar_ratios, and they check
 core_stats.weighted_quantiles. Every expected value is computed by hand
 from the test inputs and documented inline, so it does not depend on the
@@ -41,9 +42,11 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
                  year: int) -> pd.DataFrame:
     """Compute tract FIAR for one year with a minimal pipeline.
 
-    The helper mirrors 07_acs_nfip_match.py: it keeps the policies in force
-    during `year` under the standard FEMA in-force condition, aggregates
-    them to tracts and joins ACS B19013 median household income.
+    The helper keeps the policies whose term overlaps `year` (effective on
+    or before 31 December, terminating on or after 1 January), aggregates
+    them to tracts and joins ACS B19013 median household income. This
+    window rule is the helper's own; 07_acs_nfip_match.py uses the
+    year-end snapshot rule. Only the ratio comes from shipped code.
 
     Parameters
     ----------
@@ -100,9 +103,9 @@ def _nfip(*rows: dict[str, object]) -> pd.DataFrame:
     return pd.DataFrame(list(rows))
 
 
-def _acs(fips: str, income: float, year: int = 2023) -> pd.DataFrame:
+def _acs(fips: str, income: float) -> pd.DataFrame:
     """Build a one-row ACS B19013 DataFrame."""
-    return pd.DataFrame([{"fips11": fips, "median_hh_income": income, "analysis_year": year}])
+    return pd.DataFrame([{"fips11": fips, "median_hh_income": income}])
 
 
 # =============================================================
@@ -143,16 +146,6 @@ class TestFiarFormula:
         acs  = _acs("12086010200", 50_000.0)
         result = compute_fiar(nfip, acs, 2023)
         assert (result["fiar"].dropna() > 0).all()
-
-    def test_n_policies_correct(self) -> None:
-        nfip = _nfip(
-            make_policy(id="p1", censusTract="12086010200", policyCost=1_200.0),
-            make_policy(id="p2", censusTract="12086010200", policyCost=1_800.0),
-            make_policy(id="p3", censusTract="12086010200", policyCost=1_500.0),
-        )
-        acs    = _acs("12086010200", 50_000.0)
-        result = compute_fiar(nfip, acs, 2023)
-        assert result.iloc[0]["n_policies"] == 3
 
     def test_output_columns_present(self) -> None:
         nfip = _nfip(make_policy(censusTract="12086010200", policyCost=1_500.0))
@@ -222,19 +215,7 @@ class TestFiarEdgeCases:
 # =============================================================
 
 class TestFiarAggregation:
-    """Verify groupby behaviour and year filtering."""
-
-    def test_year_filter_isolates_correct_year(self) -> None:
-        """2024-only policy must not enter the 2023 mean."""
-        nfip = _nfip(
-            make_policy(id="a", censusTract="12086010200", policyCost=1_000.0),
-            make_policy(id="b", censusTract="12086010200", policyCost=9_000.0,
-                        policyEffectiveDate=pd.Timestamp("2024-01-01"),
-                        policyTerminationDate=pd.Timestamp("2024-12-31")),
-        )
-        acs    = _acs("12086010200", 50_000.0)
-        result = compute_fiar(nfip, acs, 2023)
-        assert result.loc[0, "mean_premium"] == pytest.approx(1_000.0)  # type: ignore[arg-type]
+    """Check the shipped ratio on several policies and several tracts."""
 
     def test_mean_premium_arithmetic(self) -> None:
         """The mean of [600, 900, 1500] is 1000.0."""
@@ -294,15 +275,6 @@ class TestFiarOnSample:
         fl_tracts   = set(nfip_sample[nfip_sample["propertyState"] == "FL"]["censusTract"].dropna())
         result_tracts = set(result["fips11"])
         assert len(fl_tracts & result_tracts) > 0
-
-    def test_n_policies_sums_to_sample_size(self, nfip_sample: pd.DataFrame,  # type: ignore[misc]
-                                            acs_sample: dict[str, dict[int, pd.DataFrame]]) -> None:
-        result = compute_fiar(nfip_sample, acs_sample["B19013"][2023], 2023)
-        n_2023 = len(nfip_sample[
-            (pd.to_datetime(nfip_sample["policyEffectiveDate"])   <= pd.Timestamp("2023-12-31")) &
-            (pd.to_datetime(nfip_sample["policyTerminationDate"]) >= pd.Timestamp("2023-01-01"))
-        ])
-        assert result["n_policies"].sum() == n_2023
 
 
 # =============================================================

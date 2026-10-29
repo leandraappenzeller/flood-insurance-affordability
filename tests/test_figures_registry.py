@@ -8,7 +8,9 @@ rescue keys correctly.
 Notes
 -----
 Runs git ls-files (skipped without git) and reads tracked output/ tables;
-the raw-relationship figure test uses synthetic panels.
+the raw-relationship figure test uses synthetic panels. The last test
+checks that cluster_mean_ci gives the CR1 standard error and needs two
+counties for one.
 """
 
 import ast
@@ -132,23 +134,6 @@ def test_parent_geoid():
     assert s.tolist() == ["12086", "06037"]
 
 
-def test_join_tracts():
-    a = pd.DataFrame({"fips11": ["1", "2"], "x": [1, 2]})
-    b = pd.DataFrame({"fips11": ["2", "3"], "y": [5, 6]})
-    assert core_geo.join_tracts(a, b, on="fips11")["fips11"].tolist() == ["2"]
-    left = core_geo.join_tracts(a, b, on="fips11", how="left")
-    assert left["fips11"].tolist() == ["1", "2"] and np.isnan(left["y"].iloc[0])
-
-
-def test_successor_rescue_keeps_the_highest_rank():
-    rel = pd.DataFrame({"GEOID_TRACT_10": ["A", "B", "C"],
-                        "GEOID_TRACT_20": ["X", "X", "Y"]})
-    frame = pd.DataFrame({"GEOID_TRACT_10": ["A", "B"], "n": [3, 9], "med": [100.0, 200.0]})
-    out = core_geo.successor_rescue(rel, frame, rank="n")
-    assert dict(zip(out["GEOID_TRACT_20"], out["med"], strict=True)) == {"X": 200.0}
-
-
-
 def test_raw_relationship_draws_bins_clipping_and_tau(fig, tmp_path):
     """The raw-relationship figure draws bins, clipping counts and tau_hat.
 
@@ -173,10 +158,7 @@ def test_raw_relationship_draws_bins_clipping_and_tau(fig, tmp_path):
         inputs[f"panel_{o}"] = str(path)
     summary = pd.DataFrame([
         {"outcome": o, "threshold_variable": "FIAR", "specification": "bivariate",
-         "sample_definition": f"{o} sample rule; more text", "tau_hat": 0.02,
-         "tau_ci_low": 0.01, "tau_ci_high": 0.03,
-         "tau_ci_covers_full_support": o == "CER",
-         "tau_ci_n_components": 1 if o == "CER" else 4}
+         "sample_definition": f"{o} sample rule; more text", "tau_hat": 0.02}
         for o in fig._SQ2T_OUTCOMES])
     inputs["summary"] = str(tmp_path / "summary.csv")
     summary.to_csv(inputs["summary"], index=False)

@@ -153,9 +153,8 @@ APPENDIX_THRESHOLD: float = CHOI_REFERENCE
 APPENDIX_PERCENTILES: tuple[int, ...] = (10, 25, 50, 75, 90, 95, 99)
 
 # A robustness estimate is quantitatively sensitive when it moves the appendix
-# measure by more than this share of the primary estimate. Fixed in advance and
-# equal to 09b's STABILITY_TOLERANCE_REL, so both call one movement by one name.
-SENSITIVITY_TOLERANCE_REL_PERCENT: float = 10.0
+# measure by more than this share of its reference; the same tolerance as 09b.
+SENSITIVITY_TOLERANCE_REL_PERCENT: float = 100.0 * core.STABILITY_TOLERANCE_REL
 
 # --- inputs ----------------------------------------------------------------
 # The single extension point for the income basis. The appendix reads the tract
@@ -341,7 +340,7 @@ OUT_A05 = "a05_choi_appendix_summary.csv"
 # by set_basis_from_primary_manifest() before any table is built.
 APPENDIX_SAMPLE_NOTE: str = (
     ". This is the primary SQ1 sample, read from the shared fiar_tract files rather "
-    "than rebuilt")
+    "than rebuilt.")
 SAMPLE_DEFINITION: str | None = None
 
 # The two definitions compared in section A. Only the premium statistic differs.
@@ -352,7 +351,6 @@ DEFINITIONS: tuple[tuple[str, str, str, str], ...] = (
      core.FIAR_DEF_CHOI, core.FIAR_NUMERATOR_PHRASE[core.FIAR_DEF_CHOI]),
 )
 
-INCOME_DENOMINATOR: str = "ACS 5-year B19013 tract median household income"
 AGGREGATION: str = "equally-weighted median across retained tracts"
 
 REPORT_MODES = ("summary", "full", "debug")
@@ -635,7 +633,7 @@ def assert_identical_samples(df: pd.DataFrame, year: int,
     })
     if only_cbo or only_choi:
         raise ValueError(
-            f"[{year}] the CBO and Choi analogs would be computed on DIFFERENT tract "
+            f"[{year}] the CBO and Choi analogs would be computed on different tract "
             f"sets ({len(only_cbo):,} CBO-only, {len(only_choi):,} Choi-only). The "
             "definition comparison would then confound the premium statistic with a "
             "sample difference. Refusing to report it.")
@@ -721,7 +719,7 @@ def load_robustness(base_dir: str, warnings: list[str]) -> dict[str, object]:
             warnings.append(
                 f"{name} does not carry the mean-premium analog columns "
                 f"{sorted(needed - set(df.columns))}; its appendix row is omitted. "
-                "This 09b output predates the 2026-07-27 column rename — re-run 09b.")
+                "This 09b output lacks the mean-premium analog columns; re-run 09b.")
             continue
         tables[name] = df
         hashes[os.path.join(ROBUSTNESS_DIR, name).replace(os.sep, "/")] = \
@@ -747,11 +745,11 @@ def assert_upstream_unchanged(hashes: dict[str, str], base_dir: str) -> None:
     for rel, digest in hashes.items():
         path = os.path.join(base_dir, rel.replace("/", os.sep))
         if not os.path.exists(path):
-            raise RuntimeError(f"UPSTREAM FILE DISAPPEARED during the appendix run: {rel}")
+            raise RuntimeError(f"Upstream file disappeared during the appendix run: {rel}")
         now = core_io.sha256_file(path)
         if now != digest:
             raise RuntimeError(
-                f"UPSTREAM OUTPUT MODIFIED: {rel} changed during the appendix run "
+                f"Upstream output modified: {rel} changed during the appendix run "
                 f"({digest[:12]} -> {now[:12]}). 09d must never write an upstream file.")
 
 
@@ -776,7 +774,9 @@ def assert_appendix_only(written: list[str],
     """
     allowed = ((APPENDIX_DIR.replace(os.sep, "/"), LOG_PATH.replace(os.sep, "/"))
                if outputs is None else (outputs.dir_rel, outputs.log_rel))
-    stray = [p for p in written if not p.startswith(allowed)]
+    allowed_dir, allowed_log = allowed
+    stray = [p for p in written
+             if not (p in (allowed_dir, allowed_log) or p.startswith(allowed_dir + "/"))]
     if stray:
         raise RuntimeError(
             f"Appendix run wrote outside {allowed[0]}: {stray}")
@@ -829,6 +829,20 @@ def reconcile_with_primary(primary: dict[str, object], df: pd.DataFrame,
 # 4  SECTION A — DEFINITION COMPARISON
 # =============================================================
 
+def _income_denominator() -> str:
+    """Return the denominator's name for table a01, built from BASIS.
+
+    Notes
+    -----
+    BASIS is set by set_basis_from_primary_manifest before any table is
+    built, so the name follows the recorded basis rather than a literal.
+    For B19013 it reads "ACS 5-year B19013 tract median household income".
+    """
+    if BASIS is None:
+        raise RuntimeError("BASIS is unset; call set_basis_from_primary_manifest first.")
+    return f"ACS 5-year {BASIS.acs_table} {BASIS.fiar_denominator_phrase}"
+
+
 def build_definition_comparison(df_by_year: dict[int, pd.DataFrame]) -> pd.DataFrame:
     """Build table a01: both FIAR definitions per year on one sample.
 
@@ -860,7 +874,7 @@ def build_definition_comparison(df_by_year: dict[int, pd.DataFrame]) -> pd.DataF
                 "fiar_column": column,
                 "fiar_formula": core.fiar_formula(column, BASIS),
                 "premium_statistic": premium_stat,
-                "income_denominator": INCOME_DENOMINATOR,
+                "income_denominator": _income_denominator(),
                 "weighting": core.WEIGHT_EQUAL,
                 "aggregation": AGGREGATION,
                 "estimate": estimate,
@@ -1096,14 +1110,14 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
         f"share_above_{APPENDIX_THRESHOLD:g}",
         core.weighted_share_above(values, w_equal, APPENDIX_THRESHOLD),
         core.WEIGHT_EQUAL, "share of retained tracts",
-        f"share of retained TRACTS whose {GL.label('fiar_mean_def')} exceeds the 1% "
+        f"share of retained tracts whose {GL.label('fiar_mean_def')} exceeds the 1% "
         "reference; not a share of households"))
 
     rows.append(_row(
         f"share_above_{APPENDIX_THRESHOLD:g}",
         core.weighted_share_above(values, w_policy, APPENDIX_THRESHOLD),
         core.WEIGHT_POLICY, "share of retained policies",
-        "policy-weighted EXPOSURE share: the share of retained in-force policies "
+        "policy-weighted exposure share: the share of retained in-force policies "
         f"located in tracts whose {GL.label('fiar_mean_def')} exceeds the 1% "
         "reference; not a share of households"))
 
@@ -1117,25 +1131,31 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
 def _a04_specs() -> list[tuple[str, str, str, str, str, str]]:
     """List the three 09b checks that table a04 reports, with their prose."""
     specs = [
-        # ROB2a, not ROB2: 09b reports the no-contents check as a
-        # decomposition, and ROB2a is its no-contents-policies row.
+        # ROB2a against ROB2b: both are computed on the fixed tract set T,
+        # so the row isolates the policy composition (no-contents policies
+        # instead of all policies). The selection of T itself is 09b's
+        # ROB2b-primary row and is not a premium-definition check.
         (ROB_NO_CONTENTS, "ROB2a", GL.label("rob_ROB2a"),
-         "policies: no-contents only, on the fixed tract set T",
-         "premium definition (total policyCost), income definition, policy floor, "
-         f"{GL.label('FIAR', False)} formulas, aggregation",
-         "selected subsample: the difference reflects premium composition AND "
-         "household selection, and does not identify a contents-premium amount"),
+         "policies: no-contents policies instead of all policies, both on the "
+         "fixed tract set T",
+         "tract set (T), premium definition (total policyCost), income definition, "
+         f"policy floor, {GL.label('FIAR', False)} formulas, aggregation",
+         "the reference is ROB2b (all policies on T), not the full primary sample; "
+         "the selection of T itself moves the measure as well and is reported by "
+         "09b as ROB2b-primary. Households without contents cover are a "
+         "self-selected group, so the difference does not identify a "
+         "contents-premium amount"),
         (ROB_POLICY_FLOOR, "ROB3", GL.label("rob_ROB3"),
          "minimum in-force policies per retained tract: 10 -> 25",
-         "matching, ACS vintage, cross-year rescue, vintage crosswalk rescue, "
+         "matching, ACS vintage, cross-year retention, vintage crosswalk rescue, "
          "FIAR formulas, aggregation",
          "a stricter floor changes which tracts qualify, so this compares two "
          "different tract universes rather than two estimates of one"),
         (ROB_POLICY_FLOOR, "ROB3b", GL.label("rob_ROB3b"),
-         "cross-year rescue and vintage crosswalk rescue switched off, floor "
+         "cross-year retention and vintage crosswalk rescue switched off, floor "
          "held at 10",
          "minimum-policy floor, matching, ACS vintage, FIAR formulas, aggregation",
-         "isolates the rescue rules; reported separately from the floor check "
+         "isolates the retention and rescue rules; reported separately from the floor check "
          "because it changes a different assumption"),
     ]
     return specs
@@ -1143,10 +1163,22 @@ def _a04_specs() -> list[tuple[str, str, str, str, str, str]]:
 
 def _a04_check_row(
     rows: list[dict[str, object]], r: pd.Series, filename: str, rid: str, label: str,
-    changed: str, held: str, limitation: str,
+    changed: str, held: str, limitation: str, reference: pd.Series | None = None,
 ) -> None:
-    """Append one check's a04 row built from 09b's two stored estimates."""
-    p_est = float(r["fiar_mean_analog_primary"])
+    """Append one check's a04 row built from 09b's two stored estimates.
+
+    Notes
+    -----
+    The reference estimate is 09b's full-sample primary, except where a
+    reference row is given: ROB2a is compared with ROB2b, its all-policies
+    counterpart on the same tract set T.
+    """
+    if reference is None:
+        p_est = float(r["fiar_mean_analog_primary"])
+        reference_label = "full primary sample"
+    else:
+        p_est = float(reference["fiar_mean_analog_robust"])
+        reference_label = f"{reference['robustness_id']}: all policies on T"
     r_est = float(r["fiar_mean_analog_robust"])
     abs_d = r_est - p_est
     rel_d = 100.0 * abs_d / p_est if p_est else float("nan")
@@ -1156,11 +1188,11 @@ def _a04_check_row(
     reading_changed = bool(p_above != r_above)
 
     interpretation = (
-        f"Changing {changed} moves the {GL.label('premium_mean', False)} measure from "
-        f"{100 * p_est:.2f}% to {100 * r_est:.2f}% "
+        f"Under {rid} ({label}), the {GL.label('premium_mean', False)} measure moves "
+        f"from {100 * p_est:.2f}% ({reference_label}) to {100 * r_est:.2f}% "
         f"({100 * abs_d:+.2f} {GL.PP}, {rel_d:+.1f}%). Its position "
         f"relative to the 1% reference "
-        f"{'CHANGES' if reading_changed else 'does not change'} "
+        f"{'changes' if reading_changed else 'does not change'} "
         f"({'above' if p_above else 'at or below'} -> "
         f"{'above' if r_above else 'at or below'}).")
     core.assert_no_prohibited_wording(interpretation, f"a04 {rid}")
@@ -1171,6 +1203,7 @@ def _a04_check_row(
         "assumption_changed": changed,
         "assumptions_held_constant": held,
         "year": PRIMARY_YEAR,
+        "reference": reference_label,
         "primary_estimate": p_est,
         "robustness_estimate": r_est,
         "primary_estimate_percent": 100.0 * p_est,
@@ -1181,8 +1214,9 @@ def _a04_check_row(
         "primary_above_1pct": p_above,
         "robustness_above_1pct": r_above,
         "qualitative_reading_changed": reading_changed,
-        "n_tracts": int(r.get("n_tracts_robust", -1)),
-        "n_policies": int(r.get("n_policies_robust", -1)),
+        # 09b writes the counts as n_tracts_robust (r03) or n_tracts (r02).
+        "n_tracts": int(r.get("n_tracts_robust", r.get("n_tracts", -1))),
+        "n_policies": int(r.get("n_policies_robust", r.get("n_policies", -1))),
         "interpretation": interpretation,
         "limitation": limitation,
         "source_output_file": os.path.join(ROBUSTNESS_DIR, filename).replace(os.sep, "/"),
@@ -1201,6 +1235,7 @@ def _a04_rob1_row(rows: list[dict[str, object]]) -> None:
         "assumption_changed": "income denominator: ACS 5-year -> ACS 1-year",
         "assumptions_held_constant": "not applicable — check not included",
         "year": PRIMARY_YEAR,
+        "reference": "",
         "primary_estimate": float("nan"),
         "robustness_estimate": float("nan"),
         "primary_estimate_percent": float("nan"),
@@ -1229,7 +1264,9 @@ def build_robustness_summary(
 
     Every estimate is read from a CSV 09b wrote; the function selects the
     primary-year rows and derives only the differences and the above or
-    below 1% readings. ROB1 gets a not-applicable row.
+    below 1% readings. ROB2a is read against ROB2b (both on the tract set
+    T), the other checks against the full-sample primary. ROB1 gets a
+    not-applicable row.
 
     Parameters
     ----------
@@ -1258,8 +1295,17 @@ def build_robustness_summary(
                             "that appendix row is omitted.")
             continue
         r = sel.iloc[0]
+        reference = None
+        if rid == "ROB2a":
+            ref = df[(df["robustness_id"] == "ROB2b") & (df["year"] == PRIMARY_YEAR)]
+            if ref.empty:
+                warnings.append(f"{filename} carries no ROB2b row for {PRIMARY_YEAR}; "
+                                "the ROB2a row is omitted.")
+                continue
+            reference = ref.iloc[0]
 
-        _a04_check_row(rows, r, filename, rid, label, changed, held, limitation)
+        _a04_check_row(rows, r, filename, rid, label, changed, held, limitation,
+                       reference)
 
     _a04_rob1_row(rows)
 
@@ -1365,21 +1411,40 @@ def _conclusion_text(
     return conclusion, stability
 
 
-def _conclusion_relation(inside: bool, estimate: float) -> str:
+def _conclusion_relation(inside: bool, estimate: float, primary_direction: str) -> str:
     """Return how the measure relates to the primary descriptive finding.
 
-    The permitted phrases are "consistent with", "not clearly
-    distinguishable from" and "not consistent with", never "supports H1".
+    Notes
+    -----
+    The measure is consistent with the finding when its direction relative
+    to the 1% reference equals `primary_direction`, the direction of the
+    CBO row in 09's benchmark table. The permitted phrases are "consistent
+    with", "not clearly distinguishable from" and "not consistent with",
+    never "supports H1".
     """
-    relation = ("not clearly distinguishable from" if inside
-                else "consistent with" if estimate > CHOI_REFERENCE
-                else "not consistent with")
-    return relation
+    if inside:
+        return "not clearly distinguishable from"
+    if core.benchmark_direction(estimate, CHOI_REFERENCE) == primary_direction:
+        return "consistent with"
+    return "not consistent with"
+
+
+def _primary_direction(primary: dict[str, object]) -> str:
+    """Return the direction of the CBO row of 09's benchmark table.
+
+    Notes
+    -----
+    The value is "above", "below" or "equal", as core.benchmark_direction
+    wrote it in 09.
+    """
+    bench: pd.DataFrame = primary["tables"][PRIMARY_BENCHMARK]      # type: ignore[index]
+    return str(bench[bench["benchmark_id"] == "CBO"].iloc[0]["direction"])
 
 
 def derive_conclusion(
     df_bench: pd.DataFrame,
     df_rob: pd.DataFrame,
+    primary_direction: str,
     sensitivity_tolerance_rel: float = SENSITIVITY_TOLERANCE_REL_PERCENT,
 ) -> dict[str, object]:
     """Select the appendix conclusion mechanically from the stored values.
@@ -1392,6 +1457,9 @@ def derive_conclusion(
         Table a02.
     df_rob : pandas.DataFrame
         Table a04.
+    primary_direction : str
+        Direction of 09's primary (CBO) finding relative to its benchmark:
+        "above", "below" or "equal".
     sensitivity_tolerance_rel : float, default SENSITIVITY_TOLERANCE_REL_PERCENT
         Relative tolerance in percent.
 
@@ -1419,7 +1487,7 @@ def derive_conclusion(
     conclusion, stability = _conclusion_text(
         category, estimate, ci_lo, ci_hi, n_assessed, any_flip, max_rel,
         sensitivity_tolerance_rel)
-    relation = _conclusion_relation(inside, estimate)
+    relation = _conclusion_relation(inside, estimate, primary_direction)
 
     return {
         "category": category,
@@ -1529,7 +1597,7 @@ def _report_main_result(b: pd.Series) -> None:
     print(f"   Tracts     : {int(b['n_tracts']):,}")
     print(f"   Policies   : {int(b['n_policies']):,}")
     print(f"   Estimate   : {float(b['estimate_percent']):.2f}%")
-    print(f"   95% CI     : [{float(b['ci_low_percent']):.2f}%, "
+    print(f"   95 % CI    : [{float(b['ci_low_percent']):.2f}%, "
           f"{float(b['ci_high_percent']):.2f}%]")
     print(f"   Difference : {float(b['difference_percentage_points']):+.2f} percentage "
           f"points {b['direction']} {100 * CHOI_REFERENCE:.2f}% "
@@ -1567,9 +1635,9 @@ def _report_distribution(df_dist: pd.DataFrame) -> None:
     p50 = float(df_dist[df_dist["statistic"] == "P50"]["estimate"].iloc[0])
     p90 = float(df_dist[df_dist["statistic"] == "P90"]["estimate"].iloc[0])
     print(f"   Equal-tract share above {100 * CHOI_REFERENCE:.0f}% : {core.format_pct(eq, 1)}"
-          f"   (share of retained TRACTS)")
+          f"   (share of retained tracts)")
     print(f"   Policy-weighted share      : {core.format_pct(pw, 1)}"
-          f"   (share of retained POLICIES in such tracts)")
+          f"   (share of retained policies in such tracts)")
     print(f"   Median tract {core.format_pct(p50)}, P90 {core.format_pct(p90)}")
     print("   These are two different quantities; neither is a share of individual")
     print("   households, because FIAR_mean has a tract-average numerator and a")
@@ -1581,7 +1649,7 @@ def _report_robustness(df_rob: pd.DataFrame, conclusion: dict[str, object]) -> N
     print("\n5. Robustness synthesis (read from 09b; nothing recomputed here)")
     labels = {
         "ROB1":  "ACS income vintage   ",
-        "ROB2a": "No-contents subsample",
+        "ROB2a": "No-contents within T ",
         "ROB3":  "Minimum-policy floor ",
         "ROB3b": "Rescue rules removed ",
     }
@@ -1594,7 +1662,7 @@ def _report_robustness(df_rob: pd.DataFrame, conclusion: dict[str, object]) -> N
         if pd.isna(r["qualitative_reading_changed"]):
             print(f"   {labels[rid]}: not applicable")
             continue
-        verdict = "CHANGED" if bool(r["qualitative_reading_changed"]) else "held"
+        verdict = "changed" if bool(r["qualitative_reading_changed"]) else "held"
         print(f"   {labels[rid]}: {verdict:<7} "
               f"({float(r['primary_estimate_percent']):.2f}% -> "
               f"{float(r['robustness_estimate_percent']):.2f}%, "
@@ -1610,7 +1678,7 @@ def _report_conclusion(conclusion: dict[str, object]) -> None:
         print(f"   {line}")
     print("\n   Relative to the primary descriptive burden finding, this measure is")
     print(f"   {conclusion['relation_to_primary_finding']} it.")
-    print("   This appendix states NO H1 verdict. The H1 verdict is owned by")
+    print("   This appendix states no H1 verdict. The H1 verdict is owned by")
     print("   09_SQ1_national.py and rests on the CBO (2017) comparison alone.")
 
 
@@ -1801,7 +1869,7 @@ def write_manifest(
             "bootstrap_draws_requested": int(b["bootstrap_draws_requested"]),
             "bootstrap_draws_valid": int(b["bootstrap_draws_valid"]),
             "seed": RANDOM_SEED,
-            "interval": "95% percentile bootstrap",
+            "interval": "95 % percentile bootstrap",
             "p_values": ("not reported: an ordinary bootstrap is centred on the "
                          "observed estimate, not on the null, so the share of draws "
                          "beyond the reference is not a valid p-value"),
@@ -1866,9 +1934,14 @@ def _resolve_run_dirs(output_dir: str | None) -> tuple[str, str, AppendixOutputs
 
 def _load_and_validate(
     proc_dir: str, base_dir: str, warnings: list[str], validation: list[dict[str, object]],
-) -> tuple[dict[int, pd.DataFrame], dict[str, str], list[str], dict[str, object],
-           dict[str, object]]:
-    """Load, validate and hash every upstream input of the appendix."""
+) -> tuple[dict[int, pd.DataFrame], dict[str, str], list[str], str, dict[str, object]]:
+    """Load, validate and hash every upstream input of the appendix.
+
+    Notes
+    -----
+    Of the primary tables, only the direction of 09's CBO row is returned;
+    the tables are otherwise used here for reconciliation and hashing.
+    """
     df_by_year: dict[int, pd.DataFrame] = {}
     input_hashes: dict[str, str] = {}
     input_paths_abs: list[str] = []
@@ -1886,11 +1959,13 @@ def _load_and_validate(
 
     input_hashes.update(primary["hashes"])        # type: ignore[arg-type]
     input_hashes.update(robustness["hashes"])     # type: ignore[arg-type]
-    return df_by_year, input_hashes, input_paths_abs, primary, robustness
+    return (df_by_year, input_hashes, input_paths_abs, _primary_direction(primary),
+            robustness)
 
 
 def _build_tables(
     df_by_year: dict[int, pd.DataFrame], robustness: dict[str, object], warnings: list[str],
+    primary_direction: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, object],
            pd.DataFrame]:
     """Build the five appendix tables and the conclusion."""
@@ -1898,7 +1973,7 @@ def _build_tables(
     df_bench   = build_benchmark_comparison(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
     df_dist    = build_distribution(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
     df_rob     = build_robustness_summary(robustness, warnings)
-    conclusion = derive_conclusion(df_bench, df_rob)
+    conclusion = derive_conclusion(df_bench, df_rob, primary_direction)
     df_summary = build_appendix_summary(df_bench, conclusion)
     return df_def, df_bench, df_dist, df_rob, conclusion, df_summary
 
@@ -1999,10 +2074,10 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
             f"CHOI_REFERENCE is {CHOI_REFERENCE!r}, expected 0.0100. The appendix "
             "reference value may only change with a documented new source.")
 
-    df_by_year, input_hashes, input_paths_abs, primary, robustness = _load_and_validate(
-        proc_dir, base_dir, warnings, validation)
+    (df_by_year, input_hashes, input_paths_abs, primary_direction,
+     robustness) = _load_and_validate(proc_dir, base_dir, warnings, validation)
     df_def, df_bench, df_dist, df_rob, conclusion, df_summary = _build_tables(
-        df_by_year, robustness, warnings)
+        df_by_year, robustness, warnings, primary_direction)
     _screen_generated_text(df_def, df_bench, df_dist, df_rob, df_summary)
     _write_tables(df_def, df_bench, df_dist, df_rob, df_summary, appendix_dir, written,
                   base_dir)

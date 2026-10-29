@@ -331,10 +331,12 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
     # stdout defaults to cp1252 and the run dies on the encode, not on the data.
     env["PYTHONIOENCODING"] = "utf-8"
     for script in scripts:
-        # --allow-dirty goes to every script that accepts it: the temporary
-        # root is not a git checkout, and the run produces no thesis artefact.
+        # --allow-dirty goes to every script here that accepts it (07, 09, 09b,
+        # 09d, 09e): the temporary root is not a git checkout, and the run
+        # produces no thesis artefact. Without the flag the clean-tree check
+        # would still pass, because outside git the tree state is unknown.
         cmd = [sys.executable, os.path.join("src", script)]
-        if script.startswith(("09_", "09b_", "09c_", "09d_", "09e_")):
+        if script.startswith(("07_", "09_", "09b_", "09d_", "09e_")):
             cmd.append("--allow-dirty")
         proc = subprocess.run(
             cmd, cwd=root, env=env, capture_output=True, text=True,
@@ -659,10 +661,9 @@ class TestCountingUnitSelfDescription:
         assert "p. 18" in source, (
             "the CBO median is on p. 18; the source string must say so")
         assert "pp. 19-21" not in source, (
-            "the page RANGE is superseded. It was the honest citation only while "
-            "the per-fact pages were unverified; they are now recorded, and "
-            "reintroducing the range would hide a known page behind an unknown "
-            "one. See docs/decisions_sq1.md, D5.")
+            "the source string cites a page range; each fact has its own recorded "
+            "page, and a range would hide a known page behind an unknown one. "
+            "See docs/decisions_sq1.md, D5.")
         # The value itself must equal the constant.
         assert float(row["benchmark_value"]) == core.CBO_BENCHMARK
 

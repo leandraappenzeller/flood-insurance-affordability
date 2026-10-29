@@ -71,8 +71,8 @@ def test_summary_records_that_no_correction_is_applied():
 def test_alpha_comparison_uses_the_raw_p(tr):
     """Check both support flags against the raw p-values and alpha.
 
-    CER's existence p is below alpha raw and above it under Holm, so the
-    frozen numbers distinguish the two rules.
+    CER's one-sided slope p (0.0185) is below alpha raw and above it under
+    Holm, so the frozen numbers distinguish the two rules.
     """
     p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
     if not os.path.exists(p):
@@ -121,13 +121,12 @@ def test_the_floor_binds_on_the_real_samples(tr):
 
     The floor is the only admissibility rule, so it must bind on real data.
     """
-    import pandas as _pd
     # The FIAR/bivariate CDI cell.
     panel = os.path.join(REPO_ROOT, "data", "processed",
                          "threshold_h3_panel_CDI_FIAR_bivariate.parquet")
     if not os.path.exists(panel):
         pytest.skip("frozen CDI panel absent")
-    q = _pd.read_parquet(panel)["fiar"].to_numpy(dtype=float)
+    q = pd.read_parquet(panel)["fiar"].to_numpy(dtype=float)
     floored = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
     unfloored = tr.build_threshold_grid(q, None, 0.0)
     assert 0 < len(floored) < len(unfloored)
@@ -154,9 +153,12 @@ def test_legacy_variant_row_exists():
 def test_legacy_row_carries_full_precision_eta():
     """Check that the legacy row stores eta_hat_sq at full precision.
 
-    A rounded value would hide a precision loss in 10b.
+    A rounded value would hide a precision loss in 10b. The stored string
+    must carry at least 15 significant digits, as Python's shortest
+    round-trip repr of a computed float does.
     """
     import csv as _csv
+    from decimal import Decimal
     p = os.path.join(SQ2_ROBUSTNESS_DIR, "threshold_h3_robustness.csv")
     if not os.path.exists(p):
         pytest.skip("robustness table absent")
@@ -166,4 +168,6 @@ def test_legacy_row_carries_full_precision_eta():
     for r in rows:
         eta = r["eta_hat_sq"]
         if eta and eta.lower() not in ("nan", ""):
-            assert float(eta) == float(repr(float(eta))), f"{r['outcome']}: eta not round-trippable"
+            n_digits = len(Decimal(eta).as_tuple().digits)
+            assert n_digits >= 15, (
+                f"{r['outcome']}: eta_hat_sq {eta!r} has {n_digits} significant digits")

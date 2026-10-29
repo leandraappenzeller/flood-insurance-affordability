@@ -10,11 +10,11 @@ Notes
 -----
 The verdict tests enumerate all 2^5 inputs of the pure verdict function,
 because real estimates might never produce the case the fifth verdict
-exists for (slope up, beta_above <= 0). The jump test is a mutation test:
-it drives the jump p across its whole range on the tracked rows of
-output/tables/sq2/primary/threshold_h3_summary.csv and asserts that the
-verdict does not move. Tests that read that table are skipped when it is
-absent.
+exists for (slope up, beta_above <= 0). On the tracked rows of
+output/tables/sq2/primary/threshold_h3_summary.csv, the verdict must
+follow from the five flags alone. That the verdict function cannot see
+the jump is checked by its signature in tests/test_sq2_method_lock.py.
+Tests that read the table are skipped when it is absent.
 """
 
 from __future__ import annotations
@@ -133,27 +133,20 @@ def test_support_requires_both_components(tr):
 # =============================================================
 
 
-@pytest.mark.parametrize("jump_p", [0.0, 1e-12, 0.0001, 0.01, 0.049, 0.05, 0.5, 0.95, 1.0])
-def test_verdict_is_invariant_to_the_jump_p(tr, summary, jump_p):
-    """Check that the verdict of every real row ignores the jump statistics."""
+def test_tracked_verdicts_follow_from_the_five_flags(tr, summary):
+    """Check that each tracked verdict is the rule applied to its row's five flags.
+
+    The verdict function takes no jump argument (tests/test_sq2_method_lock.py),
+    so a verdict that matches these flags owes nothing to the jump test.
+    """
     for _, row in summary.iterrows():
-        r = dict(row)
-        before = tr.assign_h3_verdict(
-            estimation_ok=bool(r["estimation_ok"]),
-            identification_ok=not bool(r.get("weak_identification_hard", False)),
-            existence_supported=bool(r["threshold_supported"]),
-            beta_above_supported=bool(r["beta_above_supported"]),
-            slope_increase_supported=bool(r["slope_increase_supported"]))
-        r["level_jump_p_one_sided_jumpspec"] = jump_p
-        r["estimated_level_discontinuity"] = 999.0
-        r["level_jump_z_jumpspec"] = 42.0
-        after = tr.assign_h3_verdict(
-            estimation_ok=bool(r["estimation_ok"]),
-            identification_ok=not bool(r.get("weak_identification_hard", False)),
-            existence_supported=bool(r["threshold_supported"]),
-            beta_above_supported=bool(r["beta_above_supported"]),
-            slope_increase_supported=bool(r["slope_increase_supported"]))
-        assert before == after == row["outcome_h3_verdict"]
+        verdict = tr.assign_h3_verdict(
+            estimation_ok=bool(row["estimation_ok"]),
+            identification_ok=not bool(row.get("weak_identification_hard", False)),
+            existence_supported=bool(row["threshold_supported"]),
+            beta_above_supported=bool(row["beta_above_supported"]),
+            slope_increase_supported=bool(row["slope_increase_supported"]))
+        assert verdict == row["outcome_h3_verdict"]
 
 
 def test_the_jump_delta_method_vector_is_right(tr):
@@ -186,5 +179,5 @@ def test_controlled_rows_report_no_jump(summary):
     assert len(controlled) and len(bivariate)
     assert controlled["level_jump_p_one_sided_jumpspec"].isna().all()
     assert controlled["level_jump_se_jumpspec"].isna().all()
-    assert controlled["level_jump_note"].str.contains("NOT COMPUTED").all()
+    assert controlled["level_jump_note"].str.contains("not computed", case=False).all()
     assert bivariate["level_jump_p_one_sided_jumpspec"].notna().all()

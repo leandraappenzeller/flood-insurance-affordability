@@ -12,8 +12,8 @@ Notes
 -----
 Synthetic data, with 10b._variant_estimate monkeypatched, except
 TestH3PanelIsBuilding, which reads the DII H3 panel, 07b's unit panel and
-the H3 summary and is skipped when they are absent or older than the
-building-deductible DII.
+the H3 summary and is skipped when they are absent or when the summary's
+DII estimand is not the building deductible change.
 """
 
 import importlib.util
@@ -179,7 +179,7 @@ class TestRobustnessBattery:
         assert calls.count("DII") == 6
         assert calls.count("DII_combined") == 1
 
-    def test_the_variant_order_appends_the_new_variant_last(self, battery) -> None:
+    def test_the_variant_order_and_row_count(self, battery) -> None:
         frame, _ = battery
         assert list(dict.fromkeys(frame["variant"])) == [
             "primary", "choi_fiar", "regime_floor_0.025", "regime_floor_0.10",
@@ -240,8 +240,7 @@ class TestH3PanelIsBuilding:
     """Check the written DII panel against 07b's building deductible change.
 
     The test is skipped while the summary's DII realised_estimand does not
-    name the building deductible, i.e. for artefacts written before the
-    building-deductible DII.
+    name the building deductible; re-running 10 writes artefacts that do.
     """
 
     def test_panel_outcome_equals_the_building_change(self) -> None:
@@ -256,7 +255,8 @@ class TestH3PanelIsBuilding:
         s = pd.read_csv(summary)
         est = s.loc[s["outcome"] == "DII", "realised_estimand"].iloc[0]
         if "building deductible" not in est:
-            pytest.skip("the H3 artefacts predate SQ2-DED (run 10)")
+            pytest.skip("the summary's DII estimand is not the building deductible; "
+                        "re-run 10")
         panel = pd.read_parquet(panel_p, columns=["unit_id", "outcome_value"])
         up = pd.read_parquet(unit_p, columns=["unit_id", "mean_deductible_building_y0",
                                               "mean_deductible_building_y1"])

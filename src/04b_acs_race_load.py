@@ -11,8 +11,12 @@ Run::
 
     python src/04b_acs_race_load.py [--allow-dirty] [--force]
 
-The Census API key is CENSUS_API_KEY in the gitignored config.py; the
-stage passes it to the API client and never prints or writes it.
+The stage runs on the primary run only and refuses a pass, because the
+pass's second year has no ACS vintage of its own (04's
+ACS_DENOMINATOR_REUSE). It declares no file input, so --force is accepted
+for a uniform command line and changes nothing. The Census API key is
+CENSUS_API_KEY in the gitignored config.py; the stage passes it to the API
+client and never prints or writes it.
 
 B03002 is a separate stage, not a ninth table in 04, because 04 feeds 06,
 which defines the tract universe for SQ1-SQ3; re-running both for a
@@ -31,7 +35,7 @@ transparency only.
 
 Inputs:
 
-No file of the repository tree.
+No tracked file.
 
 The Census API (api.census.gov): B03002, and B01001 for the denominator
 cross-check.
@@ -46,8 +50,8 @@ data/raw/acs_B03002_<year>.parquet
     Read by no stage (inspection file).
 output/tables/provenance/acs_race_load_manifest.json
 
-The manifest lists the two raw pulls among the outputs from the stage's
-next run on. Log output/logs/acs_race_load.log.
+The committed manifest predates the raw-pull listing; a re-run adds the
+two raw pulls to its outputs. Log output/logs/acs_race_load.log.
 """
 
 # #####################################################################
@@ -66,9 +70,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import core_io
 
-# YEARS comes from the run context, not from config, so a pass runs on its own
-# pair. With FIA_PAIR unset it equals config.YEARS, values and list type, so
-# the primary run is unchanged (core_io.PAIR_YEARS).
+# YEARS comes from the run context. main() refuses a pass, so whenever the
+# stage runs it equals config.YEARS, values and list type (core_io.PAIR_YEARS).
 YEARS = list(core_io.run_context().years)
 
 import pandas as pd
@@ -200,26 +203,35 @@ def download_table(c: Census, table_def: dict[str, Any], table_id: str,
     Raises
     ------
     RuntimeError
-        If no state returned data.
+        If any state returned no data.
 
     Notes
     -----
-    The function delegates to 04's fetch_state_table, so the request shape,
-    the FIPS construction and the failure handling (log the state, keep
-    going) match 04's tables.
+    The function delegates to 04's fetch_state_table, so the request shape
+    and the FIPS construction match 04's tables. A state without data
+    stops the stage, whereas 04 can save a table without it
+    (--allow-missing-states): validate_race_panel checks shares per tract,
+    not state coverage, so a panel without a state would pass it.
     """
     acs_vintage = _acs.acs_vintage_for(analysis_year)
     print(f"\nLoading {table_id} ({table_def['description']}) "
           f"— ACS {acs_vintage} — analysis year {analysis_year}")
 
-    frames = [df for state in _acs.ALL_STATES
-              if (df := _acs.fetch_state_table(
-                  c.acs5, state, table_def, analysis_year, acs_vintage)) is not None]
-    if not frames:
+    frames: list[pd.DataFrame] = []
+    missing: list[str] = []
+    for state in _acs.ALL_STATES:
+        df_state = _acs.fetch_state_table(c.acs5, state, table_def, analysis_year,
+                                          acs_vintage)
+        if df_state is None:
+            missing.append(state.abbr)
+        else:
+            frames.append(df_state)
+    if missing:
         raise RuntimeError(
-            f"No data collected for {table_id} {analysis_year}. This stage "
-            "raises rather than skipping the save: a partial race panel would "
-            "silently narrow the H6 extension sample.")
+            f"{table_id} {analysis_year}: {len(missing)} of {len(_acs.ALL_STATES)} "
+            f"states returned no data ({', '.join(missing)}). The stage saves "
+            "nothing: a partial race panel would silently narrow the H6 sample. "
+            "Re-run; the Census API failure is usually transient.")
 
     df = pd.concat(frames, ignore_index=True)
     df = _acs.convert_numeric_columns(df)
@@ -334,7 +346,7 @@ def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
         "denominator_check_pct": df.attrs.get("denominator_check_pct"),
     }
 
-    print("\n  S33 composition validation")
+    print("\n  Race composition validation")
     for k, v in rep.items():
         print(f"    {k:<34} {v}")
 
@@ -343,7 +355,7 @@ def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
     # That is an inconsistency, not a rounding artefact, so nothing is clipped.
     if rep["n_negative_other_count"]:
         raise AssertionError(
-            f"{rep['n_negative_other_count']} tracts have a NEGATIVE residual "
+            f"{rep['n_negative_other_count']} tracts have a negative residual "
             "Other count. White + Black + Hispanic + Asian exceeds B03002_001, "
             "so at least one variable is not the group its label claims. This "
             "is not clipped: fix the variable mapping.")
@@ -369,17 +381,19 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         Run even though the git working tree is dirty; the manifest records
         it.
     force : bool, default False
-        Run even though a declared input is older than what it was derived
-        from; the manifest records the overridden inputs.
+        Accepted for the shared command line; changes nothing, because the
+        stage declares no file input.
 
     Notes
     -----
+    The function refuses a pass before it downloads anything.
     For each year the function downloads B03002 and B01001 into data/raw/,
     builds and validates the tract panel, and writes
     data/processed/acs_race_<year>.parquet under the run root. The manifest
     lists the raw pulls among the outputs.
     """
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
+    core_io.require_primary_run("04b_acs_race_load")
     _started = time.time()
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                               "04b_acs_race_load.py")
@@ -434,7 +448,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         stale_inputs=_stale,
         extra={
             "role": ("ACS B03002 race/ethnicity panel for the H6 supporting "
-                     "equity extension; ADDITIVE — modifies no canonical file"),
+                     "equity extension; adds new files only and changes no file "
+                     "of 04 or 06"),
             "declared_inputs": _declared,
             "config": {
                 "table": "B03002",
@@ -460,8 +475,12 @@ if __name__ == "__main__":
     _parser.add_argument("--allow-dirty", action="store_true",
                          help="run even though the git working tree is dirty.")
     _parser.add_argument("--force", action="store_true",
-                         help="run even though a declared input is stale.")
+                         help="accepted for a uniform command line; this stage declares "
+                              "no file inputs, so no input can be stale and the flag "
+                              "changes nothing.")
     _args = _parser.parse_args()
+    # Before the log opens, so a refused pass leaves no log behind.
+    core_io.require_primary_run("04b_acs_race_load")
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]

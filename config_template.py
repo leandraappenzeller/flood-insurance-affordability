@@ -3,8 +3,7 @@
 Every name a stage imports from ``config`` is defined here with the value
 the analysis uses: CENSUS_API_KEY, EXCLUDE_CANCELLED_AT_SNAPSHOT,
 IN_FORCE_MODE, IN_FORCE_SNAPSHOT_MONTH_DAY, MIN_POLICIES_PER_TRACT,
-NFIP_PATH, OCCUPANCY_TYPE, OUTPUT_FIGURES_DIR, PROCESSED_DATA_DIR,
-RAW_DATA_DIR and YEARS.
+NFIP_PATH, PROCESSED_DATA_DIR, RAW_DATA_DIR and YEARS.
 
 Notes
 -----
@@ -28,7 +27,6 @@ _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 RAW_DATA_DIR       = "data/raw/"
 PROCESSED_DATA_DIR = "data/processed/"
-OUTPUT_FIGURES_DIR = "output/figures/"
 
 # Raw OpenFEMA NFIP Redacted Policies v2 extract.
 NFIP_PATH = os.path.join(_BASE_DIR, "data", "raw", "FimaNfipPoliciesV2.parquet")
@@ -43,12 +41,6 @@ CENSUS_API_KEY = "YOUR_CENSUS_API_KEY_HERE"
 # =============================================================
 YEARS = [2023, 2024]
 
-# occupancyType codes retained at stage 00. 1 = single-family residence
-# (legacy, pre-RR2.0 coding) | 11 = single-family residential building
-# excluding mobile homes (RR2.0 coding). Legacy mobile homes are excluded in
-# stage 00 via numberOfFloorsInInsuredBuilding = 5 (FEMA's legacy proxy).
-OCCUPANCY_TYPE = [1, 11]
-
 # =============================================================
 # IN-FORCE DEFINITION (counting unit)
 # =============================================================
@@ -59,7 +51,7 @@ OCCUPANCY_TYPE = [1, 11]
 #               force. This is the analysis definition.
 #   "window"    every policy term overlapping the calendar year; counts policy
 #               terms, not policies (measured ratio window/snapshot 1.9993-2.0421,
-#               03b_counting_unit_A_window_vs_snapshot.csv). Kept only for
+#               docs/preregistration_sq1.md section 8.1). Kept only for
 #               regression tests against earlier results.
 IN_FORCE_MODE: str = "snapshot"                    # "snapshot" | "window"
 
@@ -70,7 +62,7 @@ IN_FORCE_SNAPSHOT_MONTH_DAY: str = "12-31"
 
 # Exclude records already cancelled on the snapshot date. Cancelled records
 # keep their scheduled termination date (163,310 of 163,313 cancelled 2023
-# records; 03b_counting_unit_B_cancellation.csv). Snapshot mode only.
+# records; docs/preregistration_sq1.md section 8.2). Snapshot mode only.
 EXCLUDE_CANCELLED_AT_SNAPSHOT: bool = True
 
 # Validate at import: a typo in a counting-unit setting must fail immediately.
@@ -109,16 +101,18 @@ MIN_POLICIES_PER_TRACT = 10
 #   FIA_PAIR      primary | 2024_2025      (default: primary)
 #
 # Unset, the run is the primary run: core_io.run_root() == core_io.repo_root(),
-# YEARS below applies, and every path is the primary tree's.
+# YEARS above applies, and every path is the primary tree's.
 #
-# When it is set, `data/processed`, `output/tables` and `output/logs` move under
+# When it is set, `data/processed`, `output/tables`, `output/logs` and
+# `output/figures` move under
 #   <repo>/pairs/<pair>/...
-# while `data/raw`, `data/reference` and `output/figures` stay shared, and
-# `YEARS` for the pass comes from core_io.PAIR_YEARS rather than from the value
-# below. A run that sets the retired variable FIA_UNIVERSE is refused.
+# (the figure stages write from core_io.run_root()), while `data/raw` and
+# `data/reference` stay shared, and `YEARS` for the pass comes from
+# core_io.PAIR_YEARS rather than from the value above. A run that sets the
+# retired variable FIA_UNIVERSE is refused.
 #
-# Nine stages are defined for the primary run only and refuse to start under
-# a pass (core_io.PRIMARY_ONLY_STAGES; docs/decisions_sq4.md, D-J).
+# Eight stages are defined for the primary run only and refuse to start under
+# a pass (core_io.PRIMARY_ONLY_STAGES; PASS-1 in docs/decisions_sq1.md).
 #
 #   Windows:  set FIA_PAIR=2024_2025   ...   set FIA_PAIR=
 #   POSIX:    FIA_PAIR=2024_2025 python src/10_SQ2_indicators.py

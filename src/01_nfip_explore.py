@@ -18,13 +18,15 @@ have run, and writes only the console log output/logs/nfip_explore.log.
 It has no manifest and is not part of the SQ1 chain, because it produces
 no artefact. It mirrors 00's pre-filter, and
 tests/test_in_force_single_definition.py licenses the window condition
-here. MOBILE_HOME_FLOOR_CODE is a copy of the value in nfip_universes.
+here; its occupancy selector and mobile-home code come from nfip_universes.
 
 Filters are applied cumulatively in the order the exclusion criteria were
 established. Each check adds the filter for its variable on top of all
-earlier ones, mirroring the sequential restriction in 00::
+earlier ones, mirroring the sequential restriction in 03::
 
-  (1)  BASE_FILTER: occupancyType IN (1, 11), policies in force 2023/2024
+  (1)  BASE_FILTER: occupancyType IN (1, 11), minus occupancyType 1 with
+       numberOfFloorsInInsuredBuilding = 5 (the mobile-home proxy),
+       policies in force in min(YEARS) or max(YEARS)
   (2)  + agricultureStructureIndicator = false
   (3)  + condominiumCoverageTypeCode = 'N'
   (4)  + construction = false
@@ -63,6 +65,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Provenance layer: files, hashes, git, console.
 import core_io
+import nfip_universes
+from nfip_universes import MOBILE_HOME_FLOOR_CODE
 
 # YEARS comes from the run context, not from config, so a pass runs on its
 # own pair. With FIA_PAIR unset it equals config.YEARS, values and list
@@ -90,8 +94,6 @@ LOG_PATH: str = os.path.join("output", "logs", "nfip_explore.log")
 # #####################################################################
 # 3  CONSTANTS
 # #####################################################################
-# Mobile-home floor code under pre-RR 2.0 occupancyType = 1 coding.
-MOBILE_HOME_FLOOR_CODE = 5
 # Bounds of the analysis window, kept as named constants for the SQL.
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
@@ -126,8 +128,7 @@ def build_base_filter() -> str:
         from nfip_universes and the in-force window of the analysis years.
     """
     return f"""
-    WHERE occupancyType IN (1, 11)
-    AND NOT (occupancyType = 1 AND numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE})
+    WHERE {nfip_universes.occupancy_predicate(nfip_universes.PRIMARY_UNIVERSE)}
     AND (
         (policyEffectiveDate <= '{ANALYSIS_YEAR_MIN}-12-31'
             AND policyTerminationDate >= '{ANALYSIS_YEAR_MIN}-01-01')
