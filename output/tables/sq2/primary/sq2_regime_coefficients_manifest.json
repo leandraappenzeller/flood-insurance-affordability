@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-28T15:40:10+00:00",
-  "runtime_seconds": 1.779,
+  "executed_utc": "2026-10-29T12:29:37+00:00",
+  "runtime_seconds": 2.115,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "30dd47faed8f48ca2e7588e30d19cd20b125ff48",
+    "commit": "0d57066ae1625b18ece1729655b5874aab913765",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -30,7 +30,7 @@
   "inputs": [
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1"
+      "sha256": "e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f"
     },
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
@@ -46,22 +46,30 @@
       "path": "data/processed/unit_panel_2023_2024.parquet",
       "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
       "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "e0e116eeaf73213d4ebd49e6d56294f6a28073a5df5c3dd6012c08e4d46e34e1",
-        "size_bytes": 48118,
-        "modified_utc": "2026-10-28T15:36:23+00:00",
+        "sha256": "e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f",
+        "size_bytes": 50789,
+        "modified_utc": "2026-10-29T11:32:35+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-08T06:10:26+00:00",
+        "modified_utc": "2026-10-29T10:59:12+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -69,7 +77,7 @@
         "path": "data/processed/tract_units_2023_2024.parquet",
         "sha256": "7250aae5b7319fec807ad969b72c9d187bc100d2e400994e9d4d2121bacd7080",
         "size_bytes": 1743081,
-        "modified_utc": "2026-10-08T06:49:17+00:00",
+        "modified_utc": "2026-10-29T11:03:30+00:00",
         "status": "read",
         "content_sha256": "content-v1:4ae725a39de019cab51277d3f31aa9dca037dd06e1151d4848e28e83236b650d"
       },
@@ -77,9 +85,23 @@
         "path": "data/processed/unit_panel_2023_2024.parquet",
         "sha256": "e110b7ab3df0da6a2c6e878d23a2e86bd2c258b07470ce774ea1bcc9766b8b85",
         "size_bytes": 20670001,
-        "modified_utc": "2026-10-08T06:49:18+00:00",
+        "modified_utc": "2026-10-29T11:03:31+00:00",
         "status": "read",
         "content_sha256": "content-v1:e8465b769368e945238a1fb93c8ec50cdc43e73c37cd6c3673c9472b135afaac"
+      },
+      {
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
       }
     ],
     "environment_files": [
