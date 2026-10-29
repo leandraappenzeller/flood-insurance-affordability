@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-08T09:10:11+00:00",
-  "runtime_seconds": 111.503,
+  "executed_utc": "2026-10-29T12:44:29+00:00",
+  "runtime_seconds": 82.316,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "d433f645a1bbff235b6eab4c4f4dac6ae010bdb9",
+    "commit": "db58d2e16a0a0e239a9398bb91a841470c95a72e",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -47,11 +47,6 @@
       "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
     },
     {
-      "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
-      "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
-    },
-    {
       "path": "data/processed/acs_analysis_2024.parquet",
       "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
       "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
@@ -63,8 +58,8 @@
     },
     {
       "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-      "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
-      "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+      "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
+      "content_sha256": "content-v1:5202db45c1922246eb8f3fdaffdfcb437feff679038ac098c543b6f89852acb8"
     }
   ],
   "provenance": {
@@ -73,7 +68,7 @@
         "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
         "sha256": "032f09ca3172ce777beec94ecf445391e65eddcb6b096bd2612950aa451f199b",
         "size_bytes": 258734519,
-        "modified_utc": "2026-10-08T09:02:59+00:00",
+        "modified_utc": "2026-10-29T12:41:52+00:00",
         "status": "read",
         "content_sha256": "content-v1:7100bd46c4325938e1d56220c7e8dfde0db37a98cc344145cb92c7f8e1717caf"
       },
@@ -95,23 +90,15 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
+        "modified_utc": "2026-10-29T10:59:38+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
-      },
-      {
-        "path": "data/processed/fiar_tract_B19013_2024.parquet",
-        "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
-        "size_bytes": 5783846,
-        "modified_utc": "2026-10-08T06:43:43+00:00",
-        "status": "read",
-        "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-10-08T06:43:07+00:00",
+        "modified_utc": "2026-10-29T10:59:15+00:00",
         "status": "read",
         "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
@@ -119,17 +106,17 @@
         "path": "pairs/2024_2025/data/processed/tract_units_2024_2025.parquet",
         "sha256": "0caa967e8e6ab8a706e9bb3c28da7ce83266cb68dcee3f9735bcb9cebd248601",
         "size_bytes": 1718534,
-        "modified_utc": "2026-10-08T09:04:26+00:00",
+        "modified_utc": "2026-10-29T12:43:04+00:00",
         "status": "read",
         "content_sha256": "content-v1:d34ba58824745e88128ee29378bb7aa2917f4fadc74bed702ef9bc2fda48ad4c"
       },
       {
         "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
-        "sha256": "e5a8737a991cab25fb843bc17d93c3aa83e01cf8b8fec6d599d43e2c426f378a",
-        "size_bytes": 20013374,
-        "modified_utc": "2026-10-08T09:04:27+00:00",
+        "sha256": "cf49bfa7965a03405b3e637ea272d8edc112fec267ef37d1e44050ef78af8335",
+        "size_bytes": 20013339,
+        "modified_utc": "2026-10-29T12:43:05+00:00",
         "status": "read",
-        "content_sha256": "content-v1:7c54622004d6bc1044dbb9ab9db4d83676895171c46e385a01c71361330ef7bf"
+        "content_sha256": "content-v1:5202db45c1922246eb8f3fdaffdfcb437feff679038ac098c543b6f89852acb8"
       }
     ],
     "environment_files": [
@@ -870,11 +857,6 @@
       "status": "present"
     },
     {
-      "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "produced_by": "09_SQ1_national.py --income-basis B19013",
-      "status": "present"
-    },
-    {
       "path": "data/processed/acs_analysis_2024.parquet",
       "produced_by": "06_acs_filters_applied.py",
       "status": "present"
@@ -909,23 +891,15 @@
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
       "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
       "size_bytes": 5768457,
-      "modified_utc": "2026-10-08T06:43:43+00:00",
+      "modified_utc": "2026-10-29T10:59:38+00:00",
       "status": "read",
       "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
-    },
-    {
-      "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
-      "size_bytes": 5783846,
-      "modified_utc": "2026-10-08T06:43:43+00:00",
-      "status": "read",
-      "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
       "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
       "size_bytes": 9457683,
-      "modified_utc": "2026-10-08T06:43:07+00:00",
+      "modified_utc": "2026-10-29T10:59:15+00:00",
       "status": "read",
       "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
     }
