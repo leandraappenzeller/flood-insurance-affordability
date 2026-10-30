@@ -6236,3 +6236,11 @@ quoted unchanged, and whether to add the realised sizes is open. 10b
 declares
 sq2_hls's mandatory points with 10's inputs but does not read them, so
 the generated header of sq2_hls lists 10b as a reader.
+
+Run run_cl8 (author, 2026-10-30): 09 and 09b (B25119_owner), 09e and
+11c re-run. Compared with the frozen baseline, exactly the declared text
+moved: the sample columns of four owner-basis tables and 09's owner
+manifest, the input hashes 09b and 09e record of those files, and 11c's
+map note; the parquet files are byte-identical. docs/data_flow.md
+regenerated in the author's repository. Ledger entries, re-freeze of
+sq1_current, ledger retired; pushed only after the full suite passed.

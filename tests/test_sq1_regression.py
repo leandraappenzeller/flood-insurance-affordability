@@ -87,45 +87,9 @@ class LedgerEntry:
 # to the whole file. An empty LEDGER means every artefact must match the frozen
 # baseline. LEDGER is bound below the entry groups it holds.
 
-# The baseline was re-frozen from the CL-7 run (2026-10-29), which spent every
+# The baseline was re-frozen from the CL-8 run (2026-10-30), which spent every
 # earlier entry; their record is in the git history of this file.
-
-# ---------------------------------------------------------------
-# LIVE: CL-8 (2026-10-30), the owner-basis sample text
-# ---------------------------------------------------------------
-_CL8_TASK = "CL-8 (2026-10-30), prose audit"
-_CL8_TEXT = ("text only: the owner basis is not reconstructed from its bracket table "
-             "(B25118); it used to say the basis has no bracket table; no number moves")
-_CL8_HASHES = ("09b and 09e record the sha256 of the 09 owner-basis files they read, "
-               "whose text changed")
-_OWNER = "output/tables/sq1/owner_income_B25119"
-# artefact -> (columns, change kind, reason)
-_CL8_CHANGES: dict[str, tuple[tuple[str, ...], str, str]] = {
-    f"{_OWNER}/diagnostics/income_weighting_replication.csv": (
-        ("sample",), "modified", _CL8_TEXT),
-    f"{_OWNER}/primary/01_sample_and_rr2_audit.csv": (
-        ("sample",), "modified", _CL8_TEXT),
-    f"{_OWNER}/primary/02_fiar_distribution_2024.csv": (
-        ("sample_definition",), "modified", _CL8_TEXT),
-    f"{_OWNER}/primary/03_benchmark_comparison_2024.csv": (
-        ("project_sample",), "modified", _CL8_TEXT),
-    f"{_OWNER}/primary/sq1_primary_manifest.json": (
-        ("/sample/definition", "/sample/vintage_rescue"), "modified", _CL8_TEXT),
-    f"{_OWNER}/robustness/sq1_robustness_manifest.json": (
-        ("/depends_on_primary/sha256/01_sample_and_rr2_audit.csv",
-         "/depends_on_primary/sha256/02_fiar_distribution_2024.csv",
-         "/depends_on_primary/sha256/03_benchmark_comparison_2024.csv"),
-        "modified", _CL8_HASHES),
-    "output/tables/sq1/diagnostics/sq1_income_basis_manifest.json": (
-        ("/inputs[5]/sha256", "/provenance/inputs[5]/sha256",
-         "/provenance/inputs[5]/size_bytes"),
-        "modified", _CL8_HASHES),
-}
-_CL8_2026_10: tuple[LedgerEntry, ...] = tuple(
-    LedgerEntry(artefact, columns, change, _CL8_TASK, reason)
-    for artefact, (columns, change, reason) in _CL8_CHANGES.items())
-
-LEDGER: tuple[LedgerEntry, ...] = _CL8_2026_10
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
