@@ -15,10 +15,11 @@ Run::
 stakeholder_map_nodes.csv has one row per box and one per lane (fill
 "lane", a dotted frame whose members name it in `lane`). x, y are the
 centre and w, h the size in layout units (CANVAS_W x CANVAS_H); "|" breaks
-a line. stakeholder_map_edges.csv has one row per arrow. `route` is the polyline
-"x y; x y; ...", from the source's border to the target's (the
-arrowhead); `label_x`, `label_y`, `label_ha` place the label; `note`
-glosses an edge. The leading "#" lines are the caption footnote.
+a line. stakeholder_map_edges.csv has one row per arrow. `route` is the
+polyline "x y; x y; ...", from the source's border to the target's (the
+arrowhead); `label_x`, `label_y`, `label_ha` place the label, in which "|"
+breaks a line too; `note` glosses an edge. The leading "#" lines are the
+caption footnote.
 
 Treasury sits top right and the oversight lane top left. With Treasury
 top left, the loop Treasury -> NFIP -> FEMA -> Congress -> Treasury would
@@ -272,7 +273,7 @@ def draw(nodes: pd.DataFrame, edges: pd.DataFrame):
                                      color=colour, lw=1.3, ls=ls, shrinkA=0, shrinkB=0,
                                      alpha=alpha))
         if e["label"]:
-            rec["labels"][i] = ax.text(e["label_x"], e["label_y"], e["label"],
+            rec["labels"][i] = ax.text(e["label_x"], e["label_y"], _lines(e["label"]),
                                        ha=e["label_ha"] or "center", va="center",
                                        fontsize=SIZE_EDGE, color=colour)
 

@@ -255,8 +255,11 @@ stale-input override and `--force` downloads the two ACS tables again.
 `python -m pytest` from the repository root (`pytest.ini` sets `tests/`). The
 suite collects 1,958 tests, and the author's full run with `data/raw/` and
 `data/processed/` present gives "1958 passed": no test is skipped, expected
-to fail or warns. In a checkout without those two folders, the tests that read
-a file under `data/processed/` skip or fail.
+to fail or warns. In a checkout without those two folders the suite still
+passes: every test that needs a file under `data/processed/` or `data/raw/`
+skips with its reason. Outside the project environment (`environment.yml`),
+the two checks that compare the manifests' recorded environment with the
+running one skip as well.
 
 **Docstrings.** `numpydoc lint` checks every docstring against the
 configuration in `pyproject.toml` and prints nothing when all pass. Public
@@ -312,7 +315,7 @@ a session cache outside the tree instead.
 
 | File | Covers |
 |---|---|
-| `docs/decisions_sq1.md` | SQ1 decisions, and since CL-2 every new entry: the rebuilt SQ3, the counting-unit correction (C20), the cleanup batches (CL-3, CL-4, D1-D4) and their findings (F-1 onwards). |
+| `docs/decisions_sq1.md` | SQ1 decisions, and since CL-2 every new entry: the rebuilt SQ3, the counting-unit correction (C20), the cleanup batches (CL-3 to CL-7, D1-D4) and their findings (F-1 onwards). |
 | `docs/decisions_sq2.md` | SQ2 threshold decisions. |
 | `docs/decisions_sq3.md` | The retired coastal/inland SQ3. |
 | `docs/decisions_sq4.md` | The equity analysis, which became today's SQ3 on 2026-08-14. |
@@ -426,3 +429,10 @@ drawn by hand and has no file here.
 13 also draws `sq1/tract_corr_income_vs_fiar_choi.png` and
 `sq1/tract_corr_income_vs_fiar_choi_by_contents.png` for the Choi et al. (2024)
 comparison planned for Appendix G.
+
+## 10. AI assistance
+
+The code, its tests and this documentation were written with Claude
+(Anthropic) as a coding assistant. The author set the research questions,
+the hypotheses and every analysis decision recorded in `docs/`, ran every
+stage in her own environment, checked the results and made every commit.

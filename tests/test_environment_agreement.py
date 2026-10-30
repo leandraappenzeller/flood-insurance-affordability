@@ -147,10 +147,35 @@ def _recorded_environment(manifest: dict) -> dict | None:
     return None
 
 
+def _pinned_python() -> str | None:
+    """Return the Python version environment.yml pins, or None without a pin."""
+    try:
+        with open(os.path.join(REPO_ROOT, "environment.yml"), encoding="utf-8") as fh:
+            match = re.search(r"^\s*-\s*python=([\d.]+)\s*$", fh.read(), re.M)
+    except OSError:
+        return None
+    return match.group(1) if match else None
+
+
 MANIFESTS = _manifest_paths()
 RUNNING = core_io.environment_info()
+PINNED_PYTHON = _pinned_python()
+# The artefacts were produced in the project environment (environment.yml).
+# In an interpreter that is not that environment's, a mismatch says only
+# that the reader's Python differs, so the two manifest checks skip and say
+# how to build the environment; in the project environment they compare in
+# full.
+OUTSIDE_PROJECT_ENVIRONMENT = (
+    PINNED_PYTHON is not None
+    and str(RUNNING["python_version"]).split()[0] != PINNED_PYTHON)
+_SKIP_OUTSIDE = pytest.mark.skipif(
+    OUTSIDE_PROJECT_ENVIRONMENT,
+    reason=(f"running Python {RUNNING['python_version']} is not the project "
+            f"environment (environment.yml pins Python {PINNED_PYTHON}); build it "
+            "with conda env create -f environment.yml to run this check"))
 
 
+@_SKIP_OUTSIDE
 @pytest.mark.skipif(not MANIFESTS, reason="no manifests under output/ yet")
 @pytest.mark.parametrize("path", MANIFESTS, ids=os.path.basename)
 def test_manifest_records_the_running_interpreter(path: str) -> None:
@@ -176,6 +201,7 @@ def test_manifest_records_the_running_interpreter(path: str) -> None:
         f"  {_fix_instruction(path)}")
 
 
+@_SKIP_OUTSIDE
 @pytest.mark.skipif(not MANIFESTS, reason="no manifests under output/ yet")
 @pytest.mark.parametrize("path", MANIFESTS, ids=os.path.basename)
 def test_manifest_records_the_running_package_versions(path: str) -> None:
