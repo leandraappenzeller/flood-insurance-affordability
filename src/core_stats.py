@@ -29,7 +29,8 @@ import numpy as np
 # =============================================================
 # 1  WEIGHTED QUANTILES
 # =============================================================
-# SQ1 (09-09e) and SQ2 (10_SQ2_indicators, 10_SQ2_threshold) both use a
+# SQ1 (09-09e), SQ2 (10_SQ2_indicators, through
+# national_income_tercile_cuts) and SQ3 (11b_SQ3_coverage_gaps) use a
 # weighted quantile. It is not an SQ1 concept, so it lives in this layer: in
 # sq1_core the other families would either break the layering rule by
 # importing it or keep copies that drift.

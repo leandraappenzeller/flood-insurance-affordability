@@ -54,7 +54,7 @@ data/raw/tab20_tract20_tract10_natl.txt
 output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
     From sq2_hls.
 
-The mandatory points are optional, since only --mode final reads them.
+The mandatory points are optional: a missing file fails only the HLS set.
 The stage opens neither the baseline fiar_tract nor the acs_analysis
 file: both reach it through 07b's unit panel and are declared for
 provenance and the staleness guard. The manifest hashes every declared
@@ -228,9 +228,10 @@ OUTCOME_YEARS: tuple[int, int] = (min(_CTX_YEARS), max(_CTX_YEARS))  # (earlier,
 # Admissibility is a regime-size floor and nothing else; there is no
 # quantile trim (docs/decisions_sq2.md, D-B). Every candidate split must
 # leave at least this share of tracts in each regime. At 0.05 the smaller
-# regime still carries about 1,170 tracts on the CDI/DII samples and 1,275
-# on CER's, while the floor rejects CER's 329-tract (1.29%) growth tail,
-# where the global SSE minimum sits.
+# regime still carries about 980 units on the CDI/DII samples (19,607) and
+# 1,050 on CER's (21,013). At the D-B measurement (25,505 tracts) the floor
+# rejected CER's 329-tract (1.29%) growth tail, where the global SSE
+# minimum sat.
 MIN_REGIME_FRAC: float = 0.05
 
 # Written into every manifest, so the artefact states the rule.
@@ -269,10 +270,10 @@ LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL))
 # The project uses both options of Hansen's thr_est.R: 1, his quadratic
 # regression, is primary; 2, his Epanechnikov kernel with the plug-in
 # bandwidth and the default of his distributed file (`nonpar <- 2`, L67),
-# is a diagnostic. In the bivariate model the regression of the squared
-# residual on q is an exact quadratic in q, so the nonparametric residual
-# is zero up to floating point and the plug-in bandwidth collapses (about
-# 1e-37), leaving one observation with positive kernel weight. The kernel
+# is a diagnostic. In the bivariate model r1 = (x'(theta1-theta2))^2 is an
+# exact quadratic in q, so the residual of its quadratic fit is zero up to
+# floating point and the plug-in bandwidth collapses (about 1e-36 to 1e-33),
+# leaving one observation with positive kernel weight. The kernel
 # rule is kept literal rather than repaired, and nothing falls back between
 # the two options. With controls in the design the kernel variance term is
 # positive, so this is not a claim that nonpar=2 is invalid in general.
@@ -384,8 +385,8 @@ def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
 
     # county5 is the county of the unit's 2020 member with the most baseline
     # policies. It is a descriptive key, not an inference unit: the
-    # re-geocoding safeguard, the per-regime county counts and 10b's
-    # geography variants read it.
+    # re-geocoding safeguard, the per-regime county counts and, as cluster,
+    # 10b's county counts and H2 county-block bootstrap read it.
     df["county5"] = df["county5"].astype(str)
     return df.reset_index(drop=True), attrition_log
 
@@ -1334,8 +1335,8 @@ def build_threshold_grid(
     observed values, so an interpolated candidate would duplicate a split.
     His symmetric quantile trim is replaced by a regime-size floor
     (docs/decisions_sq2.md, D-B): under a 15% trim the global SSE minimum
-    lay outside the grid for all three outcomes. The floor still excludes
-    CER's 329-tract growth tail. A binding cap keeps an evenly spaced
+    lay outside the grid for all three outcomes. At the D-B measurement
+    the floor excluded CER's 329-tract growth tail. A binding cap keeps an evenly spaced
     subset by rank. Hansen's trim remains in
     `build_threshold_grid_hansen_trim`.
     """
@@ -1671,7 +1672,7 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
 # mi = (x'x)^-1 and vi = xe'xe, he sums over the low regime (q <= gamma):
 #     mm(gamma)   = sum x_i x_i'          vv(gamma)  = sum xe_i xe_i'
 #     sume(gamma) = sum x_i e_i
-# and forms (thr_het.R L186-190, L216-220)
+# and forms (thr_het.R L186-190, L215-219)
 #     mmi(gamma) = vv - mm mi vv - vv mi mm + mm mi vi mi mm
 #     sn(gamma)  = sume' mmi^-1 sume        [0 if mmi is rank-deficient]
 #     supLM      = max_gamma sn(gamma)
@@ -2166,7 +2167,8 @@ def lr_sequence_and_ci(
 def shared_input(proc_dir: str, name: str) -> str:
     """Return the path of a processed file a pass shares with the primary run.
 
-    sq2_hls resolves its inputs through this function too.
+    stage_inputs resolves the baseline fiar_tract and acs_analysis files
+    through it.
 
     Parameters
     ----------
@@ -2910,8 +2912,8 @@ def vif(target: np.ndarray, X: np.ndarray) -> float:
     """Return the variance inflation factor of a column given the others.
 
     VIF = 1/(1 - R^2) from the OLS of `target` on [1, X], the definition
-    of the sq2_collinearity_by_regime.csv table in the frozen baseline, so
-    the two read side by side.
+    of the retired sq2_collinearity_by_regime.csv table (removed with its
+    frozen copy).
 
     Parameters
     ----------
@@ -2992,7 +2994,7 @@ def regime_vif_table(q: np.ndarray, X: np.ndarray,
                      ) -> pd.DataFrame:
     """Compute the per-regime VIF of the threshold variable and each control.
 
-    The frozen sq2_collinearity_by_regime.csv reports only FIAR's VIF; the
+    The retired sq2_collinearity_by_regime.csv reported only FIAR's VIF; the
     control rows show whether the controls are collinear with one another
     within a regime.
 
@@ -4409,8 +4411,8 @@ def stage_inputs(base_dir: str, run_root: "str | None" = None) -> list[core_io.S
             produced_by=("a manual Census download — acs22_cousub22_tract22_st09.txt, "
                          "the 2022 Connecticut relationship file")),
         # 07b's unit files and sq2_hls's mandatory points, from the run's own
-        # tree. The points are optional, because only stage 2b in final mode
-        # reads them and a missing file fails the HLS set with a reason.
+        # tree. The points are optional, because only stage 2b reads them
+        # and a missing file fails the HLS set with a reason.
         *(core_io.StageInput(path=p, produced_by="07b_tract_units.py", depends_on=(nfip,))
           for p in unit_file_paths(run_root or base_dir)),
         core_io.StageInput(

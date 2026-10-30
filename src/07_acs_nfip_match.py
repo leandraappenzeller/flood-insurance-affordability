@@ -132,8 +132,8 @@ _acs = core_io.load_sibling("04_acs_data_load.py", "_acs_for_07")
 # #####################################################################
 
 # Deterministic mapping from 2-digit Census state FIPS code to 2-letter
-# postal abbreviation, used instead of MODE(propertyState) because 71 tracts
-# carry mixed state labels in the source data. Territories (AS/GU/MP/PR/VI)
+# postal abbreviation, used instead of MODE(propertyState) because 68 tracts
+# carry mixed state labels in the analysis file. Territories (AS/GU/MP/PR/VI)
 # are included for completeness; Filter D drops them.
 # Source: U.S. Census Bureau, "State FIPS Codes",
 #   https://www.census.gov/library/reference/code-lists/ansi.html
@@ -153,8 +153,8 @@ FIPS_TO_STATE_ABBR: dict[str, str] = {
 }
 
 # The 16 B19001 household-count columns (core_stats.B19001_COLS). Each matched
-# tract carries them for the vintage reconstruction here and for FIAR_k in
-# 09_SQ1_national.py.
+# tract carries them for the vintage reconstruction here; 09 passes them
+# through into fiar_tract.
 B19001_COLS: list[str] = list(core_stats.B19001_COLS)
 
 # #####################################################################
@@ -400,11 +400,12 @@ INCOME_RESCUE_METHOD_EXACT: str = (
     "median interpolated")
 INCOME_RESCUE_METHOD_NONE: str = "not rescued - ACS median read directly"
 
-# The income bases that may be vintage-reconstructed: only B19013, the one
-# with a bracket distribution (B19001) that can be summed over an exact
-# partition. B25119_owner has no owner-occupied bracket table, and an
-# area-weighted average of successor medians is not a reconstruction: a median
-# is not linear, so that average carries an allocation assumption. B25119_owner
+# The income bases that may be vintage-reconstructed: only B19013, whose
+# bracket distribution (B19001) is summed over an exact partition.
+# B25119_owner is not reconstructed: its owner bracket table B25118 is read
+# by no analysis stage, and an area-weighted average of successor medians is
+# not a reconstruction: a median is not linear, so that average carries an
+# allocation assumption. B25119_owner
 # feeds no SQ1-SQ3 result, so no downstream number depends on this.
 VINTAGE_RESCUE_BASES: frozenset[str] = frozenset({"B19013"})
 
@@ -472,8 +473,8 @@ def in_force_predicate(year: int, alias: str = "") -> str:
     EXCLUDE_CANCELLED_AT_SNAPSHOT is set; one record is one policy.
     "window" selects every policy term overlapping year Y. With annual terms
     (03 Filter 19) a continuously insured household contributes two terms,
-    so window mode counts terms, not policies (window/snapshot ratio
-    1.9993-2.0421 across six dates). It returns exactly the condition used
+    so window mode counts terms, not policies (about two terms per
+    policy). It returns exactly the condition used
     before the counting-unit correction and ignores
     EXCLUDE_CANCELLED_AT_SNAPSHOT, because it exists only to reproduce those
     results bit for bit (tests/test_regression_counting_unit.py).
@@ -628,9 +629,9 @@ def aggregate_year(
         SUM(CASE WHEN totalContentsInsuranceCoverage > 0
                  THEN 1.0 ELSE 0.0 END) / COUNT(*)          AS share_with_contents,
         -- Share of in-force policies rated under NFIP Risk Rating 2.0
-        -- (rateMethod = 'RatingEngine'; see 02_nfip_quality_check.py). Used by
-        -- the SQ1 dispersion check to stratify tracts and rule out RR2.0's
-        -- known mechanical re-rating of upper-tail premiums as the sole driver.
+        -- (rateMethod = 'RatingEngine'; see 02_nfip_quality_check.py). 09
+        -- reads it for the RR 2.0 implementation audit (table 01,
+        -- sq1_core.rr2_audit) and the year labels of table 05.
         SUM(CASE WHEN rateMethod = 'RatingEngine'
                  THEN 1.0 ELSE 0.0 END) / COUNT(*)          AS share_RR2,
         {year}                                               AS analysis_year
@@ -861,7 +862,8 @@ def rescue_vintage_tracts(
     distribution without a usable median is refused
     (UNRESCUED_DEGENERATE_BRACKETS); no other estimator replaces it. The
     outlier 36103146105 (Suffolk County, NY; boundary unchanged, absent from
-    ACS) is its own successor and ends unrescued without a special case.
+    ACS) would be its own successor and end unrescued without a special
+    case.
     """
     if not rescue_from_brackets:
         raise ValueError(
@@ -1511,8 +1513,8 @@ def match_acs(
         if n_vintage:
             print(f"    Vintage rescue WITHHELD for income basis {income_basis}: "
                   f"{n_vintage:,} retired-2010 tracts left unrescued. Only "
-                  f"{sorted(VINTAGE_RESCUE_BASES)} have a bracket distribution "
-                  f"that can be summed over an exact partition; averaging "
+                  f"{sorted(VINTAGE_RESCUE_BASES)} is reconstructed from its "
+                  f"bracket distribution over an exact partition; averaging "
                   f"successor medians for this basis would be an estimator, not "
                   f"a reconstruction.")
             df_unmatched = df_unmatched.copy()

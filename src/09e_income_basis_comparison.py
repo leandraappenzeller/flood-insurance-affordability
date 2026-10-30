@@ -168,10 +168,10 @@ _Tee = core_io.Tee
 #   2. The vintage-rescue estimator. Retired 2010 tract codes get their income
 #      from their 2020 successors. For B19013 the rescue interpolates the
 #      combined B19001 bracket distribution, which estimates the all-household
-#      median and nothing else. No owner-occupied bracket table exists, so
-#      B25119_owner gets no rescue (07_acs_nfip_match.VINTAGE_RESCUE_BASES): a
-#      median is not linear, so an average of successor medians reconstructs
-#      nothing.
+#      median and nothing else. The owner bracket table B25118 is not used
+#      for a rescue, so B25119_owner gets none
+#      (07_acs_nfip_match.VINTAGE_RESCUE_BASES): a median is not linear, so
+#      an average of successor medians reconstructs nothing.
 #
 # The comparison is therefore reported twice: row_kind "all_common_tracts"
 # covers every tract in both files, and "both_unrescued" only tracts whose

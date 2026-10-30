@@ -71,8 +71,7 @@ DEDUCTIBLE_USD: dict[str, float] = {
 # 2  SQL PREDICATES AND FILTERS
 # ---------------------------------------------------------------------------
 # Stages 00 (load_and_filter) and 03 (apply_explore_filters) read these
-# predicates; tests/test_universe_filters.py pins them to those stages'
-# literals.
+# predicates; tests/test_universe_filters.py pins the clauses.
 
 
 def _occupancy_sql(universe: str) -> str:

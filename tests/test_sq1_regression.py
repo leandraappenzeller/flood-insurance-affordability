@@ -2,9 +2,9 @@
 
 `LEDGER` lists every artefact and column that the current code may change
 against the frozen baseline, with a task and a reason. An artefact off the
-ledger must equal the baseline: byte-identical for parquet, within `RTOL`
-for numeric CSV columns, exactly equal for CSV strings and equal up to the
-volatile keys for a run manifest. An artefact on the ledger may change
+ledger must equal the baseline: within `RTOL` for numeric parquet and CSV
+columns, exactly equal for the other columns and equal up to the volatile
+keys for a run manifest. An artefact on the ledger may change
 only in its declared columns, and a declared change that did not happen
 also fails, so stale entries cannot excuse later drift.
 
@@ -18,7 +18,8 @@ the code proves nothing; the entries that run realised then leave
 tests/baseline/tables/ belongs to test_regression_counting_unit.py.
 
 The tests run no analysis script and never modify the baseline; a
-baseline artefact missing from the working tree fails. Run the SQ1 chain
+baseline artefact missing from the working tree fails, except that the
+data/processed/ intermediates skip while data/processed/ is empty. Run the SQ1 chain
 first (07, then 09 and 09b for each basis, then 09d for B19013 only and
 09e; commands in README.md), or the comparison uses stale artefacts.
 """

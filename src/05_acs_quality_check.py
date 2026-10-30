@@ -574,10 +574,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # =============================================================
     # B19001 — HOUSEHOLD INCOME DISTRIBUTION (16 BINS)
     # =============================================================
-    # Two later stages use the bin counts. 07 sums the counts of a retired
+    # Four later stages use the bin counts. 07 sums the counts of a retired
     # tract's successors and interpolates their median income
-    # (rescue_vintage_tracts). The MIS comparison in 11_SQ3_equity.py divides
-    # the tract's median premium by the midpoint of each of the 16 bins
+    # (rescue_vintage_tracts); 07b does the same for a merged tract unit
+    # (unit_income), and 09b's ROB1b on the previous vintage. The MIS
+    # comparison in 11_SQ3_equity.py divides the tract's median premium by
+    # the midpoint of each of the 16 bins
     # (core_stats.B19001_MIDPOINTS) and weights the 16 ratios per tract by
     # the bin household counts checked here. B19001 has
     # no annotation columns, so the boundary and annotation checks of
@@ -1406,9 +1408,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # 12.5% (tenure_total), 13.3% / 13.5% (owner), 22.1% / 22.4%
         # (renter). Share above 30%: 4.97% / 4.95% (tenure_total, equal to
         # B19013 CHECK 6, as CHECK 8 explains), 9.57% / 9.62% (owner), 31.11%
-        # / 32.20% (renter). No estimate exceeds CV > 61%. High-CV tracts
-        # cluster in the B19013 states (LA, MS, NM, NY, GA, AL, DC); DC ranks
-        # first for the owner median (22.15% / 21.66%).
+        # / 32.20% (renter). No estimate exceeds CV > 61%. DC ranks first for
+        # the owner median (22.15% / 21.66%).
 
         # ----------------------------------------------------------
         # CHECK 6b: MOE distribution (5% CV bins, 0-60%)
@@ -1580,8 +1581,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # retained tracts in 2023 and 80,216 of 82,913 (96.75%) in 2024, and
         # absent for 2,654 (3.20%) and 2,697 (3.25%). Of these gaps, 506 / 527
         # have owner_occupied == 0, where no owner median can exist (CHECK
-        # 11). The other ~2,150 have owner households: median 85 / 87 units,
-        # maximum 2,055 / 2,099 (36061013900, New York County, NY). The gaps
+        # 11). The other ~2,150 have owner households. Over all gap tracts
+        # the median is 85 / 87 owner units and the maximum 2,055 / 2,099
+        # (2023: 36061013900, New York County, NY). The gaps
         # are not confined to trivially small tracts.
 
         # ----------------------------------------------------------

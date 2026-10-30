@@ -4,8 +4,8 @@ Each test compares a current primary-tree artefact (NFIP samples, tract
 aggregates, ACS frames, SQ2 indicator panels and the SQ1 and SQ2 summary
 tables) with a pin the author measured on the frozen artefacts and pasted
 into PINS. A pin holds values, not file bytes, so the check fails on a
-changed number and not on a rewritten file. One test also checks that
-each primary year's ACS vintage is the year itself.
+changed number and not on a rewritten file. The ACS pins cover the
+vintage-provenance columns too.
 
 Notes
 -----

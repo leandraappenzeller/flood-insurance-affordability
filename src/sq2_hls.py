@@ -444,7 +444,7 @@ def v1_bootstrap_sample(q: np.ndarray, W: np.ndarray, y: np.ndarray,
     as a deviation. With alpha_hat(gamma_hat) the bootstrap imposes at
     gamma_j the jump fitted at gamma_hat. In setting B that jump has median
     +0.84 to +1.15 against a true +0.20, gamma_hat* lands on gamma_j in
-    14-55 % of draws, and coverage runs about 0.30 below the published
+    14-55 % of draws, and coverage runs up to 0.30 below the published
     values. Re-estimating at gamma_j gives a median jump of +0.29 to +0.39.
     """
     y = np.asarray(y, dtype=float).ravel()

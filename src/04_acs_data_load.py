@@ -365,7 +365,7 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
 
     "B25032": {
         "description": "Tenure by Units in Structure (owner-occupied SFH stock)",
-        # For the equity reconstruction. Universe per
+        # Checked by 05, read by no analysis stage. Universe per
         # api.census.gov/data/{2023,2024}/acs/acs5/groups/B25032.json, both
         # vintages: "Occupied housing units". Each variable was located by its
         # official label, listed here so that a renumbering in a later vintage
@@ -380,10 +380,11 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         #   B25032_009E  "...!!20 to 49"           _010E "...!!50 or more"
         #   B25032_011E  "...!!Mobile home"        _012E "...!!Boat, RV, van, etc."
         #
-        # The analysis uses owner_occ_sfh = owner_occ_sfh_detached +
-        # owner_occ_sfh_attached (B25032_003E + B25032_004E). The other eight
-        # owner categories let 05_acs_quality_check.py assert that the ten add
-        # up to the owner total, and let the structure boundary move without a
+        # 05 checks owner_occ_sfh = owner_occ_sfh_detached +
+        # owner_occ_sfh_attached (B25032_003E + B25032_004E); no analysis
+        # stage reads it. The other eight owner categories let
+        # 05_acs_quality_check.py assert that the ten add up to the owner
+        # total, and let the structure boundary move without a
         # re-download. Only the two SFH components carry an MOE; 05 reports
         # how many are missing.
         "variables": ("NAME",
@@ -411,8 +412,8 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         # Inflation-Adjusted Dollars)", so the inflation basis and vintage
         # match the B19001 pull.
         #
-        # Official labels of the eleven owner-occupied categories; the pull
-        # order is the bracket order, which 05 asserts:
+        # Official labels of the eleven owner-occupied categories, in bracket
+        # order (05 asserts that they add up to the owner subtotal):
         #   _003E "Estimate!!Total:!!Owner occupied:!!Less than $5,000"
         #   _004E "$5,000 to $9,999"      _005E "$10,000 to $14,999"
         #   _006E "$15,000 to $19,999"    _007E "$20,000 to $24,999"

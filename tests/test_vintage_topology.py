@@ -345,8 +345,8 @@ class TestOnlyB19013IsVintageRescued:
         eq = _load_stage("07_acs_nfip_match.py", "_vt_bases")
         assert eq.VINTAGE_RESCUE_BASES == frozenset({"B19013"})
         assert "B25119_owner" not in eq.VINTAGE_RESCUE_BASES, (
-            "B25119_owner has no bracket table, so an area-weighted median "
-            "average is refused")
+            "B25119_owner is not reconstructed from brackets, so an "
+            "area-weighted median average is refused")
 
 
 class TestConsumersOfTheCategoryVocabulary:

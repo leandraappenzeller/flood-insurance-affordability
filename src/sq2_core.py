@@ -145,13 +145,13 @@ def aggregate_outcome_year(
     with NULL or non-positive buildingReplacementCost; measured on
     nfip_sfh_analysis.parquet over the in-force population:
 
-        2023  489,867 NULL (19.61%) + 40,079 non-positive (1.60%) = 21.22%
-        2024  664,645 NULL (26.98%) + 36,182 non-positive (1.47%) = 28.45%
+        2023  490,403 NULL (19.63%) + 40,198 non-positive (1.61%) = 21.24%
+        2024  665,312 NULL (27.00%) + 36,296 non-positive (1.47%) = 28.48%
 
     This affects only the CDI_ratio robustness variant. ratedFloodZone and
-    postFIRMConstructionIndicator are never NULL (0 of 7,696,049 rows),
+    postFIRMConstructionIndicator are never NULL (0 of 7,699,152 rows),
     so the ELSE branches of sfha_share and prefirm_share impute nothing;
-    postFIRMConstructionIndicator is boolean (3,910,187 False / 3,785,862
+    postFIRMConstructionIndicator is boolean (3,911,773 False / 3,787,379
     True).
 
     The headline deductible is the building deductible per policy
@@ -168,7 +168,7 @@ def aggregate_outcome_year(
     # Dk_i is NULL exactly when the building code is NULL or unmapped, so
     # AVG(Dk) equals 10_SQ2_indicators' ded_k_sum / n_ded_b, the mean over
     # policies with a known building code. An unmapped contents code adds $0,
-    # never a fabricated amount (283 such rows in the real data). Contents 'H'
+    # never a fabricated amount (no such row in the current data). Contents 'H'
     # does not occur; building 'H' is removed upstream (03, Filter 8).
     def _deductible_case(code_col: str) -> str:
         return "CASE " + " ".join(

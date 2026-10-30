@@ -6,7 +6,9 @@ can run: Python resolves a global name only at call time. These tests
 call _print_robustness, _print_h2 and any other single-argument reporter
 on frames with the schemas 10b writes and assert that they complete. They
 check no threshold, p-value or verdict, so a legitimate change of results
-does not break them.
+does not break them. A last test checks, with the builders stubbed, that
+10's build_analysis_frame keeps the weight and cluster columns that 10b's
+H2 reads.
 
 Notes
 -----

@@ -29,9 +29,10 @@ functions for every variant that estimates a threshold. The slope test is
 one-sided, so a variant can only fail to support H3. The battery states
 no overall H3 verdict; the per-variant verdicts are sensitivity rows.
 
-H2 follows docs/preregistration_sq2.md, Entry 5: a verdict per outcome on
-the raw two-sided p, CTU descriptive, DII_combined a robustness row. H2
-verdicts are as confirmatory as H3's, and the manifest says so.
+H2 follows docs/preregistration_sq2.md, Entry 5, with the raw p of
+docs/decisions_sq2.md, D-A: a verdict per outcome on the raw two-sided p,
+CTU descriptive, DII_combined a robustness row. H2 verdicts are as
+confirmatory as H3's, and the manifest says so.
 
 Inputs:
 
@@ -53,7 +54,9 @@ output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
     From sq2_hls.
 
 The inputs are 10_SQ2_threshold's declared inputs (tr.stage_inputs),
-because the stage rebuilds 10's panel through 10's builders.
+because the stage rebuilds 10's panel through 10's builders. The mandatory
+points are declared with them but not read: the battery computes no HLS
+set.
 
 Outputs:
 
@@ -716,7 +719,7 @@ H2_CAVEAT: str = (
 
 
 def assign_h2_verdict(p_two_raw: float, mean_change: float, alpha: float) -> str:
-    """Return Entry 5's H2 verdict for one outcome.
+    """Return Entry 5's H2 verdict (raw p, D-A) for one outcome.
 
     Parameters
     ----------

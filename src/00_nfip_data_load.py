@@ -1,8 +1,8 @@
 """Load the raw NFIP extract and apply two structural pre-filters.
 
-The stage reads the raw OpenFEMA policy extract and keeps the owner
-single-family universe of nfip_universes: occupancyType 1 or 11, without
-the occupancyType 1 floor-5 mobile-home proxy. It also keeps only the
+The stage reads the raw OpenFEMA policy extract and keeps the occupancy
+selector of nfip_universes' owner_sfh universe: occupancyType 1 or 11,
+without the occupancyType 1 floor-5 mobile-home proxy. It also keeps only the
 policy terms that overlap the first or last analysis year.
 It writes the result as the NFIP primary file; 03_nfip_filters_applied.py
 applies every further filter.
@@ -45,7 +45,8 @@ data/processed/nfip_sfh_primary.parquet
     Read by 02, 03, 13.
 output/tables/provenance/nfip_data_load_manifest.json
 
-nfip_sfh_primary.parquet holds the owner-occupied SFH rows (about 9.3M).
+nfip_sfh_primary.parquet holds the single-family rows (about 9.3M); 03's
+filters 20, 24 and 25 make them owner-occupied.
 Log: output/logs/nfip_data_load.log.
 """
 

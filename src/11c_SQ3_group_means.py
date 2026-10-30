@@ -856,8 +856,8 @@ def main(allow_dirty: bool = False, force: bool = False,
             "ci": GL.ci(CI_KEY),
             "adjustment": "none: unadjusted means, no controls, no State FE",
             "maps": {"tracts_per_class": map_classes,
-                     "drawn": "contiguous US; Alaska, Hawaii and the territories "
-                              "are in the samples but not drawn"},
+                     "drawn": "contiguous US; Alaska and Hawaii are in the "
+                              "samples but not drawn"},
         })
     rel = core_io.write_manifest(os.path.join(tables_dir, OUT_MANIFEST), manifest, base_dir)
     print(f"  {'provenance manifest':<40} {rel}")

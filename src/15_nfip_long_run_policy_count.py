@@ -13,7 +13,7 @@ Notes
 -----
 Run::
 
-    python src/15_nfip_long_run_policy_count.py --allow-dirty
+    python src/15_nfip_long_run_policy_count.py [--allow-dirty]
         [--force] [--no-api | --offline] [--api-all-years]
 
 Run after 03, on the primary run only (core_io.PRIMARY_ONLY_STAGES). The
@@ -39,7 +39,7 @@ The count is SUM(policyCount), FEMA's "insured units in an active status",
 not the row count: one condominium association policy can cover up to
 1,203 units, and counting rows understates FEMA's published series by
 about 20% in every year, while the sum matches it within about 2%. Inside
-the SFH universe policyCount is 1 in every year, so SQ1-SQ4 are unaffected;
+the SFH universe policyCount is 1 in every year, so SQ1-SQ3 are unaffected;
 the stage re-measures this on every run. The in-force rule comes from
 07_acs_nfip_match.in_force_predicate through the checked wrapper.
 
@@ -694,7 +694,7 @@ def local_series(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
 
     Notes
     -----
-    The parquet is 4.7 GB. The snapshot conditions are independent column
+    The parquet is about 4.9 GB. The snapshot conditions are independent column
     comparisons, so one grouped aggregate evaluates all years as FILTER
     clauses instead of scanning the file once per year.
     """
@@ -835,7 +835,7 @@ def sfh_safety_check(con: duckdb.DuckDBPyConnection, raw_sql_path: str,
     The check guards the existing analyses and is not a historical series:
     it shows that within occupancyType in (1, 11) the row count and the
     insured-unit count coincide, so the national counting-unit finding does
-    not reach SQ1-SQ4. No trend is computed from it.
+    not reach SQ1-SQ3. No trend is computed from it.
     """
     return _sfh_snapshot_queries(con, raw_sql_path, years, sfh_where=None)[0]
 
@@ -927,7 +927,8 @@ def sfh_analysis_medians(con: duckdb.DuckDBPyConnection, analysis_sql_path: str,
 
     The query uses the in-force predicate the scan used, read from `sfh`
     and never rebuilt, and the same 50 states + DC restriction. It runs
-    over 03's 2.5M-row file, not a second pass over the extract.
+    over 03's analysis file (about 2.5M policies in force per year), not a
+    second pass over the extract.
 
     Parameters
     ----------
@@ -1970,7 +1971,7 @@ def main(allow_dirty: bool = False, force: bool = False,
           + f"; 2023/2024 equal 03's file ({sfh_reference})")
     if not bool(sfh.count_equals_sum.all()):
         warnings.append("policyCount is not identically 1 in the SFH universe in "
-                        "every year; the SQ1-SQ4 safety claim needs re-examination")
+                        "every year; the SQ1-SQ3 safety claim needs re-examination")
     print(f"    SFH universe: COUNT(*) == SUM(policyCount) in "
           f"{int(sfh.count_equals_sum.sum())}/{len(sfh)} years")
 

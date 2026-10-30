@@ -38,11 +38,11 @@ Downloads, kept as retrieved:
 `data/provenance.json` (not tracked) holds the acquisition record of the raw
 inputs. `scripts/nfip_v2_provenance_pull.py` and
 `scripts/raw_inputs_provenance_fetch.py` write it, and the provenance block
-of every manifest is read from it (`core_io.provenance_block`).
+of a manifest is read from it (`core_io.provenance_block`).
 
 ## `data/processed/` (not tracked)
 
-Intermediates, each read by a later stage:
+Intermediates, most read by a later stage (the rest are kept for inspection):
 
 * the NFIP samples `nfip_sfh_primary.parquet` (00) and
   `nfip_sfh_analysis.parquet` (03);
@@ -82,13 +82,16 @@ map.
 ## Logs
 
 Every stage that tees its console writes its transcript to
-`output/logs/<name>.log`, at the one path its `LOG_PATH` names (for example
-`nri_index.log` for 08 and `sq1_national.log` and `sq1_B25119.log` for 09).
+`output/logs/<name>.log`, at the one path the stage names (`LOG_PATH`;
+`OUT_LOG` in 11, 11b and 11c; the basis paths of `sq1_core` in 09 and 09b),
+for example `nri_index.log` for 08 and `sq1_national.log` and
+`sq1_B25119.log` for 09.
 The file is opened in write mode, so a re-run replaces its own log rather
 than leaving a second file behind. `output/logs/` is not tracked: a log is a
 record of one run, and two runs of identical code differ in it. 13_figures,
 sq2_hls, sq2_segmented, sq2_hls_mc, sq2_hls_diagnostics, sq2_validate_hansen
-and sq2_build_durlauf_johnson write no log.
+and sq2_build_durlauf_johnson write no console log; sq2_hls writes its Part B
+transcript to `output/logs/hls_partB_diag.csv`.
 
 ## Smoke runs
 

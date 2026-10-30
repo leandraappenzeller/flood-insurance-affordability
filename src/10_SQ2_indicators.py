@@ -359,7 +359,7 @@ TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}
 # (tract, zone) cell, for the zone extension's mean-premium drift. It is not
 # in SUM_COLS, so the tract panel and every indicator stay unchanged.
 # policyCost is the project's premium variable throughout (hence FIAR); it
-# has 0 NULL and 0 non-positive values in the 7,696,049 rows of
+# has 0 NULL and 0 non-positive values in the 7,699,152 rows of
 # nfip_sfh_analysis.parquet, so a plain SUM neither drops nor invents a dollar.
 PREMIUM_COL: str = "policyCost"
 ZONE_EXTRA_SUM_COLS: list[str] = ["premium_sum"]
@@ -591,11 +591,11 @@ def _ensure_nfip_view(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
 #   SFHA      zone code starting 'A' or 'V'
 #   non_SFHA  every other non-NULL code (only B, C, D, X occur)
 #
-# 02_nfip_quality_check.py and 10_SQ2_threshold.py's sfha_share apply the
-# same rule, so H8c's split and the threshold control are one variable.
+# 02_nfip_quality_check.py and 07b's sfha_share (the threshold control)
+# apply the same rule, so H8c's split and the control are one variable.
 #
-# ratedFloodZone has no NULL in the analysis file (0 of 7,696,049).
-# floodZoneCurrent is 19.62% NULL among in-force 2023 policies and 26.99%
+# ratedFloodZone has no NULL in the analysis file (0 of 7,699,152).
+# floodZoneCurrent is 19.64% NULL among in-force 2023 policies and 27.01%
 # among in-force 2024 policies; missingness that differs by year would put a
 # spurious movement into a year-over-year indicator.
 #
@@ -611,9 +611,9 @@ ZONES: list[str] = [ZONE_SFHA, ZONE_NON_SFHA]
 # ----- Zone extensions (E1 and E3), exploratory -----
 # Two cell floors are reported. The pipeline floor is primary, because only
 # at it do the E1 tercile rows sum to the H8c row. The floor-1 variant
-# exists because the pipeline floor is severe at cell level: only 33% of
-# SFHA cells (14,009 / 41,821) and 23% of non-SFHA cells (14,267 / 60,947)
-# clear it.
+# exists because the pipeline floor is severe at cell level: only 38% of
+# SFHA cells (12,238 / 32,503) and 25% of non-SFHA cells (12,057 / 48,355)
+# clear it (2023 -> 2024).
 FLOOR_PIPELINE: str = "pipeline"
 FLOOR_ONE: str = "floor1"
 MIN_POLICIES_FLOOR_ONE: int = 1
@@ -621,11 +621,10 @@ ZONE_FLOORS: list[tuple[str, int]] = [(FLOOR_PIPELINE, MIN_POLICIES),
                                       (FLOOR_ONE, MIN_POLICIES_FLOOR_ONE)]
 
 # Tercile cut bases. Canonical is primary: the same dollar bands as the
-# per-tercile decomposition (step 5.2) and 10_SQ2_threshold's tercile
-# extensions, so the E1 matrix reads beside them. Zone-internal recuts the terciles
-# inside each zone and checks cut placement only: each zone then holds a
-# third of its own policies per tercile, so it cannot answer the
-# composition question.
+# per-tercile decomposition (step 5.2), so the E1 matrix reads beside it.
+# Zone-internal recuts the terciles inside each zone and checks cut
+# placement only: each zone then holds a third of its own policies per
+# tercile, so it cannot answer the composition question.
 TERCILE_BASIS_CANONICAL: str = "canonical"
 TERCILE_BASIS_ZONE_INTERNAL: str = "zone_internal"
 
@@ -659,7 +658,7 @@ def assert_no_null_zone(con: duckdb.DuckDBPyConnection, year: int,
 
     The CASE expression maps NULL to non_SFHA, so a NULL would inflate the
     non-SFHA group unseen and bias the H8c contrast. The data have 0 of
-    2,497,756 (2023) and 0 of 2,463,139 (2024); a NULL needs an explicit
+    2,498,628 (2023) and 0 of 2,463,842 (2024); a NULL needs an explicit
     third category, not a default branch.
 
     Parameters
@@ -961,7 +960,7 @@ def crosswalk_harmonize(
         for c in cols:
             merged[c] = merged[c] * merged["w"]
         # The relationship file predates the county-equivalent change, so its
-        # 2020 successors are legacy-coded for Connecticut too; the 43 CT tracts
+        # 2020 successors are legacy-coded for Connecticut too; the CT tracts
         # whose NFIP records still carry a 2010-vintage code arrive here.
         merged[PANEL_TRACT_KEY] = _ct(merged["GEOID_TRACT_20"])
         merged["xwalk_type"]  = "split"
@@ -2097,8 +2096,8 @@ def county_bootstrap(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.S
                      n_boot: int, seed: int) -> pd.DataFrame:
     """Bootstrap the aggregate ratio-of-sums indicators by county clusters.
 
-    Precision is bound by the effective county count (about 2,400 for the
-    national CDI/DII sample), not the tract count, so counties are
+    Precision is bound by the effective county count (1,986 for the
+    national CDI/DII sample of 2023 -> 2024), not the tract count, so counties are
     resampled with replacement and each indicator is recomputed from the
     sums. Crosswalk allocations stay within counties.
 
@@ -2281,8 +2280,8 @@ def _canonical_income_cuts(proc_dir: str) -> tuple[float, float]:
     -----
     The cuts are core_stats.national_income_tercile_cuts over the full
     baseline fiar_tract panel from 09: policy-weighted national terciles of
-    tract median household income (B19013). 10_SQ2_threshold uses the same
-    cuts.
+    tract median household income (B19013). The zone extensions (step 5.4)
+    use the same cuts.
     """
     # CUT_FILE is the primary baseline year's; in a pass, the primary tree's.
     fiar_path = _shared_input(proc_dir, CUT_FILE)
@@ -3030,7 +3029,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     print( "    why two: CER measures extensive erosion (exits retained); "
            "CDI/DII need stable both-year means.")
 
-    # ---- Step 3: assign income terciles (I3; feeds steps 4 and 8) ----
+    # ---- Step 3: assign income terciles (I3; feeds steps 4, 5.2 and 8) ----
     acs_path = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     income_groups = income_info = income_df = income_groups_t = None
     if not os.path.exists(acs_path):

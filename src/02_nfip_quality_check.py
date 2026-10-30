@@ -17,8 +17,9 @@ Run after 00. The stage refuses a dirty working tree unless --allow-dirty
 and an extract older than its raw file unless --force.
 
 The pre-filtered extract (one row per policy record) reflects two
-structural filters only: occupancyType in (1, 11), the single-family
-residences, and policies in force during an analysis year.
+structural filters only: occupancyType in (1, 11) without the
+occupancyType 1 floor-5 mobile-home proxy, and policies in force during an
+analysis year.
 check_policy_cost mirrors 00's pre-filter, including the annual window
 condition, which tests/test_in_force_single_definition.py allows here. It
 takes the occupancy condition from nfip_universes.occupancy_predicate, as
@@ -213,7 +214,8 @@ def check_policy_termination_date(df: pd.DataFrame) -> None:
     print(f"Policies > {MAX_POLICY_DURATION_DAYS} days duration: {len(long_policies):,}")
     print("\nDuration distribution for outliers:")
     print(long_policies['duration_days'].value_counts().head(10))
-    # 113 policies with duration > 366 days eliminated in Filter 2.
+    # 53 policies with duration > 366 days; Filter 2 removes the 39 left
+    # after Filter 1.
 
 
 def check_id(df: pd.DataFrame) -> None:
@@ -325,7 +327,7 @@ def check_zip_code(df: pd.DataFrame) -> None:
     invalid = non_null[non_null['zip_length'] != 5]
     print(f"Invalid length (not 5 digits): {len(invalid):,} "
           f"({100 * len(invalid) / len(df):.2f}%)")
-    # 47 invalid entries retained — ZIP code is not a critical analysis variable.
+    # 5,164 invalid entries retained — ZIP code is not a critical analysis variable.
 
 
 def check_nfip_rated_community_number(df: pd.DataFrame) -> None:
@@ -354,7 +356,8 @@ def check_nfip_rated_community_number(df: pd.DataFrame) -> None:
     if len(invalid) > 0:
         print("\nExamples of invalid values:")
         print(invalid['nfipRatedCommunityNumber'].value_counts().head(10))
-    # 35 missing values eliminated in Filter 4 (required for CRS matching).
+    # 35 missing values (required for CRS matching); 03's earlier filters
+    # already remove them, so Filter 4 removes none.
 
 
 def check_policy_cost(df: pd.DataFrame, con: duckdb.DuckDBPyConnection,
@@ -456,7 +459,8 @@ def check_total_building_coverage(df: pd.DataFrame) -> None:
     if len(above_max) > 0:
         print("\nExamples above maximum:")
         print(above_max['totalBuildingInsuranceCoverage'].value_counts().head(10))
-    # 94 entries excluded in Filter 6.
+    # 139 entries above the maximum; Filter 6 removes the 138 left after
+    # filters 1-5.
 
 
 def check_total_contents_coverage(df: pd.DataFrame) -> None:
@@ -670,7 +674,8 @@ def check_rated_flood_zone(df: pd.DataFrame) -> None:
 
     print("\nRisk category distribution:")
     print(df_work['flood_zone_category'].value_counts())
-    # 318 of 321 null entries have no floodZoneCurrent fallback; excluded in Filter 9.
+    # 314 of 317 null entries have no floodZoneCurrent fallback; Filter 9
+    # removes the 289 left after filters 1-8.
 
 
 def check_flood_zone_current(df: pd.DataFrame) -> None:
@@ -748,7 +753,7 @@ def check_crs_class_code(df: pd.DataFrame) -> None:
 
     print("\nValid value distribution (1–10):")
     print(non_null['crsClassCode'].value_counts().sort_index())
-    # ~25% null for RR2.0 policies; retained. NULL means a community outside the
+    # ~25% null; retained. NULL means a community outside the
     # CRS, counted in the no-discount group (D-M1); with class 10 it stays
     # outside the discount-depth mean.
 
@@ -802,7 +807,7 @@ def check_floodproofed_indicator(df: pd.DataFrame) -> None:
         df['elevatedBuildingIndicator'].eq(True)
     ]
     print(f"\nBoth floodproofed AND elevated: {len(both_true):,}")
-    # floodproofedIndicator = true very rare (96 policies).
+    # floodproofedIndicator = true very rare (95 policies).
 
 
 def check_mandatory_purchase_flag(df: pd.DataFrame) -> None:
@@ -1094,8 +1099,9 @@ def check_cancellation_voidance_reason_code(df: pd.DataFrame) -> None:
 def check_community_probation_surcharge(df: pd.DataFrame) -> None:
     """Check completeness and values of communityProbationSurcharge.
 
-    The flat surcharge applies to policies in communities under CRS
-    probation (historically $50); non-zero values are expected to be rare.
+    The flat surcharge applies to policies in communities on NFIP
+    probation for not enforcing floodplain management (44 CFR 59.24(b),
+    $50); non-zero values are expected to be rare.
 
     Parameters
     ----------

@@ -24,13 +24,11 @@ row count.
 
 B25032 (tenure by units in structure) and B25118 (tenure by household
 income) are loaded and checked but read by no analysis stage.
-05_acs_quality_check.py measures that each covers B19013's tract set
-exactly in both vintages (84,400 / 84,401, zero missing, zero extra),
-which is why they join inner like B25003 and B25091. From B25032 the
-stage builds owner_occ_sfh = owner_occ_sfh_detached +
-owner_occ_sfh_attached (B25032_003E + B25032_004E) and the other eight
-owner structure categories, so that the additivity identity can be
-asserted.
+04_acs_data_load.py (compare_table_coverage) measures that each covers
+B19013's tract set exactly in both vintages (84,400 / 84,401, zero
+missing, zero extra), which is why they join inner like B25003 and B25091.
+05 sums B25032's ten owner structure categories to assert the additivity
+identity; this stage derives no column from either table.
 
 B25119 (median household income by tenure) is kept for inspection only.
 Its universe splits occupied housing units by tenure, so a tract can have
@@ -46,7 +44,8 @@ ratio.
 
 The stage keeps, for the main analysis, censored median- and median+
 values of median_hh_income, tracts with a CV above 30%, tracts with a
-suppressed B25119 tenure median, tracts with owner_occ_sfh == 0, and
+suppressed B25119 tenure median, tracts without owner-occupied
+single-family units in B25032, and
 tracts without owner-occupied units in B25091 (05's B25091 CHECK 5/5b
 counts them; some are renter-only tracts, which have households and
 usually a published median income);

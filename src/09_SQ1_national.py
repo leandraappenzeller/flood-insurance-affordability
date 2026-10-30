@@ -2802,8 +2802,8 @@ def write_manifest(
                 "complete successor data, are excluded (applied in "
                 "07_acs_nfip_match.py)"
                 if BASIS.rescue_from_brackets else
-                "this basis receives no vintage rescue: it has no bracket table that "
-                "can be summed over an exact partition, and the one other estimator, "
+                "this basis receives no vintage rescue: it is not reconstructed from "
+                "its bracket table (B25118), and the one other estimator, "
                 "an area-weighted average of successor medians, is withdrawn, so "
                 "retired 2010-vintage tracts are excluded (applied in "
                 "07_acs_nfip_match.py)"),

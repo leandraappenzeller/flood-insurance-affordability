@@ -6,9 +6,8 @@ This repository holds the analysis code for a thesis on the household burden
 of National Flood Insurance Program (NFIP) premiums after Risk Rating 2.0. The
 central measure is the FIAR, the Flood Insurance Affordability Ratio: the
 median annual premium of the owner-occupied single-family policies in a census
-tract divided by the tract's median household income (the CBO 2017 analog;
-the mean-premium form of Choi et al. is carried as a second definition). Three
-research questions use it:
+tract divided by the tract's median household income (the CBO 2017 analog).
+Three research questions use it:
 
 - **SQ1** - what the post-Risk Rating 2.0 FIAR distribution across U.S. tracts
   looks like, and how it compares with the pre-reform benchmark (CBO 2017).
@@ -31,9 +30,9 @@ outcomes are also computed for the 2024 -> 2025 pass (section 4, journey b).
 | `tests/` | The test suite, `tests/helpers.py` (shared loaders and fixtures), frozen baselines (`tests/baseline/`) and miniature data samples (`tests/fixtures/`). Each test module's header states what it covers, what it pins and whether it needs `data/processed/`. |
 | `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance (`nfip_v2_provenance_pull.py`, `raw_inputs_provenance_fetch.py`), the CPI-U reference fetch (`cpi_u_fetch.py`), the file index behind the stage headers and the data-flow diagram (`io_index.py`), the H2 breadth check cited in Appendix E (`sq2_h2a_breadth.py`) and the stakeholder map, Figure 1 of the thesis (`stakeholder_map.py`). |
 | `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram), `docs/raw_inputs_provenance.md` (the provenance register of the raw inputs) and `docs/evidence/` (dated measurement records cited by the registers). |
-| `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked. `data/reference/` holds small tracked reference tables, among them the CPI-U annual averages 2009-2025 (`cpi_u_reference.csv`). `data/README.md` states what may live where. |
+| `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked. `data/reference/` holds small tracked reference tables, among them the CPI-U annual averages for 1994 and 2009-2025 (`cpi_u_reference.csv`). `data/README.md` states what may live where. |
 | `output/tables/` | Every citable result table, tracked. Five folders: `sq1/`, `sq2/`, `sq3/`, `pipeline/`, `provenance/`. |
-| `output/figures/` | Rendered figures, not tracked. The code draws the 22 figures of the thesis that are not drawn by hand (Figure C2 is), plus two kept for the Choi et al. (2024) comparison of Appendix G: `13_figures.py` 15 in `data/`, `sq1/` and `sq2/`; `11_SQ3_equity.py` (2), `11b` (1) and `11c` (2) in `sq3/`; `sq2_segmented.py` one in `sq2/`; stage 15 (2) and `scripts/stakeholder_map.py` (1) in `diagnostics/`. Section 9 maps every thesis figure to its file. |
+| `output/figures/` | Rendered figures, not tracked. The code draws the 22 figures of the thesis that are not drawn by hand (Figure C2 is), plus two of `FIAR_mean` against income that are not in the thesis: `13_figures.py` 15 in `data/`, `sq1/` and `sq2/`; `11_SQ3_equity.py` (2), `11b` (1) and `11c` (2) in `sq3/`; `sq2_segmented.py` one in `sq2/`; stage 15 (2) and `scripts/stakeholder_map.py` (1) in `diagnostics/`. Section 9 maps every thesis figure to its file. |
 | `output/logs/` | Run logs, not tracked. |
 | `pairs/2024_2025/` | The pass tree (section 4): its own `data/processed`, `output/tables`, `output/logs` and `output/figures`; not tracked except the pass tables. |
 | `hansen/` | Bruce Hansen's R replication code for threshold estimation and the Durlauf-Johnson data set, used to validate the SQ2 estimator. |
@@ -52,7 +51,7 @@ headers. The two scripts that write a stage manifest
 headers of the same form. `tests/test_header_io.py` fails when a header
 or the diagram no longer matches the index. Where a declaration or a
 manifest misses what the code does, the index carries a listed correction
-under a finding (D4.6-1 to D4.6-5, at the end of
+(section "Where the record misses the code" at the end of
 docs/data_flow.md).
 
 The tables below summarise. Run times are the `runtime_seconds` of the last
@@ -83,7 +82,7 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 |---|---|---|---|
 | `09_SQ1_national.py` | `matched_tract_<basis>_<year>`, 07's match counts, `nfip_sfh_analysis.parquet`, `data/reference/cpi_u_reference.csv`, the Census tract crosswalk (`tab20_tract20_tract10_natl.txt`) and the Connecticut relationship file (`acs22_cousub22_tract22_st09.txt`) for the policy-level Connecticut rename | `data/processed/fiar_tract_<basis>_<year>.parquet`; `output/tables/sq1/primary/` and `sq1/diagnostics/` (or `sq1/owner_income_B25119/primary/` and `sq1/owner_income_B25119/diagnostics/` for the owner basis) | 39 s / 37 s |
 | `09b_SQ1_robustness.py` | 09's tract files and tables, 06, 07 | `output/tables/sq1/robustness/` (per basis) | 50 s / 47 s |
-| `09d_benchmark_appendix.py` | 09's tract files and tables, 09b's tables | `output/tables/sq1/appendix/` | 5 s |
+| `09d_benchmark_appendix.py` | 09's tract files and tables, 09b's tables | `output/tables/sq1/appendix/` (the mean-premium comparison with Choi et al. 2024, Appendix G) | 5 s |
 | `09e_income_basis_comparison.py` | `fiar_tract_` for both income bases | `09e_income_basis_*` in `output/tables/sq1/diagnostics/` (the owner-income difference of Appendix D.3) | 28 s |
 | `09f_SQ1_benchmark_2020.py` | the raw NFIP extract at 2020-12-31, ACS 2016-2020 B19001 and B19013 (Census API), 07's matching, 09's tables | `data/processed/sq1_benchmark_fiar_tract_2020.parquet`; `output/tables/sq1/benchmark_2020/` (Figure 7, Appendix D.2) | 85 s |
 
@@ -92,7 +91,7 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 | Stage | Reads | Writes | Last run |
 |---|---|---|---|
 | `10_SQ2_indicators.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<y>`, `acs_analysis_<y>`, the relationship files | `data/processed/dyn_*` (the change indicators per unit, their distributions, the tract panel, the income split and levels); `output/tables/sq2/primary/sq2_indicators_manifest.json` | 62 s |
-| `sq2_hls.py` (run as a script) | 03, 06, 07b and 09 files | `output/tables/sq2/diagnostics/hls_mandatory_points/` (needed by 10's Stage 2b) | 20 s |
+| `sq2_hls.py` (run as a script) | 03 and 07b files, the relationship files | `output/tables/sq2/diagnostics/hls_mandatory_points/` (needed by 10's Stage 2b) | 20 s |
 | `10_SQ2_threshold.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<year>`, `acs_analysis_<baseline year>`, sq2_hls's mandatory points | `output/tables/sq2/primary/threshold_h3_*`; per-cell panels and profiles in `data/processed/` | 1,528 s |
 | `10b_SQ2_robustness.py` | the same inputs as 10 | `output/tables/sq2/robustness/` (including the H2 year-change test) | 499 s |
 | `10d_SQ2_regime_coefficients.py` | `threshold_h3_summary.csv` and 10's inputs | `output/tables/sq2/primary/threshold_h3_regime_coefficients.csv`, `threshold_h3_control_means.csv` | 2 s |
@@ -100,7 +99,7 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 | `sq2_segmented.py` | 10's per-cell panels and profiles, `threshold_h3_summary.csv` | `output/tables/sq2/robustness/sq2_segmented_breakpoints.csv`; figure `output/figures/sq2/sq2r_segmented_vs_hansen.png` (sha256 in its manifest) | 109 s |
 | `scripts/sq2_h2a_breadth.py` | 10's CER panel, 10b's H2 year-change table | `output/tables/sq2/diagnostics/h2a_breadth/` (Appendix E, both windows) | 1 s |
 | `sq2_build_durlauf_johnson.py` | `hansen/dur_john.dat` | `data/reference/dur_john_python.csv` | |
-| `sq2_validate_hansen.py` (`--mode final`) | `data/reference/dur_john_python.csv`, `hansen/dur_john.dat` | `output/tables/sq2/diagnostics/hansen_replication/` (`--emit legacy`, the default) or `hansen_validation/` (`--emit validation`) | 3 s / 3 s |
+| `sq2_validate_hansen.py` (`--mode final`) | `data/reference/dur_john_python.csv`, `hansen/dur_john.dat` | `output/tables/sq2/diagnostics/hansen_replication/` (`--emit legacy`, the default) or `hansen_validation/` (`--emit validation`) | 3 s / 2 s |
 | `sq2_hls_mc.py` | `docs/sq2_hls_grid_bootstrap_algorithm.md` | `output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv` (archived method evidence) | 9,916 s |
 | `sq2_hls_diagnostics.py` | the algorithm document; simulated data | by default validates the committed `hls_mc` tables and writes nothing; `--run e7\|e8\|e9\|all` recomputes the E7-E9 tables (`e7_grid_resolution.csv`, `e8_bandwidth_constant.csv`, `e9_step2_multiplier.csv`); `--scale-comparison [--cells ...] [--r N] [--out-dir DIR]` is the MC-U runner and writes `sq2_hls_mc_unscaled_coverage.csv` and `sq2_hls_mc_unscaled_verdict.csv` with their manifest | MC-U 20,711 s; E7-E9 "about seven hours" (docstring) |
 
@@ -125,7 +124,7 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 | `core_stats.py` | Shared numerical helpers (weighted quantiles, Moran's I on residuals, income tercile cuts, CPI deflation). |
 | `core_geo.py` | Tract GEOID handling and the Connecticut planning-region mapping. |
 | `labels.py` | The single source of every label, footnote and verdict wording (section 8). |
-| `sq1_core.py` | SQ1 definitions (the two FIAR forms, the income bases) and the per-basis output paths. |
+| `sq1_core.py` | SQ1 definitions (FIAR on the median and on the mean premium, the income bases) and the per-basis output paths. |
 | `sq2_core.py` | The SQ2 outcome definitions and their tract aggregation. |
 | `nfip_universes.py` | The one definition of the owner-occupied SFH sample (the SQL used by 00, 03 and 15). |
 
@@ -135,7 +134,8 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 (Python 3.12). The file is a full export for Windows (win-64) and includes
 Windows-only packages, so it does not solve on Linux or macOS;
 `requirements.lock.txt` is the exact package lock of the same platform. Every
-manifest records the sha256 of both files. Copy `config_template.py` to
+manifest records the sha256 of both files, except the legacy
+`hansen_replication.manifest.json` and `data/reference/dur_john_python.manifest.json`. Copy `config_template.py` to
 `config.py` in the repository root and enter a Census API key; `config.py` is
 never committed. Place under `data/raw/` (`data/README.md` lists the
 paths): `FimaNfipPoliciesV2.parquet`, the NRI tract table, the Census
@@ -344,9 +344,10 @@ are left as they are on purpose:
   by path and rely on one namespace (assessment D3, 2026-10-02, in
   `docs/decisions_sq1.md`).
 - **Module-level state.** Four `global` statements set module state once at
-  start-up: in 09 and 09b the income basis with its paths and sample
-  definition, set from the command line before `main()`; in 09d the income
-  basis, set in `main()`; in `sq2_slopes`
+  start-up: in 09 the income basis with its paths and sample definition and
+  in 09b the income basis with its paths, both set from the command line
+  before `main()`; in 09d the income basis and sample definition, set in
+  `main()`; in `sq2_slopes`
   the threshold module, loaded on first use and kept. They carry
   `# noqa: PLW0603` instead of a run-configuration object passed down.
 - **Sorted manifest outputs.** The `/outputs` lists keep the order the stage
@@ -367,15 +368,19 @@ are left as they are on purpose:
 - Every stage that writes results also writes a JSON manifest: its inputs
   with sha256 (and a content digest for intermediates), its outputs, git
   state, environment and run time. 01, 02 and 05 print only and write none.
+  The legacy `hansen_replication` manifest lists no outputs, and the E7-E9
+  manifests of `sq2_hls_diagnostics` and `data/reference/dur_john_python.manifest.json`
+  record no run time.
 - In `.gitattributes`, the manifests and other non-CSV files under
-  `output/tables/` and everything under `docs/evidence/` are `-text`: git
+  `output/tables/` and everything under `docs/evidence/`, `hansen/` and
+  `data/reference/` are `-text`: git
   stores their bytes unchanged, so a sha256 in a manifest matches the committed
   file. The CSVs under `output/tables/` are `text eol=lf`, LF in the index and
   in the working tree. The writers write every CSV and every manifest with LF
-  on every platform. Five committed manifests predate that writer and are
-  CRLF: `acs_data_load`, `acs_race_load`, `nfip_data_load` and
-  `nfip_filters_applied` in `output/tables/provenance/`, and
-  `sq2_hls_mc_unscaled_coverage` in `output/tables/sq2/diagnostics/hls_mc/`.
+  on every platform. Four committed manifests predate that writer and are
+  CRLF: `acs_data_load` and `acs_race_load` in `output/tables/provenance/`,
+  `sq2_hls_mc_unscaled_coverage` in `output/tables/sq2/diagnostics/hls_mc/`
+  and `data/reference/dur_john_python.manifest.json`.
 - No stage parses another module's source text. A value one stage needs from
   another is read as a module attribute (the tests read 05's `BIN_COLS` and
   00's `SELECT_COLUMNS`), never by searching
@@ -428,8 +433,8 @@ drawn by hand and has no file here.
 | Figure G2 | `sq3/sq3_misclassification.png` | 11 |
 
 13 also draws `sq1/tract_corr_income_vs_fiar_choi.png` and
-`sq1/tract_corr_income_vs_fiar_choi_by_contents.png` for the Choi et al. (2024)
-comparison planned for Appendix G.
+`sq1/tract_corr_income_vs_fiar_choi_by_contents.png` (`FIAR_mean` against
+income); they are not figures of the thesis.
 
 ## 10. AI assistance
 

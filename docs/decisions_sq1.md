@@ -6192,3 +6192,47 @@ passed, 299 skipped and two failures, the pass-invariance pins, whose
 digests depend on the DuckDB version. Under another DuckDB version they
 now skip with that reason; in the project environment they compare in
 full.
+
+## CL-8 (2026-10-30): prose audit before the hand-over
+
+Every checkable statement in README.md, data/README.md,
+config_template.py, the module docstrings and comments of src/ and
+scripts/, the test module headers, docs/sq2_hls_grid_bootstrap_algorithm.md
+and the CL-5 to CL-7 entry above was checked against the code, the
+committed tables and the author's run logs; data counts quoted in
+comments were re-measured on the author's data/processed (2026-10-30).
+About 100 statements were corrected, all text. The kinds: text left behind
+by later changes (the Choi comparison is in Appendix G, the two
+FIAR_mean scatter figures are not thesis figures; the review's removal of
+the income terciles from 10; renamed findings, moved or deleted files),
+counts from before the 2026-08 re-pull or the counting-unit correction
+(01-03 findings, the in-force totals, the zone cells, the regime sizes),
+and statements that were never right (the NFIP probation surcharge is not
+a CRS matter, 44 CFR 59.24(b); NRI IFLD is inland, not riverine flooding;
+FIAR_k does not use the B19001 counts).
+
+Correction to the CL-7 entry, A2: "in both windows no variant changes a
+verdict against the primary" holds for 2023 -> 2024 only. In the
+2024 -> 2025 pass choi_fiar and trim_0.15_legacy turn CER from "H3
+supported" to "not supported - no evidence of slope steepening"
+(pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv,
+verdict_changed_vs_primary). CDI reads "no evidence of slope steepening"
+in every variant of both windows.
+
+Two corrections reach result files. The owner basis (B25119_owner) said
+it "has no bracket table that can be summed over an exact partition";
+B25118 is that table, it is only not used for a reconstruction. The
+sentence sits in the sample columns of four owner-basis tables and in
+09's owner manifest, so 09 (B25119_owner), 09b (B25119_owner) and 09e are
+re-run. 11c's manifest said the territories are in the map samples; the
+ACS universe is the 50 states and DC, so 11c is re-run.
+
+Left as they are: the archived sq2_hls_mc manifest keeps "A.9's '7.5 % at
+each end'" (the phrase is in A.6; the code now says so; the 2.75-hour run
+is not repeated). The H2 caveat in 10b quotes the preregistration's
+sample size (~22,900-24,600 tracts), and the realised samples are
+19,534-21,013 units across both windows; the preregistered wording is
+quoted unchanged, and whether to add the realised sizes is open. 10b
+declares
+sq2_hls's mandatory points with 10's inputs but does not read them, so
+the generated header of sq2_hls lists 10b as a reader.

@@ -1,12 +1,13 @@
 """Draw the thesis figures for methods and data, SQ1 and SQ2.
 
 The stage draws the figures of Sections 4.1 and 4.2 and Appendices A, C,
-D, E and G, plus the two Choi et al. (2024) figures kept for Appendix G.
+D, E and G, plus two of FIAR_mean against income that are not in the thesis.
 Each figure family has one draw function, and one registry, FIGURES,
 decides everything else. The SQ2 threshold figures draw the tract units of
 07b_tract_units.py (a retired 2010 tract code that carries policies,
-merged with its 2020 successors) and state their counts in units, of which
-k merged; the FIAR level figures count tracts.
+merged with its 2020 successors) and count units; sq2_raw_by_* and
+sq2t_fig2_cer_regime_level_shift also state how many are merged. The FIAR
+level figures count tracts.
 
 Notes
 -----
@@ -31,10 +32,10 @@ stems starting with PASS_FIGURE_PREFIXES are drawn; the rest are recorded
 as PASS_SKIPPED.
 
 Every GEOID is padded and cut through core_geo. Tests read this
-file's text, docstrings included: they pin the _SQ2T_FIG_* assignments,
-the require_clean_working_tree call, one call site of the in-force
-wrapper, and no path literal in a function or GEOID handling outside
-core_geo. Importing the module reads no file, prints nothing and writes
+file's text, docstrings included: they pin the require_clean_working_tree
+call, one call site of the in-force wrapper, and no path literal in a
+function or GEOID handling outside core_geo. The _SQ2T_FIG_* values are
+pinned by import. Importing the module reads no file, prints nothing and writes
 nothing.
 
 Inputs:
@@ -778,7 +779,7 @@ def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
 # 8  SQ1 FIGURES (group sq1): the static affordability burden
 # #####################################################################
 
-#: The source line of the two Choi et al. (2024) comparison figures, printed
+#: The source line of the two FIAR_mean-against-income figures, printed
 #: with their caption note.
 _CHOI_SOURCE_NOTE: str = ("One dot is one Census tract; income is the ACS 5-year "
                           "median household income (table B19013).")
@@ -1062,8 +1063,9 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
     note = (f"Points: this thesis, equal-weighted census-tract median with 95 % county block "
             f"bootstrap interval ({_n_draws(rows[1].to_frame().T):,} draws); {years[0]}: "
             f"{int(rows[0]['n_tracts']):,} tracts, last year-end before Risk Rating 2.0; "
-            f"{years[1]}: {int(rows[1]['n_tracts']):,} tracts, every policy rated under Risk "
-            f"Rating 2.0. Diamond and dashed line: CBO (2017), published value for 2016, "
+            f"{years[1]}: {int(rows[1]['n_tracts']):,} tracts, virtually every policy "
+            f"rated under Risk Rating 2.0. Diamond and dashed line: CBO (2017), published "
+            f"value for 2016, "
             f"built with a different denominator, snapshot date and policy floor; no "
             f"reported uncertainty.")
     _caption_note(note)
@@ -2431,7 +2433,7 @@ FIGURES: tuple[Figure, ...] = (
             "bench_2024": _cols(_BENCH, "benchmark_id", "benchmark_value"),
             "attrition": _ATTR_2020},
            draw_benchmark_2020_vs_2024),
-    # Kept for the Choi et al. (2024) comparison planned for Appendix G.
+    # FIAR_mean against income; not figures of the thesis.
     Figure("tract_corr_income_vs_fiar_choi", "sq1",
            _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean")),
            functools.partial(draw_income_vs_fiar, fiar_col="FIAR_mean", color="darkorange",

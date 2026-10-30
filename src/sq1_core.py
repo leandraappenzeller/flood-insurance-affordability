@@ -636,9 +636,9 @@ def sample_definition(spec: BasisSpec, *, min_policies: int, in_force_mode: str,
            "lacking complete successor data, are excluded"
            if spec.rescue_from_brackets else
            "with retired 2010-vintage tracts excluded rather than reconstructed: "
-           "this basis has no bracket table that can be summed over an exact "
-           "partition, and the one other estimator, an area-weighted average of "
-           "successor medians, is withdrawn"))
+           "this basis is not reconstructed from its bracket table (B25118), and "
+           "the one other estimator, an area-weighted average of successor "
+           "medians, is withdrawn"))
     if in_force_mode == "window":
         return base
     cancelled = ("excluding records cancelled on or before that date"
@@ -1703,7 +1703,7 @@ def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
         income_vintage_rescued  whether the income was imputed by the
                                 vintage rescue; the imputation is
                                 basis-dependent and biased for a basis
-                                without bracket table, so a cross-basis
+                                not reconstructed from brackets, so a cross-basis
                                 analysis must be able to exclude these
                                 tracts (09e)
         counting_unit           what one n_policies record counts (checked

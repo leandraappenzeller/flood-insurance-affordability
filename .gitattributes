@@ -1,9 +1,8 @@
 # The frozen SQ2 baseline tables are LF in the index; keep them LF in the
 # working tree too, so autocrlf does not rewrite them on a Windows checkout.
 tests/baseline/sq2_current/**/*.csv text eol=lf
-# Evidence transcripts are byte-exact records: tests/test_pass_invariance.py
-# pins digests whose provenance is the transcript's exact bytes, so the index
-# must hold what was measured, not a normalised form (2026-09-25).
+# Evidence files are byte-exact records of a measurement, so the index must
+# hold what was measured, not a normalised form (2026-09-25).
 docs/evidence/**                    -text
 # Hansen's replication files and the reference tables are read by stages
 # that record their sha256 in a manifest; git stores their bytes unchanged,

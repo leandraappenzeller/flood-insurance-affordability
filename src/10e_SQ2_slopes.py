@@ -102,7 +102,7 @@ output/tables/sq2/primary/sq2_slopes_manifest.json
 output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet
 output/tables/sq2/primary/threshold_h3_slopes_summary.csv
 
-Slopes_over_set: one row per accepted gamma per cell (~158k rows);
+Slopes_over_set: one row per accepted gamma per cell (~142k rows);
 slopes_summary: one row per cell (values at tau_hat, envelope, the two
 shares).
 

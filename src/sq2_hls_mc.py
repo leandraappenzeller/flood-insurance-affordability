@@ -720,10 +720,11 @@ def cell_seed(cell: dict[str, Any]) -> int:
 # The large-n behaviour check
 # ---------------------------------------------------------------------------
 #: Not an A.7 cell and not gated. A.7 stops at n = 500, while the production
-#: cells run at n ~ 23,000, so this one design is run at production scale.
+#: cells run at n ~ 20,000, so this one design is run at n = 23,000, the
+#: production size before the counting-unit correction.
 #: Nothing is published for it, so `published` and `within_tolerance` stay
-#: blank. Design C has a fixed jump (delta = 2) that does not shrink with n, so
-#: coverage should sit at nominal.
+#: blank. Design C is a kink (slope change delta = 2) that does not shrink
+#: with n; HLS Theorem 3a covers it, so coverage should sit at nominal.
 LARGE_N_CELL: dict[str, Any] = {
     "design": "C", "phi": None, "gamma0": "3rd quartile", "n": 23000,
 }
@@ -961,7 +962,7 @@ def main(argv: list[str] | None = None) -> None:
             "trim_reading": (
                 "A.7's '10 % extreme q discarded' is read as 10 % PER SIDE (the "
                 "middle 80 % is kept), consistent with Hansen's trim_per and "
-                "A.9's '7.5 % at each end'. Runnable the other way via --trim."),
+                "A.6's '7.5 % at each end'. Runnable the other way via --trim."),
             "step2_generator": (
                 "V1 (A.5 DEVIATION, 2026-08-21): alpha_hat re-estimated at the "
                 "null gamma_j, residuals from the STEP 1 fit at gamma_hat. "

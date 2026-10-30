@@ -266,7 +266,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "construction",
                         base_filter + filters_through(2))
-    # 29,012 entries with construction = true excluded in 03. Generates: FILTER 15
+    # 28,424 entries with construction = true; 03 excludes them. Generates: FILTER 15
 
     # ------------------------------------------------------------------
     # CHECK: elevationCertificateIndicator
@@ -319,7 +319,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "nonProfitIndicator",
                         base_filter + filters_through(4))
-    # 10,282 non-profit entries excluded in 03. Generates: FILTER 17
+    # 10,241 non-profit entries; 03 excludes them. Generates: FILTER 17
 
     # ------------------------------------------------------------------
     # CHECK: numberOfFloorsInInsuredBuilding
@@ -370,7 +370,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "policyTermIndicator",
                         base_filter + filters_through(6))
-    # 190 entries with non-standard policy term excluded. Generates: FILTER 19
+    # 121 entries with non-standard policy term excluded. Generates: FILTER 19
 
     # ------------------------------------------------------------------
     # CHECK: primaryResidenceIndicator
@@ -378,7 +378,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "primaryResidenceIndicator",
                         base_filter + filters_through(7))
-    # 15.94% non-primary residences excluded. Generates: FILTER 20
+    # 15.96% non-primary residences excluded. Generates: FILTER 20
 
     # ------------------------------------------------------------------
     # CHECK: regularEmergencyProgramIndicator
@@ -443,7 +443,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "rentalPropertyIndicator",
                         base_filter + filters_through(11))
-    # 18,141 rental property entries excluded. Generates: FILTER 24
+    # 16,351 rental property entries excluded. Generates: FILTER 24
 
     # ------------------------------------------------------------------
     # CHECK: tenantIndicator
@@ -451,7 +451,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "tenantIndicator",
                         base_filter + filters_through(12))
-    # 3,130 tenant entries excluded. Generates: FILTER 25
+    # 2,670 tenant entries excluded. Generates: FILTER 25
 
     # ------------------------------------------------------------------
     # CHECK: stateOwnedIndicator
@@ -459,7 +459,7 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # ------------------------------------------------------------------
     print_distribution(con, nfip_path, "stateOwnedIndicator",
                         base_filter + filters_through(13))
-    # 655 state-owned building entries excluded. Generates: FILTER 26
+    # 652 state-owned building entries excluded. Generates: FILTER 26
 
     # ------------------------------------------------------------------
     # CHECK: nfipCommunityNumberCurrent

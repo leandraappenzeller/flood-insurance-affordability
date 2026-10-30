@@ -21,9 +21,9 @@ The stage holds no in-force code: "in force in year Y" is
 07_acs_nfip_match.in_force_predicate. Filters 13-26 come from
 nfip_universes, the one universe definition that 00 also reads. Filters
 18 (numberOfFloorsInInsuredBuilding) and 23 (buildingDescriptionCode)
-keep NULL values, which 01 drops. Each filter's motivating finding is
-noted where the filter is applied, with the counts of the 2026-08 re-pull
-of the OpenFEMA extract.
+keep NULL values, which 01 drops. Filters 1-12 note their motivating
+finding where they are applied, with the counts 02 measures on 00's file
+(before any filter) for the 2026-08 re-pull of the OpenFEMA extract.
 
 Inputs:
 
@@ -193,7 +193,7 @@ def apply_quality_filters(
 
 
     # Filter 2: policyTerminationDate — policies longer than MAX_POLICY_DURATION_DAYS
-    # Finding: 113 policies with duration > 366 days.
+    # Finding: 53 policies with duration > 366 days.
     valid_dates = df['policyTerminationDate'].notnull()
     duration = (df['policyTerminationDate'] - df['policyEffectiveDate']).dt.days
     df = apply_filter(
@@ -204,7 +204,7 @@ def apply_quality_filters(
     )
 
     # Filter 3: censusTract — missing values
-    # Finding: 32,659 records (0.35%) with no census tract.
+    # Finding: 32,705 records (0.35%) with no census tract.
     df = apply_filter(
         df,
         df['censusTract'].notnull(),
@@ -213,7 +213,8 @@ def apply_quality_filters(
     )
 
     # Filter 4: nfipRatedCommunityNumber — missing values
-    # Finding: 35 missing entries (required for CRS matching).
+    # Finding: 35 missing entries (required for CRS matching); the earlier
+    # filters already remove them.
     df = apply_filter(
         df,
         df['nfipRatedCommunityNumber'].notnull(),
@@ -231,7 +232,7 @@ def apply_quality_filters(
     )
 
     # Filter 6: totalBuildingInsuranceCoverage — above NFIP maximum
-    # Finding: 138 entries exceed the NFIP SFH maximum of $250,000.
+    # Finding: 139 entries exceed the NFIP SFH maximum of $250,000.
     df = apply_filter(
         df,
         df['totalBuildingInsuranceCoverage'] <= NFIP_MAX_BUILDING_COVERAGE,
@@ -240,7 +241,7 @@ def apply_quality_filters(
     )
 
     # Filter 7: totalContentsInsuranceCoverage — above NFIP maximum
-    # Finding: 5 entries exceed the NFIP residential contents maximum of $100,000.
+    # Finding: 13 entries exceed the NFIP residential contents maximum of $100,000.
     df = apply_filter(
         df,
         df['totalContentsInsuranceCoverage'] <= NFIP_MAX_CONTENTS_COVERAGE,
@@ -249,7 +250,7 @@ def apply_quality_filters(
     )
 
     # Filter 8: buildingDeductibleCode — code H
-    # Finding: code H (113 entries) applies exclusively to Group Flood Insurance
+    # Finding: code H (53 entries) applies exclusively to Group Flood Insurance
     # Policies, which are excluded by design.
     df = apply_filter(
         df,
@@ -259,7 +260,7 @@ def apply_quality_filters(
     )
 
     # Filter 9: ratedFloodZone — null without floodZoneCurrent fallback
-    # Finding: 318 of 321 null ratedFloodZone entries have no fallback.
+    # Finding: 314 of 317 null ratedFloodZone entries have no fallback.
     df = apply_filter(
         df,
         ~(df['ratedFloodZone'].isnull() & df['floodZoneCurrent'].isnull()),

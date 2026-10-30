@@ -12,9 +12,9 @@ Notes
 -----
 threshold_h3_hls_grid.csv has one row per bootstrap grid point (G = 49)
 with QLR interpolated onto that coarse grid; it is a reporting view. The
-confidence set is the acceptance on the full Stage-2 grid (about
-20,500-22,900 points per cell), and the 49-point view reproduces neither
-its hull nor its component count.
+confidence set is the acceptance on the full Stage-2 grid (17,482-18,886
+points per cell, n_grid_candidates in threshold_h3_summary.csv), and the
+49-point view reproduces neither its hull nor its component count.
 
 The panel parquets carry fips11, the outcome and q but not the controls,
 which 10 computes in flight. Six of the twelve cells are controlled, so

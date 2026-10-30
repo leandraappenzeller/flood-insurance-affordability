@@ -56,7 +56,7 @@ _GLOSSARY: dict[str, tuple[str, str, str]] = {
     "owner_occupancy": ("share of households owning their home", PCT,
                         "owner-occupied over occupied housing units (ACS B25003)"),
     "flood_eal": ("expected annual flood loss", "USD per year",
-                  "FEMA National Risk Index, coastal plus riverine flooding "
+                  "FEMA National Risk Index, coastal plus inland flooding "
                   "(CFLD + IFLD)"),
     "flood_eal_short": ("flood EAL", "USD per year",
                         "expected annual flood loss, FEMA NRI (CFLD + IFLD)"),

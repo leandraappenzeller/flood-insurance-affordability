@@ -13,7 +13,8 @@ Notes
 Reads the artefacts already on disk and the baseline that
 tests/capture_sq2_baseline.py writes; runs no analysis and never changes
 the baseline. Run the SQ2 chain first, or the comparison is against stale
-artefacts. A missing current artefact fails. Without the baseline every
+artefacts. A missing current artefact fails; the data/processed/
+intermediates skip while data/processed/ is empty. Without the baseline every
 test skips with `PENDING_REASON`, because a suite that passed on a
 missing baseline would report no regressions while checking nothing.
 

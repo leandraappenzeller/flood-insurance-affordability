@@ -14,7 +14,8 @@ theirs; smoke mirrors are excluded. Runs no stage and writes nothing. The
 fix for a failure is to re-run the stage, never to relax the comparison or
 add an exemption list. A manifest that no script in src/ or scripts/ names
 is probably an orphan that no re-run can refresh; it belongs outside both
-trees.
+trees. The two manifest checks skip outside the interpreter that
+environment.yml pins (Python 3.12.13), where the artefacts were produced.
 """
 
 from __future__ import annotations
