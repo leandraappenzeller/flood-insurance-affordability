@@ -540,7 +540,10 @@ class TestRob2UsesThePrimaryGeography:
         """
         legacy = set(core_geo.CT_LEGACY_COUNTY_FIPS)
         d = rebuilt_T[year]
-        assert not any(f[:5] in legacy for f in d["sub"]["fips11"])
+        # A legacy key the rename cannot map (in 2023: 09009180100) stays in
+        # the subsample, is reported as unmapped and never reaches T.
+        left = {f for f in d["sub"]["fips11"] if f[:5] in legacy}
+        assert left <= set(d["report"]["unmapped_geoids"])
         assert not any(f[:5] in legacy for f in d["T"])
 
     @pytest.mark.parametrize("year", list(ROB.YEARS))

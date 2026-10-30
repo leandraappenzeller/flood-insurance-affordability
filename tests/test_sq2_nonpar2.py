@@ -209,8 +209,9 @@ class TestDurlaufJohnsonOracle:
         r = df[df["target"].str.contains("nonpar=2 kernel", regex=False)
                & df["target"].str.contains("interval", regex=False)].iloc[0]
         assert str(r["target_value"]) == "[594.0, 1794.0]"
-        assert "published" in str(r["target_provenance"]).lower() or \
-               "as reported" in str(r["target_provenance"]).lower()
+        # The target is Hansen's printed value, checked against the paper.
+        provenance = str(r["target_provenance"]).lower()
+        assert "page-verified" in provenance and "hansen (2000)" in provenance
 
 
 class TestScaleDiagnostic:
