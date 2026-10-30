@@ -5,6 +5,11 @@ tests/baseline/sq2_current/**/*.csv text eol=lf
 # pins digests whose provenance is the transcript's exact bytes, so the index
 # must hold what was measured, not a normalised form (2026-09-25).
 docs/evidence/**                    -text
+# Hansen's replication files and the reference tables are read by stages
+# that record their sha256 in a manifest; git stores their bytes unchanged,
+# so every checkout carries the bytes the manifests hashed.
+hansen/**                           -text
+data/reference/**                   -text
 # Result tables of the primary tree and of the pass trees: git stores their
 # bytes unchanged, so a sha256 in a manifest matches the committed file.
 output/tables/** -text
