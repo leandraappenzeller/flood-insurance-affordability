@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-29T12:38:45+00:00",
-  "runtime_seconds": 1.017,
+  "executed_utc": "2026-10-30T07:41:06+00:00",
+  "runtime_seconds": 2.186,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "0947ec8888785da5555c302b7f8d13f5ea715059",
+    "commit": "74c5fc79be3b16d61990ed9fcfbcf93d1db3f0f6",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -32,7 +32,7 @@
     },
     {
       "path": "data/reference/stakeholder_map_edges.csv",
-      "sha256": "52703c2f50134b242c757df8c0cea0d035ca21bf4584c168fe077c43db5f65df"
+      "sha256": "f05f7c492f24de8719cc60f86b7642e980dfe568ca0eef63d0790eea01bdfc12"
     }
   ],
   "provenance": {
@@ -46,9 +46,9 @@
       },
       {
         "path": "data/reference/stakeholder_map_edges.csv",
-        "sha256": "52703c2f50134b242c757df8c0cea0d035ca21bf4584c168fe077c43db5f65df",
-        "size_bytes": 2744,
-        "modified_utc": "2026-10-29T10:54:44+00:00",
+        "sha256": "f05f7c492f24de8719cc60f86b7642e980dfe568ca0eef63d0790eea01bdfc12",
+        "size_bytes": 2751,
+        "modified_utc": "2026-10-30T07:41:00+00:00",
         "status": "read"
       }
     ],
@@ -752,13 +752,13 @@
     "output/figures/diagnostics/nfip_stakeholder_map.pdf"
   ],
   "figure_sha256": {
-    "output/figures/diagnostics/nfip_stakeholder_map.png": "05ef9f4a36122710867c4e496116e96942e5412208f1e6bc1e85219dc9cf6ba6",
-    "output/figures/diagnostics/nfip_stakeholder_map.pdf": "931b7a3f8459d0dce9cc1e4f00ec61fa7cebd7fa1ea54fcfd4d81b29e927aa7b"
+    "output/figures/diagnostics/nfip_stakeholder_map.png": "1593781f6fbccfe18ab3dae7da21bb7c5f1240ec2351986e1b741b1bc43ce517",
+    "output/figures/diagnostics/nfip_stakeholder_map.pdf": "fbd3c3a10ca0f9d09a6ffb41be5c7cd14f8bf317db0ffe2109fd15b7af9e44a9"
   },
   "caption_footnote": "Academic studies cited in the text (e.g. Gourevitch et al., 2025) also supply evidence but are not drawn; private flood insurers (about 6 % of residential policies in 2018, 11 % in 2025) are an alternative to the NFIP and are not drawn; federal disaster assistance and the mandatory-purchase requirement through lenders are described in the text only.",
   "layout_clearances_pt": {
     "(a) risk transfer to repayment edge": 215.22,
-    "(a) risk transfer to repayment label": 333.15,
+    "(a) risk transfer to repayment label": 332.83,
     "(b) FEMA->owners to Treasury->NFIP edge": 154.1,
     "(b) FEMA->owners to NFIP box": 17.12,
     "(d) Congress->FEMA end above FEMA top (0 = on it)": 0.0,
@@ -766,7 +766,7 @@
     "(c) min text to box/frame": 6.71,
     "(c) min text to box/frame at": "lane title:delivery | box nfia",
     "(c) min text to text": 48.51,
-    "(c) min text to text at": "label:loans | label:repayment; none since 2005",
+    "(c) min text to text at": "label:loans | label:only partial repayment|since 2005",
     "text to any edge line (own included)": 4.48,
     "text to any edge line at": "label:eligibility | edge communities->owners",
     "edge line to a box/frame it does not join": 17.12,
