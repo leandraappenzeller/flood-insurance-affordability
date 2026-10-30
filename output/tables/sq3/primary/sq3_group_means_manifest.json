@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-29T12:36:58+00:00",
-  "runtime_seconds": 21.718,
+  "executed_utc": "2026-10-30T09:36:53+00:00",
+  "runtime_seconds": 16.96,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "2abf5a929ca66ed68461b1d4d73a75796d18eef7",
+    "commit": "312ca798a814a899c52c97fbd1bd10a424312fdb",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1066,7 +1066,7 @@
         "100 %": 11799
       }
     },
-    "drawn": "contiguous US; Alaska, Hawaii and the territories are in the samples but not drawn"
+    "drawn": "contiguous US; Alaska and Hawaii are in the samples but not drawn"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_group_means_manifest.json"
 }
