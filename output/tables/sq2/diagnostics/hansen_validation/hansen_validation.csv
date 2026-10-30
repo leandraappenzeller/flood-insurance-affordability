@@ -10,8 +10,8 @@
 # gamma_hat = 863, which hansen/growth.R prints in its own console banner.
 # All other targets (among them 18/78, [594, 1794], 40 countries inside
 # and existence p = 0.088) are page-verified by the author against
-# Hansen (2000), Section 5, pp. 587-588. The paper is not held in this
-# repository.
+# Hansen (2000), Section 5, pp. 587-588.
+# The paper is not held in this repository.
 # The per-row target_provenance column says which is which.
 #
 # THE TWO ETA-VARIANT ROWS. They are the point, not a redundancy. Hansen's
