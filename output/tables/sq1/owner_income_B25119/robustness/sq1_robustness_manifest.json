@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-29T11:02:37+00:00",
-  "runtime_seconds": 46.555,
+  "executed_utc": "2026-10-30T09:36:04+00:00",
+  "runtime_seconds": 47.36,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "4bbe3fa3d4246280f48451b3b9010d0cddcd7a28",
+    "commit": "9f99196d40b389aea6a9fd633dba5d7400139d1f",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -133,7 +133,7 @@
         "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
         "sha256": "3a81bdb7910a888271a463367f6aa93dfdf4757edfe9b8fd89b1fd1ed25c8ce1",
         "size_bytes": 5584364,
-        "modified_utc": "2026-10-29T11:00:20+00:00",
+        "modified_utc": "2026-10-30T09:34:39+00:00",
         "status": "read",
         "content_sha256": "content-v1:a4f20895eaa03dd2bd3a55025d861ada2cd66083e50c1103e25ced678bf72cff"
       },
@@ -141,7 +141,7 @@
         "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
         "sha256": "95fdf410e586f0456f072d365e4f2b8c3f0f50ce9a1e64d7e73e82516c37df54",
         "size_bytes": 5603945,
-        "modified_utc": "2026-10-29T11:00:20+00:00",
+        "modified_utc": "2026-10-30T09:34:39+00:00",
         "status": "read",
         "content_sha256": "content-v1:f8aee0d58957b9939f099a340199115311291b9c08d1a7750476450b2193fe8c"
       },
@@ -903,9 +903,9 @@
   "depends_on_primary": {
     "directory": "output/tables/sq1/owner_income_B25119/primary",
     "sha256": {
-      "01_sample_and_rr2_audit.csv": "bd71db1696d4153ad1f0bd1feb40ae9a277f037f59934f04e48e9bc8739f57e9",
-      "02_fiar_distribution_2024.csv": "a4cde63b48ad3c9aa5fe16abbb052dc63e6d8039eec4a30f886f6d20979449f4",
-      "03_benchmark_comparison_2024.csv": "40e74454d110af948591e97ba652c9718b96f6bae440fe7cc353b5ae749c0b25",
+      "01_sample_and_rr2_audit.csv": "70c7736fc79181ce13c67fa9fb7b74c5f1fbd9bb30221b7aadaa2a4389f851ea",
+      "02_fiar_distribution_2024.csv": "71953799a21b2ae100a45fdd6ea5afb62e8bfe9291fb1c090181ca4b55f942ba",
+      "03_benchmark_comparison_2024.csv": "98468d4424c29641067e0c72709f8d7ed93219f34ee9e12795d3deb30ae79085",
       "04_h1_summary_2024.csv": "10bb6ad56c5814a8e30ac4b1cfbdd533876fba5eb4b4602285063b9695cf6816",
       "05_context_change_2023_2024.csv": "ee609b2d28accb84a62c8b217d700cc393bd4ee5fbd1314772958dad4b9b2945",
       "06_fiar_percentiles_by_year.csv": "47304411e1836ad4b12f3e5194ae852075c7aee3d5e51e13b704e730a12fdde5",
