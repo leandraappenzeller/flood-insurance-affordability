@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-29T11:00:56+00:00",
-  "runtime_seconds": 37.297,
+  "executed_utc": "2026-10-30T09:35:15+00:00",
+  "runtime_seconds": 36.886,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "c7c430da0b5b1fe1d5d521bb5b3138f4f6f9c319",
+    "commit": "42949b2831f3f15a365a8509389db7da2087b23e",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -890,10 +890,10 @@
     "policy_count": "each tract counts in proportion to its in-force policy count; describes the burden of the tract in which a typical retained policy is located"
   },
   "sample": {
-    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year retention: a tract is kept if it clears the floor in any analysis year), matched to ACS 5-year B25119 tract median household income of owner-occupied units (B25119_002E), with retired 2010-vintage tracts excluded rather than reconstructed: this basis has no bracket table that can be summed over an exact partition, and the one other estimator, an area-weighted average of successor medians, is withdrawn. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
+    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year retention: a tract is kept if it clears the floor in any analysis year), matched to ACS 5-year B25119 tract median household income of owner-occupied units (B25119_002E), with retired 2010-vintage tracts excluded rather than reconstructed: this basis is not reconstructed from its bracket table (B25118), and the one other estimator, an area-weighted average of successor medians, is withdrawn. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
     "min_policies_floor": 10,
     "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in any analysis year (applied in 07_acs_nfip_match.py)",
-    "vintage_rescue": "this basis receives no vintage rescue: it has no bracket table that can be summed over an exact partition, and the one other estimator, an area-weighted average of successor medians, is withdrawn, so retired 2010-vintage tracts are excluded (applied in 07_acs_nfip_match.py)",
+    "vintage_rescue": "this basis receives no vintage rescue: it is not reconstructed from its bracket table (B25118), and the one other estimator, an area-weighted average of successor medians, is withdrawn, so retired 2010-vintage tracts are excluded (applied in 07_acs_nfip_match.py)",
     "per_year": [
       {
         "year": 2023,
