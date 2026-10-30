@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-09T06:24:16+00:00",
-  "runtime_seconds": 38.952,
+  "executed_utc": "2026-10-29T11:04:07+00:00",
+  "runtime_seconds": 28.094,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "9b870ebf8a2abf9412b0d04e98141e58a38afb42",
+    "commit": "24328b30baaf83848d93f5dc4282e175155f1a16",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -47,6 +47,14 @@
       "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
       "sha256": "95fdf410e586f0456f072d365e4f2b8c3f0f50ce9a1e64d7e73e82516c37df54",
       "content_sha256": "content-v1:f8aee0d58957b9939f099a340199115311291b9c08d1a7750476450b2193fe8c"
+    },
+    {
+      "path": "output/tables/sq1/primary/sq1_primary_manifest.json",
+      "sha256": "3f3f2a8391f96aab653b21bf864ef9a755d4a1709008f76a7f3f27c75fa020de"
+    },
+    {
+      "path": "output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+      "sha256": "e68125f8b654c72a39ac8c7da845d012b454052bd7955c21c05d07046d8f2e64"
     }
   ],
   "provenance": {
@@ -55,7 +63,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-10-09T06:19:21+00:00",
+        "modified_utc": "2026-10-29T10:59:38+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -63,7 +71,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-10-09T06:19:21+00:00",
+        "modified_utc": "2026-10-29T10:59:39+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -71,7 +79,7 @@
         "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
         "sha256": "3a81bdb7910a888271a463367f6aa93dfdf4757edfe9b8fd89b1fd1ed25c8ce1",
         "size_bytes": 5584364,
-        "modified_utc": "2026-10-09T06:20:19+00:00",
+        "modified_utc": "2026-10-29T11:00:20+00:00",
         "status": "read",
         "content_sha256": "content-v1:a4f20895eaa03dd2bd3a55025d861ada2cd66083e50c1103e25ced678bf72cff"
       },
@@ -79,9 +87,23 @@
         "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
         "sha256": "95fdf410e586f0456f072d365e4f2b8c3f0f50ce9a1e64d7e73e82516c37df54",
         "size_bytes": 5603945,
-        "modified_utc": "2026-10-09T06:20:19+00:00",
+        "modified_utc": "2026-10-29T11:00:20+00:00",
         "status": "read",
         "content_sha256": "content-v1:f8aee0d58957b9939f099a340199115311291b9c08d1a7750476450b2193fe8c"
+      },
+      {
+        "path": "output/tables/sq1/primary/sq1_primary_manifest.json",
+        "sha256": "3f3f2a8391f96aab653b21bf864ef9a755d4a1709008f76a7f3f27c75fa020de",
+        "size_bytes": 50089,
+        "modified_utc": "2026-10-29T11:00:18+00:00",
+        "status": "read"
+      },
+      {
+        "path": "output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+        "sha256": "e68125f8b654c72a39ac8c7da845d012b454052bd7955c21c05d07046d8f2e64",
+        "size_bytes": 50497,
+        "modified_utc": "2026-10-29T11:00:57+00:00",
+        "status": "read"
       }
     ],
     "environment_files": [
@@ -811,14 +833,14 @@
     "why_two_rows": "the both_unrescued row removes every tract the rescue touched; under this basis pair no rescued tract is in the common set, so the two rows are the same sample and the confound is zero by construction, not estimated"
   },
   "interpretation_guards": [
-    "the median of the per-tract income ratio f is NOT the factor by which the FIAR median shifts; the median of a ratio is not the ratio of medians",
+    "the median of the per-tract income ratio f is not the factor by which the FIAR median shifts; the median of a ratio is not the ratio of medians",
     "all_common_tracts minus both_unrescued is the magnitude of the rescue confound, not a second denominator effect"
   ],
   "inference": {
     "bootstrap_unit": "county (complete 5-digit FIPS blocks)",
     "bootstrap_draws": 2000,
     "seed": 42,
-    "interval": "95% percentile bootstrap",
+    "interval": "95 % percentile bootstrap",
     "paired": "both medians and their difference come from one shared resample per row",
     "valid_draws": {
       "2023_all_common_tracts": 2000,
