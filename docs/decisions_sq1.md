@@ -6185,3 +6185,10 @@ since 2005", which is wrong (the author: six repayments since 2005); it
 now reads "only partial repayment / since 2005". Two reference files were
 hard-linked to copies outside the repository; the links are broken, so a
 change elsewhere cannot reach them.
+
+Addendum 2026-10-30, after the push: a fresh clone tested outside the
+project environment (Linux, pandas 3.1, DuckDB 2.0, no data) gave 1657
+passed, 299 skipped and two failures, the pass-invariance pins, whose
+digests depend on the DuckDB version. Under another DuckDB version they
+now skip with that reason; in the project environment they compare in
+full.

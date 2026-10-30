@@ -17,8 +17,9 @@ artefacts are NFIP parquets of about 270 MB and 330 MB.
 The value digest sums hash(row key | value) per column as an exact
 HUGEINT, so it is order-independent, catches swapped values and, unlike
 a bit_xor digest, a duplicated row. DuckDB's hash() and its
-DOUBLE->VARCHAR cast are version-specific, so a different DuckDB version
-fails with a request to re-measure.
+DOUBLE->VARCHAR cast are version-specific, so under another DuckDB
+version the checks skip: the pins compare only in the project environment
+(environment.yml).
 """
 
 from __future__ import annotations
@@ -223,8 +224,8 @@ def fingerprint(path: str, key: tuple[str, ...]) -> dict[str, object]:
 def _require(relpath: str, key: tuple[str, ...]) -> None:
     """Compare one artefact with its pin, or skip with the reason.
 
-    The test skips when the pin or the artefact is absent and fails when
-    the DuckDB version differs from the one at capture.
+    The test skips when the pin or the artefact is absent, or when the
+    DuckDB version differs from the one at capture.
     """
     pin = PINS.get(relpath)
     if pin is None:
@@ -237,11 +238,10 @@ def _require(relpath: str, key: tuple[str, ...]) -> None:
     if not os.path.exists(current):
         pytest.skip(f"{relpath} has not been produced by a run yet")
     if duckdb.__version__ != DUCKDB_AT_CAPTURE:
-        pytest.fail(
+        pytest.skip(
             f"DuckDB {duckdb.__version__} differs from the version the pins were "
-            f"measured with ({DUCKDB_AT_CAPTURE}); hash() and the float cast are "
-            f"version-specific, so re-measure with fingerprint(path, key) rather "
-            f"than read this as drift")
+            f"measured with ({DUCKDB_AT_CAPTURE}, environment.yml); hash() and the "
+            f"float cast are version-specific, so the pins compare only there")
     got = fingerprint(current, key)
     problems = [f"{field}: pinned {getattr(pin, field)!r}, now {got[field]!r}"
                 for field in ("n_rows", "n_keys", "n_columns",

@@ -259,7 +259,8 @@ to fail or warns. In a checkout without those two folders the suite still
 passes: every test that needs a file under `data/processed/` or `data/raw/`
 skips with its reason. Outside the project environment (`environment.yml`),
 the two checks that compare the manifests' recorded environment with the
-running one skip as well.
+running one skip as well, and so do the pass-invariance pins, whose digests
+depend on the DuckDB version.
 
 **Docstrings.** `numpydoc lint` checks every docstring against the
 configuration in `pyproject.toml` and prints nothing when all pass. Public
