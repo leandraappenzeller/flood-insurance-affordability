@@ -1560,8 +1560,14 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     rows = [m for m in MODELS if m[0] in hyps]
-    fig, axes = plt.subplots(1, len(rows), figsize=GL.print_size(3.9 * len(rows), 3.8))
-    axes = np.atleast_1d(axes)
+    # At the text width two panels per row: four panels make a 2 x 2 grid.
+    ncols = min(len(rows), 2)
+    nrows = -(-len(rows) // ncols)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(GL.PRINT_WIDTH_IN, 2.9 * nrows + 0.9),
+                             squeeze=False)
+    axes = axes.ravel()
+    for ax in axes[len(rows):]:
+        ax.set_visible(False)
     for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows, strict=False):
         name, k, unit = PANEL_UNITS[ycol]
         d = select_sample(t, samp)[["poverty", "county", ycol]].replace(
@@ -1592,8 +1598,8 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                             linestyle=style, lw=1.6, label=name_)
         ax.set_xlabel(GL.label("poverty"))
         ax.set_ylabel(unit)
-        ax.set_title(GL.cap(name), fontsize=GL.STYLE_PANEL)
-    axes[0].legend(frameon=False, fontsize=8, loc="best")
+        ax.set_title(GL.wrap(GL.cap(name), 2.8, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
+    axes[0].legend(frameon=False, fontsize=GL.STYLE_ANNOT, loc="best")
     fig.suptitle(title, fontsize=11)
     foot = GL.wrap(f"{note} Panels, left to right: models "
                    f"{', '.join(m[0] for m in rows)}.",

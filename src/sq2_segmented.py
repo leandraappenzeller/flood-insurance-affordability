@@ -105,6 +105,8 @@ SE_TYPE: str = "classical OLS"
 N_BINS: int = 20
 FIGURE_REL = os.path.join("output", "figures", "sq2", "sq2r_segmented_vs_hansen.png")
 X_LABEL = GL.label("FIAR_axis")
+#: Width of one of the three panels at the text width, for the title wrap.
+PANEL_WIDTH_IN: float = 1.8
 
 CSV_NAME = "sq2_segmented_breakpoints.csv"
 MANIFEST_NAME = "sq2_segmented_manifest.json"
@@ -388,7 +390,7 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
         PNG file to write.
     """
     y0, y1 = (min(core_io.run_context().years), max(core_io.run_context().years))
-    fig, axes = plt.subplots(1, len(OUTCOMES), figsize=GL.print_size(15, 4.6))
+    fig, axes = plt.subplots(1, len(OUTCOMES), figsize=(GL.PRINT_WIDTH_IN, 4.2))
     entries: dict[str, Any] = {}
     for ax, outcome in zip(axes, OUTCOMES, strict=False):
         d = figure_data[outcome]
@@ -410,21 +412,25 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
         ax.axvline(100 * row["hansen_tau_hat"], color="black", ls="--", lw=1.3, zorder=3,
                    label=f"{GL.TAU_HAT} of the threshold model")
         # Non-convergence goes under the panel title, where it covers no data.
-        ax.set_title(GL.title(outcome) + ("" if row["converged"]
-                                          else "\n(segmented regression did not converge)"))
+        ax.set_title(GL.wrap(GL.title(outcome) + ("" if row["converged"]
+                                                  else " (segmented regression did not "
+                                                       "converge)"),
+                             PANEL_WIDTH_IN, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
         ax.set_xlabel(X_LABEL)
-        ax.set_ylabel(f"change {GL.period(y0, y1)} ({GL.UNIT[outcome]})")
+        if ax is axes[0]:
+            ax.set_ylabel(f"change {GL.period(y0, y1)} ({GL.UNIT[outcome]})")
         ax.grid(True, alpha=0.22, zorder=0)
         for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
             entries.setdefault(lab, h)
     # One legend for the three panels; the caption carries the title and
     # the note.
-    fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
-               bbox_to_anchor=(0.5, 0.0), ncol=len(entries), fontsize=8.5, frameon=False)
+    leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
+                     bbox_to_anchor=(0.5, 0.0), ncol=1, fontsize=GL.STYLE_LEGEND,
+                     frameon=False)
     print("  caption note: specifications without controls; segmented regression "
           "(piecewise-regression, Muggeo's algorithm), continuous breakpoint, classical "
           f"OLS; descriptive only. {GL.sign_note(OUTCOMES)}")
-    fig.tight_layout(rect=(0, 0.09, 1, 1))
+    fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=GL.PRINT_DPI)
     plt.close(fig)
