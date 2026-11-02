@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-02T09:41:52+00:00",
-  "runtime_seconds": 35.696,
+  "executed_utc": "2026-11-02T09:48:24+00:00",
+  "runtime_seconds": 38.723,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "bee396efe223a758080214dffa6fd5079abfd017",
+    "commit": "6411502ab4fbd2d5329cff2d66bed0c5fcda5280",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -923,7 +923,7 @@
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "aadb3d2062539e58124d3ede8b497b7d2ee421ae11375a68a928e4a61e617345",
       "cache_entries": 1095,
-      "queried_utc": "2026-11-02T09:41:52.375710+00:00",
+      "queried_utc": "2026-11-02T09:48:24.407961+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -1003,7 +1003,7 @@
   },
   "interpretation_guard": "descriptive only. This is a national stock at annual snapshots, not the thesis analytical sample and not a tract-level change indicator (CER, the net policy loss rate). It identifies no causal effect of Risk Rating 2.0 or of any other reform; movements around a reform date are description, not estimation.",
   "figure_sha256": {
-    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "e2e3e475e2c4d653e56cb8b818ccf574d109fc992c369e9fb1dc9b129326a22c",
+    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "d8ea46d236ec843db2dce37c3d10f5816354a44fdbd5487ff5f658ff0d94de92",
     "output/figures/diagnostics/nfip_policies_in_force_1978_2025.png": "2c4bf4a0fe96c83243827e014bb82304e7745ad75cd97d26af2526440299febd"
   },
   "manifest_path": "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json"
