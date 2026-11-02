@@ -528,3 +528,26 @@ def print_size(width_in: float, height_in: float) -> tuple[float, float]:
     """
     factor = PRINT_WIDTH_IN / float(width_in)
     return PRINT_WIDTH_IN, float(height_in) * factor
+
+
+def bottom_legend_space(fig, legend, pad_in: float = 0.06) -> float:
+    """Return the share of the figure height a legend below the panels needs.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+        The figure, its panels drawn.
+    legend : matplotlib.legend.Legend
+        The figure legend anchored at the bottom.
+    pad_in : float, default 0.06
+        Space between the legend and the panels, in inches.
+
+    Returns
+    -------
+    float
+        The bottom of the rect to pass to tight_layout, as a share of the
+        figure height.
+    """
+    fig.canvas.draw()
+    height_in = legend.get_window_extent().height / fig.dpi
+    return (height_in + pad_in) / fig.get_figheight()

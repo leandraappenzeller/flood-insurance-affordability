@@ -641,7 +641,8 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         mpatches.Patch(color=c_yr[YEARS[1]], alpha=0.88, label=str(YEARS[1])),
         mpatches.Patch(color=c_rem, alpha=0.85, label="Removed at this step"),
         mpatches.Patch(color=c_add, alpha=0.85, label="Income reconstructed"),
-    ], loc="lower right", fontsize=8.5, frameon=True, framealpha=0.9, edgecolor="lightgray")
+    ], loc="center right", fontsize=GL.STYLE_LEGEND, frameon=True, framealpha=0.9,
+        edgecolor="lightgray")
 
     iy = [0, 1]
     ib = [inset_pol[y] / 1_000 for y in YEARS]
@@ -985,7 +986,7 @@ def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
         ax.annotate(f"{share:.1f}%", (xi, height), textcoords="offset points",
                     xytext=(0, 4), ha="center", fontsize=GL.STYLE_ANNOT, color=bar_col,
                     fontweight="bold")
-    ax.set_xticks(x, bands["label"])
+    ax.set_xticks(x, bands["label"], rotation=40, ha="right", rotation_mode="anchor")
     ax.set_xlabel(f"{fiar_name}, {GL.UNIT['FIAR']})", fontsize=GL.STYLE_AXIS_LABEL)
     ax.set_ylabel("NFIP policies in force (thousands)", fontsize=GL.STYLE_AXIS_LABEL)
     ax.set_ylim(0, heights.max() * 1.12)
@@ -1625,7 +1626,7 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
     summary = pd.read_csv(inputs["summary"])
     units = _raw_units(inputs)
     per = GL.period(min(YEARS), max(YEARS))
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=GL.print_size(15.0, 4.9))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=TRIPTYCH_SIZE)
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=True):
         stem = _sq2t_primary_stem(o)
         _check_cell_file(inputs[f"panel_{o}"],
@@ -1659,13 +1660,11 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=3,
                    label=f"{GL.TAU_HAT} (point estimate)")
         ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
-        ax.text(0.97, 0.03,
-                f"{GL.TAU_HAT} = {tau:.2f} %\n"
-                f"slope below: {float(row['beta_below_per_0p1pp_fiar']):+.2f} pp\n"
-                f"slope above: {float(row['beta_above_per_0p1pp_fiar']):+.2f} pp\n"
-                f"per 0.1 pp {GL.abbr('FIAR')}",
-                transform=ax.transAxes, ha="right", va="bottom", fontsize=GL.STYLE_ANNOT,
-                bbox=dict(boxstyle="round", fc="white", ec="0.75", alpha=0.93), zorder=6)
+        # tau_hat at the dashed line; the slopes are in Table 10 of the thesis
+        ax.text(tau, 0.985, f" {GL.TAU_HAT} = {tau:.2f} {GL.PCT}",
+                transform=ax.get_xaxis_transform(), ha="left", va="top",
+                fontsize=GL.STYLE_ANNOT, zorder=7,
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
 
         half = RAW_Z95 * bins["se"].fillna(0.0)
         ends = [line_lo(x_lo), line_lo(tau), line_hi(tau), line_hi(x_hi)]
@@ -1674,10 +1673,11 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         pad = RAW_ZOOM_PAD * (hi - lo)
         ax.set_ylim(lo - pad, hi + pad)
         ax.set_xlim(0.0, 1.03 * x_hi)
-        ax.set_xlabel(GL.label("FIAR"))
-        ax.set_ylabel(f"change {per} ({GL.PCT})")
-        ax.set_title(f"{GL.cap(GL.label(o, False))}, {per}\n"
-                     f"({GL.label('spec_' + SQ2T_PRIMARY_SPEC[o])})",
+        ax.set_xlabel(GL.label("FIAR_axis"))
+        if ax is axes[0]:
+            ax.set_ylabel(f"change {per} ({GL.PCT})")
+        ax.set_title(GL.wrap(GL.cap(GL.label(o, False)), TRIPTYCH_PANEL_IN, GL.STYLE_PANEL)
+                     + f"\n({GL.label('spec_' + SQ2T_PRIMARY_SPEC[o])})",
                      fontsize=GL.STYLE_PANEL)
         ax.grid(True, alpha=0.24, zorder=0)
 
@@ -1699,9 +1699,9 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
     fit_handle, handler_map = _raw_lowess_legend()      # the three margin colours
     handles = [fit_handle if lab == SQ2T_FIT_LABEL else hd
                for hd, lab in zip(handles, labels, strict=True)]
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01),
-               ncol=len(handles), fontsize=8.5, frameon=False, handler_map=handler_map)
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    leg = fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
+                     ncol=1, fontsize=GL.STYLE_LEGEND, frameon=False, handler_map=handler_map)
+    fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     _save(fig, out_path, tight=False)
 
 
@@ -1917,10 +1917,10 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
     # the set, too, in all three margin colours (alpha as in _hls_panel)
     entries[HLS_LBL_SET] = tuple(
         mpatches.Patch(facecolor=MARGIN_COLORS[o], alpha=0.16, lw=0) for o in _SQ2T_OUTCOMES)
-    fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
-               bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=8.5, frameon=False,
-               handler_map=handler_map)
-    fig.tight_layout(rect=(0, 0.05, 1, 1), h_pad=2.0)
+    leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
+                     bbox_to_anchor=(0.5, 0.0), ncol=2, fontsize=GL.STYLE_LEGEND,
+                     frameon=False, handler_map=handler_map)
+    fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1), h_pad=2.0)
     _save(fig, out_path)
 
 
@@ -1934,6 +1934,10 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
 
 #: Threshold variable of the per-cell panel -> the labels key of its axis.
 RAW_VARIABLES: dict[str, str] = {"FIAR": "FIAR_axis", "poverty": "poverty"}
+#: The three-panel SQ2 figures at the text width: 16 x 8.6 cm, panel titles
+#: wrapped to the panel width, the y label on the left panel only.
+TRIPTYCH_SIZE: tuple[float, float] = (GL.PRINT_WIDTH_IN, 3.4)
+TRIPTYCH_PANEL_IN: float = 1.8
 RAW_N_BINS: int = 20
 RAW_LOWESS_FRAC: float = 0.3
 RAW_Z95: float = 1.96
@@ -2106,7 +2110,7 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     hls_set = _read_exact(inputs["hls_set"])
     units = _raw_units(inputs)
 
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=GL.print_size(15.0, 5.0))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=TRIPTYCH_SIZE)
     drawn: dict[str, dict] = {}
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
         cell = _raw_cell(inputs, o, variable, units)
@@ -2148,15 +2152,18 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
         tau_line = ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=6,
                               label=f"{GL.TAU_HAT}, specification without controls")
         ax.text(tau, 0.985, f" {GL.TAU_HAT} = {tau:.2f} {GL.PCT}",
-                transform=ax.get_xaxis_transform(), ha="left", va="top", fontsize=8.5,
+                transform=ax.get_xaxis_transform(), ha="left", va="top",
+                fontsize=GL.STYLE_ANNOT,
                 zorder=7, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none",
                                     alpha=0.85))
         ax.axhline(0.0, color="0.55", lw=0.8, zorder=2)
         pad = 0.03 * (y_hi - y_lo)
         ax.set_ylim(y_lo - pad, y_hi + pad)
         ax.set_xlabel(GL.label(key))
-        ax.set_ylabel(f"change {per} ({GL.PCT})")
-        ax.set_title(GL.cap(GL.label(o, False)), fontsize=GL.STYLE_PANEL)
+        if ax is axes[0]:
+            ax.set_ylabel(f"change {per} ({GL.PCT})")
+        ax.set_title(GL.wrap(GL.cap(GL.label(o, False)), TRIPTYCH_PANEL_IN, GL.STYLE_PANEL),
+                     fontsize=GL.STYLE_PANEL)
         ax.grid(True, alpha=0.24, zorder=0)
         n_comp = hrow["hls_n_components"]
         drawn[o] = {"bins": bins, "n": len(x), "n_merged": cell["n_merged"],
@@ -2212,13 +2219,13 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     _caption_note(note)
     entries["LOWESS"], handler_map = _raw_lowess_legend()
     leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
-                     bbox_to_anchor=(0.5, 0.0), ncol=len(entries), fontsize=8.5,
+                     bbox_to_anchor=(0.5, 0.0), ncol=2, fontsize=GL.STYLE_LEGEND,
                      frameon=False, handler_map=handler_map)
     for handle in leg.legend_handles:          # the faint unit dots, legible
         if hasattr(handle, "set_sizes"):
             handle.set_sizes([18])
             handle.set_alpha(0.8)
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     _save(fig, out_path, tight=False)
     return drawn
 
@@ -2257,7 +2264,7 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
     units = _raw_units(inputs)
     xname = GL.label(key, False)
 
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=GL.print_size(15.0, 4.9))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=TRIPTYCH_SIZE)
     drawn: dict[str, dict] = {}
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=True):
         cell = _raw_cell(inputs, o, variable, units)
@@ -2288,8 +2295,9 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
         ax.set_ylim(*ylim)
         ax.set_xlim(*xlim)
         ax.set_xlabel(GL.label(key))
-        ax.set_ylabel(f"change {per} ({GL.PCT})")
-        ax.set_title(f"{GL.cap(GL.label(o, False))} against {xname}, {per}",
+        if ax is axes[0]:
+            ax.set_ylabel(f"change {per} ({GL.PCT})")
+        ax.set_title(GL.wrap(GL.cap(GL.label(o, False)), TRIPTYCH_PANEL_IN, GL.STYLE_PANEL),
                      fontsize=GL.STYLE_PANEL)
         ax.grid(True, alpha=0.24, zorder=0)
         drawn[o] = {"bins": bins, "n": len(x), "xlim": xlim, "ylim": ylim}
@@ -2312,9 +2320,9 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
     ])
     _caption_note(note)
     _caption_note(f"NFIP change indicators against {xname}, {per}")
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01),
-               ncol=len(handles), fontsize=8.5, frameon=False, handler_map=handler_map)
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    leg = fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
+                     ncol=1, fontsize=GL.STYLE_LEGEND, frameon=False, handler_map=handler_map)
+    fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     _save(fig, out_path, tight=False)
     return drawn
 
