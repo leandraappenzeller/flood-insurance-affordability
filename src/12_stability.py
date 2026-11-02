@@ -60,9 +60,9 @@ data/raw/acs22_cousub22_tract22_st09.txt
     Raw download.
 data/raw/tab20_tract20_tract10_natl.txt
     Raw download.
-output/tables/sq1/primary/03_benchmark_comparison_2024.csv
+output/tables/sq1/primary/03_benchmark_comparison_<year>.csv
     From 09.
-output/tables/sq1/primary/04_h1_summary_2024.csv
+output/tables/sq1/primary/04_h1_summary_<year>.csv
     From 09.
 output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
     From sq2_hls.
