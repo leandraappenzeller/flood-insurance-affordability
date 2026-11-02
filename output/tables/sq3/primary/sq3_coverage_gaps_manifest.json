@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "acs_analysis_2024 tracts with owner_occupied > 0",
   "pass_role": "primary",
-  "executed_utc": "2026-10-29T12:36:25+00:00",
-  "runtime_seconds": 18.981,
+  "executed_utc": "2026-11-02T09:26:50+00:00",
+  "runtime_seconds": 20.042,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "7c79eca36850b56643ff01c2af1d805a6807f6f7",
+    "commit": "d7a0fac53a628258f79ed3f7f8ab5f79e6e38fb7",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -918,7 +918,7 @@
     }
   },
   "figure_sha256": {
-    "output/figures/sq3/sq3_map_presence_universe_2024.png": "9785cc6a52e8ee9b63ef2279c6f688f5c1c10d9e72d9d436924ba8c3a8ec8389"
+    "output/figures/sq3/sq3_map_presence_universe_2024.png": "6381cf5b0ee6acf71ad4f935ef3a65e20c1cb4b5130ae0e00855f5cb6ec58076"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_coverage_gaps_manifest.json"
 }
