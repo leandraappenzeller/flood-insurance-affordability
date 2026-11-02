@@ -244,7 +244,7 @@ class TestPrimaryOnlyStages:
     """Check the stages that abort under a pass.
 
     A stage whose paths resolve under a pass is not thereby designed for
-    that pass. These nine are not, and abort instead (PASS-1 in
+    that pass. These ten are not, and abort instead (PASS-1 in
     docs/decisions_sq1.md).
     """
 
@@ -257,6 +257,8 @@ class TestPrimaryOnlyStages:
             # The 2020 benchmark, primary-only by design.
             "09f_SQ1_benchmark_2020",
             "11b_SQ3_coverage_gaps", "11c_SQ3_group_means",
+            # The stability check, on the primary results only.
+            "12_stability",
             "15_nfip_long_run_policy_count",
         }
         assert set(core_io.PRIMARY_ONLY_STAGES) == expected

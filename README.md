@@ -31,8 +31,8 @@ outcomes are also computed for the 2024 -> 2025 pass (section 4, journey b).
 | `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance (`nfip_v2_provenance_pull.py`, `raw_inputs_provenance_fetch.py`), the CPI-U reference fetch (`cpi_u_fetch.py`), the file index behind the stage headers and the data-flow diagram (`io_index.py`), the H2 breadth check cited in Appendix E (`sq2_h2a_breadth.py`) and the stakeholder map, Figure 1 of the thesis (`stakeholder_map.py`). |
 | `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram), `docs/raw_inputs_provenance.md` (the provenance register of the raw inputs) and `docs/evidence/` (dated measurement records cited by the registers). |
 | `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked. `data/reference/` holds small tracked reference tables, among them the CPI-U annual averages for 1994 and 2009-2025 (`cpi_u_reference.csv`). `data/README.md` states what may live where. |
-| `output/tables/` | Every citable result table, tracked. Five folders: `sq1/`, `sq2/`, `sq3/`, `pipeline/`, `provenance/`. |
-| `output/figures/` | Rendered figures, not tracked. The code draws the 22 figures of the thesis that are not drawn by hand (Figure C2 is), plus two of `FIAR_mean` against income that are not in the thesis: `13_figures.py` 15 in `data/`, `sq1/` and `sq2/`; `11_SQ3_equity.py` (2), `11b` (1) and `11c` (2) in `sq3/`; `sq2_segmented.py` one in `sq2/`; stage 15 (2) and `scripts/stakeholder_map.py` (1) in `diagnostics/`. Section 9 maps every thesis figure to its file. |
+| `output/tables/` | Every citable result table, tracked. Six folders: `sq1/`, `sq2/`, `sq3/`, `stability/`, `pipeline/`, `provenance/`. |
+| `output/figures/` | Rendered figures, not tracked. The code draws the 22 figures of the thesis that are not drawn by hand (Figure C2 is), plus three that are not in the thesis (two of `FIAR_mean` against income and the stability forest): `13_figures.py` 15 in `data/`, `sq1/` and `sq2/`; `11_SQ3_equity.py` (2), `11b` (1) and `11c` (2) in `sq3/`; `12_stability.py` (1) in `stability/`; `sq2_segmented.py` one in `sq2/`; stage 15 (2) and `scripts/stakeholder_map.py` (1) in `diagnostics/`. Section 9 maps every thesis figure to its file. |
 | `output/logs/` | Run logs, not tracked. |
 | `pairs/2024_2025/` | The pass tree (section 4): its own `data/processed`, `output/tables`, `output/logs` and `output/figures`; not tracked except the pass tables. |
 | `hansen/` | Bruce Hansen's R replication code for threshold estimation and the Durlauf-Johnson data set, used to validate the SQ2 estimator. |
@@ -106,13 +106,14 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 `sq2_slopes.py` is the library behind `10e_SQ2_slopes.py`.
 `10_SQ2_threshold.py` stays one file on purpose (section 7).
 
-### SQ3, figures, long-run series
+### SQ3, stability, figures, long-run series
 
 | Stage | Reads | Writes | Last run |
 |---|---|---|---|
 | `11_SQ3_equity.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, `dyn_panel_tract` and `dyn_panel_unit`, 07b's unit panel, `fiar_tract_B19013_2024`, the NRI tract index | `output/tables/sq3/primary/` (coefficients, diagnostics, marginal effects, H6 with poverty, H7 misclassification, sample); figures `sq3_H4_poverty` and `sq3_misclassification` in `output/figures/sq3/` | 81 s |
 | `11b_SQ3_coverage_gaps.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, the NRI tract and state indices | `output/tables/sq3/primary/sq3_zero_policy_*`, `sq3_state_risk_vs_uptake.csv`, `sq3_overview_summary.csv`; figure `sq3_map_presence_universe_2024` in `sq3/` | 19 s |
 | `11c_SQ3_group_means.py` | 11's inputs through 11's builders | `output/tables/sq3/primary/sq3_group_means_*`, `sq3_raw_bins.csv`, `sq3_raw_lowess.csv` (unadjusted group means, no model); the maps `sq3_map_majority_2024` and `sq3_map_crs_discount_2024` in `sq3/` | 22 s |
+| `12_stability.py` | 10's and 11's inputs through their builders; the published tables of 09, 10, 10b and 11 (its guard) | `output/tables/stability/`: every part estimate and one summary row per main result (random county half-samples and leave-one-State-out, register entry STAB); figure `stability_forest` in `output/figures/stability/` | |
 | `13_figures.py` | tables and intermediates of 00, 03, 07, 07b, 09, 09f, sq2_hls and 10_SQ2_threshold; the raw NFIP extract | 15 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 32 s |
 | `15_nfip_long_run_policy_count.py` | the raw NFIP extract, 03's `nfip_sfh_analysis.parquet` (the 2023/2024 median check - so 15 runs after 03), the OpenFEMA v2 API (cached under `data/raw/openfema_v2_api/`), `data/reference/cpi_u_reference.csv`, FEMA's published counts and the reform events in `data/reference/` | `output/tables/pipeline/nfip_long_run/`: policies in force 2009-2025 and 1978-2025, their validation against FEMA's published counts 2009-2018, the owner-SFH median premium 2009-2025 (nominal and 2024 USD); the local-vs-API checks at 2024-12-31 and 2025-12-31 are recorded in the manifest; the figures `nfip_policies_in_force_1978_2025` and `nfip_sfh_median_premium_2009_2025` in `output/figures/diagnostics/` | 39 s (`--offline --api-all-years`) |
 
@@ -184,7 +185,8 @@ stops at a prompt). Run every stage from the repository root.
 6. SQ2: `python src/10_SQ2_indicators.py`, `python src/sq2_hls.py`,
    `python src/10_SQ2_threshold.py --mode final`, then 10b, 10d, 10e and
    `python src/sq2_segmented.py`; then `python scripts/sq2_h2a_breadth.py`.
-7. SQ3: 11, 11b, 11c.
+7. SQ3: 11, 11b, 11c; then `python src/12_stability.py` (the stability of the
+   main results across counties and States; it reads the tables of 09 to 11).
 8. `python src/13_figures.py --force` (here `--force` overwrites existing
    figures).
 9. After the chain: `python src/sq2_validate_hansen.py --mode final` (and
@@ -210,7 +212,7 @@ its commit:
 4. 11 (H5 only).
 5. 13 `--force`.
 
-Nine stages refuse to run outside the primary pass
+Ten stages refuse to run outside the primary pass
 (`core_io.require_primary_run`); 09 and 09b must never run with `FIA_PAIR`
 set.
 A run that sets the retired `FIA_UNIVERSE` is refused. Unset

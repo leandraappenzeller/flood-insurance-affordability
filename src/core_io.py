@@ -343,8 +343,8 @@ ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/")
 
 #: Stages defined for the primary pass only. The pass chain does not run them.
 #: These stages have no design for a pass, even where their paths would
-#: resolve, so they abort at start. 09 and 09b mix roots; 11b and 11c are
-#: outside the pass chain.
+#: resolve, so they abort at start. 09 and 09b mix roots; 11b, 11c and 12
+#: are outside the pass chain.
 PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "04b_acs_race_load",
     "09_SQ1_national",
@@ -354,6 +354,7 @@ PRIMARY_ONLY_STAGES: tuple[str, ...] = (
     "09f_SQ1_benchmark_2020",
     "11b_SQ3_coverage_gaps",
     "11c_SQ3_group_means",
+    "12_stability",
     "15_nfip_long_run_policy_count",
 )
 

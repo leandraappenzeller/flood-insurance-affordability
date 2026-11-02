@@ -99,6 +99,7 @@ MODULES: dict[str, tuple[str, ...]] = {
     "11_SQ3_equity": ("output/tables/sq3/primary/sq3_manifest.json",),
     "11b_SQ3_coverage_gaps": ("output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",),
     "11c_SQ3_group_means": ("output/tables/sq3/primary/sq3_group_means_manifest.json",),
+    "12_stability": ("output/tables/stability/stability_manifest.json",),
     "13_figures": ("output/tables/provenance/figures_manifest.json",),
     "15_nfip_long_run_policy_count": (
         "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",),
