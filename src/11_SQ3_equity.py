@@ -1600,7 +1600,8 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         ax.set_xlabel(GL.label("poverty"))
         ax.set_ylabel(unit)
         ax.set_title(GL.wrap(GL.cap(name), 2.3, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
-    axes[0].legend(frameon=False, fontsize=GL.STYLE_ANNOT, loc="upper right")
+    # lower left is empty in the first panel: protection falls with poverty
+    axes[0].legend(frameon=False, fontsize=GL.STYLE_ANNOT, loc="lower left")
     # Thesis figure: no title and no footnote in the image; both go to the
     # caption (author convention 2026-10-20) and are printed for it here.
     print(f"  caption title: {title}")
