@@ -255,8 +255,8 @@ stale-input override and `--force` downloads the two ACS tables again.
 ## 5. The test suite
 
 `python -m pytest` from the repository root (`pytest.ini` sets `tests/`). The
-suite collects 1,958 tests, and the author's full run with `data/raw/` and
-`data/processed/` present gives "1958 passed": no test is skipped, expected
+suite collects 1,973 tests, and the author's full run with `data/raw/` and
+`data/processed/` present gives "1973 passed": no test is skipped, expected
 to fail or warns. In a checkout without those two folders the suite still
 passes: every test that needs a file under `data/processed/` or `data/raw/`
 skips with its reason. Outside the project environment (`environment.yml`),

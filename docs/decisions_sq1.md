@@ -6286,3 +6286,13 @@ stages' own functions on parts of the published estimation samples.
   the published value (rtol 1e-9); otherwise the stage stops.
 - Figure scale: each estimate in units of its full-sample standard error;
   where a table gives only a 95 % CI, SE = (upper - lower) / (2 x 1.96).
+
+Run (author, 2026-11-02, commit 785be65): the guard reproduced all 37
+published values; 3,144 county keys in 51 States, of which three H1 tracts
+keep a retired Connecticut county code and stay their own clusters, as in
+09 (67a77c1). 251 parts, 9,072 part estimates, none failed. Of the 25
+signed results whose full-sample 95 % CI excludes zero, 24 are stable; the
+exception is H3 CER delta_beta (same sign in 70 % of the half-samples;
+without Florida -10.8 instead of +3.7, tau_hat at the 19th instead of the
+51st FIAR percentile). The 8 results whose CI includes zero are not
+stable. Suite 1973 passed.
