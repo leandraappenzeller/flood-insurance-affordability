@@ -1434,14 +1434,15 @@ def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
             label="net difference")
     ax.set_xlabel(f"burden threshold, {GL.abbr('FIAR')} (premium / income)")
     ax.set_ylabel(f"share of households ({GL.PCT})")
-    ax.set_title(GL.wrap("Households the tract-median rule misclassifies, "
-                         "by burden threshold", GL.PRINT_WIDTH_IN - 0.8, 12.0))
-    ax.legend(frameon=False, fontsize=8)
-    foot = GL.wrap("Misclassification appendix (MIS). Household "
-                   f"{GL.abbr('FIAR')}: tract median premium / income-bracket "
-                   "midpoint (B19001). Descriptive.", fig.get_figwidth(), 8)
-    fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
+    ax.legend(frameon=False, fontsize=GL.STYLE_ANNOT)
+    # Thesis figure: no title and no footnote in the image; both go to the
+    # caption (author convention 2026-10-20) and are printed for it here.
+    print("  caption title: Households the tract-median rule misclassifies, by burden "
+          "threshold")
+    print("  caption note: Misclassification appendix (MIS). Household "
+          f"{GL.abbr('FIAR')}: tract median premium / income-bracket midpoint (B19001). "
+          "Descriptive.")
+    fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=GL.PRINT_DPI)
     FIGURES_WRITTEN.append(path)
@@ -1546,11 +1547,11 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     hyps : sequence of str
         Hypotheses, one panel each, in MODELS order.
     title : str
-        Figure title.
+        Caption title, printed for the thesis caption; not drawn.
     path : str
         PNG path.
     note : str
-        Footnote text before the panel list.
+        Caption note before the panel list, printed; not drawn.
     specs : sequence of str, default ("linear",)
         Poverty forms drawn.
     best : dict or None, optional
@@ -1563,7 +1564,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     # At the text width two panels per row: four panels make a 2 x 2 grid.
     ncols = min(len(rows), 2)
     nrows = -(-len(rows) // ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(GL.PRINT_WIDTH_IN, 2.9 * nrows + 0.9),
+    fig, axes = plt.subplots(nrows, ncols, figsize=(GL.PRINT_WIDTH_IN, 2.9 * nrows),
                              squeeze=False)
     axes = axes.ravel()
     for ax in axes[len(rows):]:
@@ -1600,12 +1601,12 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
         ax.set_ylabel(unit)
         ax.set_title(GL.wrap(GL.cap(name), 2.3, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
     axes[0].legend(frameon=False, fontsize=GL.STYLE_ANNOT, loc="upper right")
-    fig.suptitle(title, fontsize=11)
-    foot = GL.wrap(f"{note} Panels, left to right: models "
-                   f"{', '.join(m[0] for m in rows)}.",
-                   fig.get_figwidth(), 8)
-    fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
-    fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
+    # Thesis figure: no title and no footnote in the image; both go to the
+    # caption (author convention 2026-10-20) and are printed for it here.
+    print(f"  caption title: {title}")
+    print(f"  caption note: {note} Panels, left to right and top to bottom: models "
+          f"{', '.join(m[0] for m in rows)}.")
+    fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=GL.PRINT_DPI)
     FIGURES_WRITTEN.append(path)

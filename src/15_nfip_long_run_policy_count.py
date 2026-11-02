@@ -1313,7 +1313,7 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
 
     The figure shows the real median (SFH_PREMIUM_REAL_COLUMN) as one line
     with markers at the year-ends, in the layout of `write_long_run_figure`
-    without the grey no-data span and with a tick every second year. The nominal
+    without the grey no-data span and a tick at every second year-end. The nominal
     median and years without a value are not drawn.
 
     Parameters
@@ -1333,7 +1333,8 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
     obs = tbl[tbl[SFH_PREMIUM_REAL_COLUMN].notna()].reset_index(drop=True)
     return write_long_run_figure(
         obs, events, path, note=SFH_PREMIUM_NOTE, xlim=SFH_PREMIUM_XLIM, no_data_note=None,
-        tick_years=2, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0, y_max=SFH_PREMIUM_Y_MAX,
+        tick_years=None, year_end_step=2, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0,
+        y_max=SFH_PREMIUM_Y_MAX,
         label_y=tuple(v / LONG_RUN_Y_MAX * SFH_PREMIUM_Y_MAX for v in LONG_RUN_LABEL_Y),
         ylabel=SFH_PREMIUM_YLABEL)
 
@@ -1607,7 +1608,8 @@ def fit_period_titles(header: list[tuple]) -> None:
 def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
                           note: str = LONG_RUN_NOTE, xlim: tuple[str, str] = LONG_RUN_XLIM,
                           no_data_note: str | None = LONG_RUN_NO_DATA_NOTE,
-                          tick_years: int | None = 5, **draw) -> bool:
+                          tick_years: int | None = 5, year_end_step: int = 1,
+                          **draw) -> bool:
     """Write the chapter 2 figure of NFIP policies in force, 1978-2025.
 
     The figure shows the series as one line with the reforms marked
@@ -1631,7 +1633,10 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
     no_data_note : str or None, default LONG_RUN_NO_DATA_NOTE
         Header note over the grey no-data span; None draws neither.
     tick_years : int or None, default 5
-        X-tick step in years; None puts one tick at each plotted year-end.
+        X-tick step in years; None puts the ticks on the plotted year-ends.
+    year_end_step : int, default 1
+        With tick_years None, label every year_end_step-th year-end, from the
+        first.
     **draw
         Passed on to `draw_long_run`.
 
@@ -1653,7 +1658,8 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
     draw_long_run(ax, table, events, xlim=xlim, shade_no_data=no_data_note is not None,
                   **draw)
     if tick_years is None:
-        ax.set_xticks([pd.Timestamp(int(y), 12, 31) for y in table["year"]])
+        ax.set_xticks([pd.Timestamp(int(y), 12, 31)
+                       for y in table["year"].iloc[::year_end_step]])
     else:
         ax.xaxis.set_major_locator(mdates.YearLocator(tick_years))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
