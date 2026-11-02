@@ -1434,8 +1434,8 @@ def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
             label="net difference")
     ax.set_xlabel(f"burden threshold, {GL.abbr('FIAR')} (premium / income)")
     ax.set_ylabel(f"share of households ({GL.PCT})")
-    ax.set_title("Households the tract-median rule misclassifies, "
-                 "by burden threshold")
+    ax.set_title(GL.wrap("Households the tract-median rule misclassifies, "
+                         "by burden threshold", GL.PRINT_WIDTH_IN - 0.8, 12.0))
     ax.legend(frameon=False, fontsize=8)
     foot = GL.wrap("Misclassification appendix (MIS). Household "
                    f"{GL.abbr('FIAR')}: tract median premium / income-bracket "
@@ -1598,8 +1598,8 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                             linestyle=style, lw=1.6, label=name_)
         ax.set_xlabel(GL.label("poverty"))
         ax.set_ylabel(unit)
-        ax.set_title(GL.wrap(GL.cap(name), 2.8, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
-    axes[0].legend(frameon=False, fontsize=GL.STYLE_ANNOT, loc="best")
+        ax.set_title(GL.wrap(GL.cap(name), 2.3, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
+    axes[0].legend(frameon=False, fontsize=GL.STYLE_ANNOT, loc="upper right")
     fig.suptitle(title, fontsize=11)
     foot = GL.wrap(f"{note} Panels, left to right: models "
                    f"{', '.join(m[0] for m in rows)}.",

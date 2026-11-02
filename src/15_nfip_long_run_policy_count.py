@@ -1300,8 +1300,8 @@ def gate_verdicts(bridge: pd.DataFrame) -> dict[int, bool | None]:
 #: sit at the policies figure's shares of the axis (LONG_RUN_LABEL_Y).
 SFH_PREMIUM_XLIM: tuple[str, str] = ("2009-07-01", "2026-07-01")
 SFH_PREMIUM_Y_MAX: float = 1200.0
-SFH_PREMIUM_YLABEL: str = (f"Median premium, owner-occupied single-family policies "
-                           f"(USD {SFH_PREMIUM_REAL_YEAR})")
+# Short enough for the axis at the text width; the caption names the universe.
+SFH_PREMIUM_YLABEL: str = f"Median premium (USD {SFH_PREMIUM_REAL_YEAR})"
 SFH_PREMIUM_NOTE: str = (
     "Median policyCost of owner-occupied single-family NFIP policies in force at "
     "calendar year-end, 50 states + DC, OpenFEMA v2 (this thesis); CPI-U, "
@@ -1313,7 +1313,7 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
 
     The figure shows the real median (SFH_PREMIUM_REAL_COLUMN) as one line
     with markers at the year-ends, in the layout of `write_long_run_figure`
-    without the grey no-data span and with one tick per year. The nominal
+    without the grey no-data span and with a tick every second year. The nominal
     median and years without a value are not drawn.
 
     Parameters
@@ -1333,7 +1333,7 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
     obs = tbl[tbl[SFH_PREMIUM_REAL_COLUMN].notna()].reset_index(drop=True)
     return write_long_run_figure(
         obs, events, path, note=SFH_PREMIUM_NOTE, xlim=SFH_PREMIUM_XLIM, no_data_note=None,
-        tick_years=None, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0, y_max=SFH_PREMIUM_Y_MAX,
+        tick_years=2, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0, y_max=SFH_PREMIUM_Y_MAX,
         label_y=tuple(v / LONG_RUN_Y_MAX * SFH_PREMIUM_Y_MAX for v in LONG_RUN_LABEL_Y),
         ylabel=SFH_PREMIUM_YLABEL)
 
@@ -1346,7 +1346,7 @@ LONG_RUN_PERIODS: tuple[tuple[str, str, str], ...] = (
     ("Part 3: 2021-present", "2021-10-01", "2026-01-01"))
 #: Height of the header strip that holds the period titles, as a share of the
 #: figure, directly on top of the plot.
-LONG_RUN_HEADER_FRAC: float = 0.05
+LONG_RUN_HEADER_FRAC: float = 0.08
 #: The x-limits: half a year of margin either side.
 LONG_RUN_XLIM: tuple[str, str] = ("1967-07-01", "2026-07-01")
 #: The policies figure's y-axis top (millions) and the two heights its event

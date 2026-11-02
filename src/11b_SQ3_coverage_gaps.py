@@ -849,7 +849,9 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
                                       lw=0.4, label=GL.label("presence_none")))
     handles.append(mpatches.Patch(facecolor=NO_DATA_COLOR, edgecolor=HATCH_COLOR, lw=0.4,
                                   hatch=hatch, label=outside))
-    ax.legend(handles=handles, title=legend_title, loc="lower left", frameon=False,
+    # below the map: at the text width a legend inside covers the Southwest
+    ax.legend(handles=handles, title=legend_title, loc="upper center",
+              bbox_to_anchor=(0.5, 0.0), ncol=3, frameon=False,
               fontsize=GL.STYLE_LEGEND, title_fontsize=GL.STYLE_LEGEND)
     fig.tight_layout()
     os.makedirs(os.path.dirname(path), exist_ok=True)
