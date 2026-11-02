@@ -1,4 +1,8 @@
-# Flood insurance burden after Risk Rating 2.0 - analysis code
+# Flood Insurance Affordability after Risk Rating 2.0 - analysis code
+
+Analysis code of the Master's thesis *Flood Insurance Affordability after Risk
+Rating 2.0* by Leandra Appenzeller, ETH Zurich, 2026, supervised by
+Prof. David Bresch.
 
 ## 1. What this repository does
 
