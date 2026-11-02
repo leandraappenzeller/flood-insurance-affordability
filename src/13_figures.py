@@ -612,15 +612,15 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
         if stype == "remove":
             x_right = max(b0, b1) + 900
             ax_wf.text(x_right, yc + 0.19, f"−{b0-a0:,}", ha="left", va="center",
-                       fontsize=7, color=c_yr[YEARS[0]])
+                       fontsize=GL.STYLE_ANNOT, color=c_yr[YEARS[0]])
             ax_wf.text(x_right, yc - 0.19, f"−{b1-a1:,}", ha="left", va="center",
-                       fontsize=7, color=c_yr[YEARS[1]])
+                       fontsize=GL.STYLE_ANNOT, color=c_yr[YEARS[1]])
         elif stype == "add":
             x_right = max(a0, a1) + 900
             ax_wf.text(x_right, yc + 0.19, f"+{a0-b0:,}", ha="left", va="center",
-                       fontsize=7, color=c_yr[YEARS[0]])
+                       fontsize=GL.STYLE_ANNOT, color=c_yr[YEARS[0]])
             ax_wf.text(x_right, yc - 0.19, f"+{a1-b1:,}", ha="left", va="center",
-                       fontsize=7, color=c_yr[YEARS[1]])
+                       fontsize=GL.STYLE_ANNOT, color=c_yr[YEARS[1]])
         elif stype in ("start", "end"):
             ax_wf.text(a0 + 900, yc + 0.19, f"{a0:,}", ha="left", va="center",
                        fontsize=GL.STYLE_ANNOT, color=c_yr[YEARS[0]], fontweight="bold")
@@ -649,18 +649,18 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
     ic = [c_yr[y] for y in YEARS]
     ax_in.bar(iy, ib, color=ic, alpha=0.85, width=0.55, zorder=3)
     ax_in.set_xticks(iy)
-    ax_in.set_xticklabels([str(y) for y in YEARS], fontsize=7.5)
-    ax_in.set_ylabel("Policies (thousands)", fontsize=7)
+    ax_in.set_xticklabels([str(y) for y in YEARS], fontsize=GL.STYLE_ANNOT)
+    ax_in.set_ylabel("Policies (thousands)", fontsize=GL.STYLE_ANNOT)
     ax_in.set_title("Policies in force on\nretired 2010 codes\n"
                     f"({len(stable_fips):,} census tracts\nin both years)",
-                    fontsize=7, loc="left")
+                    fontsize=GL.STYLE_ANNOT, loc="left")
     ax_in.spines[["top", "right"]].set_visible(False)
     ax_in.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}k"))
-    ax_in.tick_params(labelsize=7)
+    ax_in.tick_params(labelsize=GL.STYLE_ANNOT)
     ax_in.grid(axis="y", lw=0.4, alpha=0.35)
     for bi, (yv, col) in enumerate(zip(ib, ic, strict=False)):
         ax_in.text(bi, yv + max(ib) * 0.03, f"{yv:.0f}k", ha="center", va="bottom",
-                   fontsize=7.5, color=col, fontweight="bold")
+                   fontsize=GL.STYLE_ANNOT, color=col, fontweight="bold")
     ax_in.set_ylim(0, max(ib) * 1.20)
     _caption_note("Census tracts with policies in force: "
                   + "; ".join(f"{y}: {att[y]['n_raw']:,} -> {att[y]['n_final']:,}" for y in YEARS)
@@ -978,7 +978,8 @@ def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
 
     bar_col = "#1f4e79"
     fiar_name = f"Flood Insurance Affordability Ratio ({GL.abbr('FIAR')}"
-    fig, ax = plt.subplots(figsize=GL.print_size(10, 4.6))
+    # taller than its 10 x 4.6 design: the slanted band labels and the y label
+    fig, ax = plt.subplots(figsize=(GL.PRINT_WIDTH_IN, 3.4))
     x = np.arange(len(bands))
     heights = bands["policies"].to_numpy() / 1e3
     ax.bar(x, heights, width=0.8, color=bar_col, zorder=3)
@@ -1125,7 +1126,7 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
                       p50[y][0], tol=0.005)
 
     # Height as the figure appears in Appendix D (title and note in the caption).
-    fig, ax = plt.subplots(figsize=GL.print_size(8.5, 4.1))
+    fig, ax = plt.subplots(figsize=(GL.PRINT_WIDTH_IN, 3.6))
     ax.axhline(50, color="gray", ls="--", lw=0.75, alpha=0.55, zorder=1)
     ax.axvline(cbo, color="#555555", lw=1.4, ls="-", zorder=2,
                label=f"CBO 2017 benchmark ({cbo:.2f} %)")
@@ -1550,9 +1551,9 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     ax.set_ylabel(f"change {GL.period(min(YEARS), max(YEARS))} ({GL.UNIT['CER']})")
     ax.grid(True, alpha=0.24, zorder=0)
     handles, labels = ax.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
-               ncol=2, fontsize=8.5, frameon=False)
-    fig.tight_layout(rect=(0, 0.12, 1, 1))
+    leg = fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
+                     ncol=1, fontsize=GL.STYLE_LEGEND, frameon=False)
+    fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     _caption_note(f"Level jump at the threshold: {GL.label('CER', False)}, without "
                   f"controls, {GL.period(min(YEARS), max(YEARS))}; "
                   f"{int(r2.get('n_tracts', 0)):,} {GL.label('tract_unit_plural', False)} "
@@ -2110,7 +2111,8 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     hls_set = _read_exact(inputs["hls_set"])
     units = _raw_units(inputs)
 
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=TRIPTYCH_SIZE)
+    # taller than TRIPTYCH_SIZE: the legend has five rows
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(GL.PRINT_WIDTH_IN, 4.4))
     drawn: dict[str, dict] = {}
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
         cell = _raw_cell(inputs, o, variable, units)
@@ -2219,7 +2221,7 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     _caption_note(note)
     entries["LOWESS"], handler_map = _raw_lowess_legend()
     leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
-                     bbox_to_anchor=(0.5, 0.0), ncol=2, fontsize=GL.STYLE_LEGEND,
+                     bbox_to_anchor=(0.5, 0.0), ncol=1, fontsize=GL.STYLE_LEGEND,
                      frameon=False, handler_map=handler_map)
     for handle in leg.legend_handles:          # the faint unit dots, legible
         if hasattr(handle, "set_sizes"):
