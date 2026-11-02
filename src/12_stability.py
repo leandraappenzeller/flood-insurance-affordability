@@ -95,6 +95,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import textwrap
 import time
 import warnings
 from collections.abc import Callable, Sequence
@@ -151,6 +152,7 @@ OUT_ESTIMATES = "stability_estimates.csv"
 OUT_SUMMARY = "stability_summary.csv"
 OUT_MANIFEST = "stability_manifest.json"
 FIG_FOREST = "stability_forest"
+LABEL_WIDTH: int = 40             # characters per line of a figure row label
 
 # --- the results ----------------------------------------------------------------
 H2_OUTCOMES: tuple[str, ...] = tuple(E10B.H2_FAMILY)          # CER, CDI, DII
@@ -989,7 +991,9 @@ def draw_forest(summary: pd.DataFrame, n_half: int, n_states: int, path: str) ->
 
     signed = summary[summary["kind"] == KIND_SIGNED].reset_index(drop=True)
     taus = summary[summary["kind"] == KIND_DESCRIPTIVE].reset_index(drop=True)
-    row_h = 0.24
+    # Row labels wrap at LABEL_WIDTH characters, so a long outcome name takes
+    # two lines instead of running past the left edge.
+    row_h = 0.42
     h_a, h_b = row_h * len(signed) + 0.6, row_h * len(taus) + 0.6
     # Fixed margins in inches: the title of panel B and the axis label of
     # panel A between the panels, the axis label and legend below panel B.
@@ -997,7 +1001,7 @@ def draw_forest(summary: pd.DataFrame, n_half: int, n_states: int, path: str) ->
     height = h_a + h_b + gap + top + bottom
     fig, (ax_a, ax_b) = plt.subplots(
         2, 1, figsize=(7.5, height), gridspec_kw={"height_ratios": [h_a, h_b]})
-    fig.subplots_adjust(left=0.45, right=0.97, top=1 - top / height, bottom=bottom / height,
+    fig.subplots_adjust(left=0.43, right=0.97, top=1 - top / height, bottom=bottom / height,
                         hspace=gap / ((h_a + h_b) / 2))
 
     def rows(ax, frame: pd.DataFrame, scale: np.ndarray, with_ci: bool) -> None:
@@ -1012,7 +1016,9 @@ def draw_forest(summary: pd.DataFrame, n_half: int, n_states: int, path: str) ->
         ax.plot(frame["state_min"] / scale, y - 0.22, "|", color=COLOR_STATE, ms=5)
         ax.plot(frame["state_max"] / scale, y - 0.22, "|", color=COLOR_STATE, ms=5)
         ax.plot(full, y, "o", color=COLOR_FULL, ms=3.5)
-        ax.set_yticks(y, frame["row_label"], fontsize=GL.STYLE_TICK)
+        ax.set_yticks(y, [textwrap.fill(str(t), LABEL_WIDTH, break_on_hyphens=False)
+                       for t in frame["row_label"]],
+                      fontsize=GL.STYLE_TICK)
         ax.set_ylim(-0.7, len(frame) - 0.3)
         ax.tick_params(axis="x", labelsize=GL.STYLE_TICK)
         sq = frame["sq"].to_numpy()
