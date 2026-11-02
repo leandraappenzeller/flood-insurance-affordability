@@ -6244,3 +6244,45 @@ manifest, the input hashes 09b and 09e record of those files, and 11c's
 map note; the parquet files are byte-identical. docs/data_flow.md
 regenerated in the author's repository. Ledger entries, re-freeze of
 sq1_current, ledger retired; pushed only after the full suite passed.
+
+## STAB (2026-11-02): stability of the main results under random half-samples and leave-one-state-out - fixed before any estimate
+
+Author decision 2026-11-02 (Bresch feedback), not preregistered. Stage
+12_stability.py asks how far the main results depend on which counties and
+which states are in the sample. It estimates nothing new: it calls the
+stages' own functions on parts of the published estimation samples.
+
+- Results: the thesis main specifications for 2023 -> 2024 only. H1 as the
+  difference between the CBO-comparable FIAR estimate of table 03 and the
+  CBO benchmark; H2 as the policy-weighted mean change of CER, CDI and DII
+  (10b); H3 as delta_beta and tau_hat of the thesis-primary cells of CER,
+  CDI and DII (point estimates, no existence test, no HLS set); H4a-d, H5a-d
+  and H7a-b as the linear poverty slope with the B1 controls; H6a-d as the
+  four composition shares. No robustness variant, functional form,
+  extension or 2024 -> 2025 pass.
+- Resampling unit: the county key the stages use for their standard
+  errors, one common key list over all samples. Each part is taken from the
+  full-sample estimation sample by county, so the tract definitions stay
+  those of the published run.
+- B, complementary half-samples: seed 42, 100 draws; each draw permutes the
+  county keys and splits them into halves of floor(G/2) and G - floor(G/2),
+  and both halves are estimated (200 estimates per result). Reported: the
+  share with the full-sample sign, the 5th and 95th percentile.
+- C, leave-one-state-out: one estimate per state in any sample (state = the
+  first two digits of the county key), with all its units removed. Reported:
+  min, max, the states that flip the sign, the state that moves the estimate
+  most.
+- Criterion: "stable" if at least 90 % of the B estimates have the
+  full-sample sign and no state in C flips it. Significance is not judged (a
+  half-sample has less power). tau_hat is descriptive: reported as its
+  percentile in the full-sample distribution of FIAR, so draws share one
+  scale. For a result that is not supported in the full sample the label is
+  reported but not read as fragility; the H6 shares are descriptive, as
+  their verdict is the joint test.
+- Failed estimates (too few rows, no convergence, empty grid) are counted
+  with their reason, never dropped silently; shares are over successful
+  estimates.
+- Guard: before any part is estimated, every full-sample estimate must equal
+  the published value (rtol 1e-9); otherwise the stage stops.
+- Figure scale: each estimate in units of its full-sample standard error;
+  where a table gives only a 95 % CI, SE = (upper - lower) / (2 x 1.96).
