@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-02T08:25:07+00:00",
-  "runtime_seconds": 906.666,
+  "executed_utc": "2026-11-02T10:07:35+00:00",
+  "runtime_seconds": 872.14,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,11 @@
     }
   },
   "git": {
-    "commit": "785be65cf27755a6fbb58065dc30346090dfe596",
+    "commit": "71dd37ec69c55bdc0e31fb63d69ca12c10b743c8",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -263,14 +263,14 @@
         "path": "output/tables/sq3/primary/sq3_coefficients.csv",
         "sha256": "b88fa5de5f650391d0f3b3d0fbe55dca92639c9b21f3de10d8e2dc01047bea23",
         "size_bytes": 62389,
-        "modified_utc": "2026-10-29T12:35:58+00:00",
+        "modified_utc": "2026-11-02T09:51:48+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq3/primary/sq3_verdicts.csv",
         "sha256": "938885e70126e905166ee73b76d9f89779a8e7bb1936d4d8330cb0048e798b10",
         "size_bytes": 9421,
-        "modified_utc": "2026-10-29T12:35:58+00:00",
+        "modified_utc": "2026-11-02T09:51:48+00:00",
         "status": "read"
       }
     ],
@@ -1079,7 +1079,7 @@
   "output_sha256": {
     "output/tables/stability/stability_estimates.csv": "f45780a176aee4cf5aa9c9dea168e3996513ce30d267a35b99b84220f2e37e05",
     "output/tables/stability/stability_summary.csv": "94c73edc13f1990b3a668a16272e2591c3e75f8a27c072e1cc703770861bec8c",
-    "output/figures/stability/stability_forest.png": "3c68e0e9b9d91842f088f3df4ec212ef6220a5c10afb079101bae245408f0205"
+    "output/figures/stability/stability_forest.png": "969dac71486d5eae1b12dbd764c03cf817fec2a49463c6ce37dde232fc124412"
   },
   "run_mode": "final",
   "valid_for_inference": true,
@@ -1157,7 +1157,7 @@
   "ct_retired_county_rows": {
     "H1": 3
   },
-  "full_pass_seconds": 4.5,
+  "full_pass_seconds": 5.5,
   "guard": [
     {
       "sample_id": "H1",
