@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-02T09:25:13+00:00",
-  "runtime_seconds": 87.288,
+  "executed_utc": "2026-11-02T09:38:41+00:00",
+  "runtime_seconds": 75.03,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "0619c43cd256044e7801119e7c1b7e9c6c1334c7",
+    "commit": "775fa344b10152def986da68dba3dc3a3347e257",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -1581,8 +1581,8 @@
     0.1
   ],
   "figure_sha256": {
-    "output/figures/sq3/sq3_misclassification.png": "304a0fd31bfedfa0c8a04b5e7a61a03bb06bcb5281d4a7474f474c46d50d6a39",
-    "output/figures/sq3/sq3_H4_poverty.png": "74b46e60da344b528567fb73db425d80e224cf014a8d269c210ad94c3db2c48e"
+    "output/figures/sq3/sq3_misclassification.png": "d36b239ce3e1067ff7a73524ba39be7970e3fcaab3fed7eeba36d96b5aa63208",
+    "output/figures/sq3/sq3_H4_poverty.png": "dd36b0b4bd41d8d8d2b29f13ff8b871fd3873f35b54c04f9f8af22f808d8c8cb"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_manifest.json"
 }
