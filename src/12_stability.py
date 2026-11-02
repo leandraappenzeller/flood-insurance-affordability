@@ -299,8 +299,32 @@ def state_of(keys: Sequence[str] | np.ndarray) -> np.ndarray:
     return np.array([str(k)[:2] for k in keys], dtype=object)
 
 
-def check_county_keys(keys_by_sample: dict[str, np.ndarray]) -> np.ndarray:
+def is_retired_ct_county(key: str) -> bool:
+    """Return whether a county key is a retired Connecticut county (09001-09015).
+
+    Parameters
+    ----------
+    key : str
+        5-digit county key.
+
+    Returns
+    -------
+    bool
+        True for 09001 to 09099; the planning regions are 09110 and up.
+    """
+    k = str(key)
+    return k.startswith("09") and int(k) < 9100
+
+
+def check_county_keys(keys_by_sample: dict[str, np.ndarray]) -> tuple[np.ndarray, dict[str, int]]:
     """Check that every sample codes its counties the same way.
+
+    A few Connecticut tracts keep a retired county code where the tract
+    could not be renamed to a planning region (a water tract or a 2010
+    code); 09 clusters them under that code, so they stay their own
+    clusters here too. A sample that codes Connecticut only by the retired
+    counties while another uses the planning regions would not share the
+    key, and stops the stage.
 
     Parameters
     ----------
@@ -309,31 +333,40 @@ def check_county_keys(keys_by_sample: dict[str, np.ndarray]) -> np.ndarray:
 
     Returns
     -------
-    numpy.ndarray
+    keys : numpy.ndarray
         The sorted union of the keys.
+    retired_rows : dict of str to int
+        Per sample, the rows under a retired Connecticut county code (only
+        samples with any).
 
     Raises
     ------
     SystemExit
-        If a key is not five digits, or if Connecticut appears with both its
-        retired counties (09001-09015) and its planning regions (09110 and
-        up) across the samples.
+        If a key is not five digits, or if one sample codes Connecticut only
+        by its retired counties and another by its planning regions.
     """
     bad = {sid: sorted({str(k) for k in ks if not (len(str(k)) == 5 and str(k).isdigit())})[:5]
            for sid, ks in keys_by_sample.items()}
     bad = {sid: v for sid, v in bad.items() if v}
     if bad:
         raise SystemExit(f"[{SCRIPT}] county keys that are not 5 digits: {bad}")
-    ct_old = {sid for sid, ks in keys_by_sample.items()
-              if any(str(k).startswith("09") and int(str(k)) < 9100 for k in ks)}
-    ct_new = {sid for sid, ks in keys_by_sample.items()
-              if any(str(k).startswith("09") and int(str(k)) >= 9100 for k in ks)}
-    if ct_old and ct_new:
-        raise SystemExit(f"[{SCRIPT}] Connecticut is coded as counties in {sorted(ct_old)} "
-                         f"and as planning regions in {sorted(ct_new)}; the samples do "
-                         f"not share one county key")
+    retired_rows: dict[str, int] = {}
+    old_only, new_any = set(), set()
+    for sid, ks in keys_by_sample.items():
+        ct = [str(k) for k in ks if str(k).startswith("09")]
+        n_old = sum(is_retired_ct_county(k) for k in ct)
+        if n_old:
+            retired_rows[sid] = int(n_old)
+        if ct and n_old == len(ct):
+            old_only.add(sid)
+        if n_old < len(ct):
+            new_any.add(sid)
+    if old_only and new_any:
+        raise SystemExit(f"[{SCRIPT}] Connecticut is coded only as retired counties in "
+                         f"{sorted(old_only)} but as planning regions in {sorted(new_any)}; "
+                         f"the samples do not share one county key")
     union = sorted({str(k) for ks in keys_by_sample.values() for k in ks})
-    return np.array(union, dtype=object)
+    return np.array(union, dtype=object), retired_rows
 
 
 def complementary_halves(n_keys: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
@@ -1136,7 +1169,10 @@ def main(mode: str = "final", n_draws: int | None = None, max_hours: float = MAX
           f"one full pass {full_seconds:.1f} s")
 
     # --- county keys and parts ------------------------------------------------
-    keys = check_county_keys({s.sample_id: s.county for s in samples})
+    keys, ct_retired = check_county_keys({s.sample_id: s.county for s in samples})
+    if ct_retired:
+        print(f"  Connecticut rows under a retired county code, kept as their own "
+              f"clusters as in 09: {ct_retired}")
     index = pd.Index(keys)
     for s in samples:
         s.codes = index.get_indexer(s.county)
@@ -1254,6 +1290,7 @@ def main(mode: str = "final", n_draws: int | None = None, max_hours: float = MAX
                 "tau_hat": "descriptive; percentile in the full-sample FIAR of the cell",
             },
             "n_county_keys": int(len(keys)),
+            "ct_retired_county_rows": ct_retired,
             "full_pass_seconds": round(full_seconds, 1),
             "guard": guard_rows,
             "samples": {s.sample_id: {"n_rows": n_full[s.sample_id],

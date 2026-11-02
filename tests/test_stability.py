@@ -79,12 +79,20 @@ def test_leave_one_state_out_removes_exactly_one_state():
 
 def test_county_keys_must_be_five_digits_and_connecticut_coded_once():
     keys = _keys()
-    assert list(ST.check_county_keys({"a": keys, "b": keys[:3]})) == sorted(keys)
+    union, retired = ST.check_county_keys({"a": keys, "b": keys[:3]})
+    assert list(union) == sorted(keys) and retired == {}
     with pytest.raises(SystemExit, match="not 5 digits"):
         ST.check_county_keys({"a": np.array(["1201"], dtype=object)})
     with pytest.raises(SystemExit, match="Connecticut"):
         ST.check_county_keys({"a": np.array(["09001"], dtype=object),
                               "b": np.array(["09110"], dtype=object)})
+
+
+def test_a_few_retired_connecticut_codes_beside_the_regions_are_kept_and_counted():
+    mixed = np.array(["09110", "09110", "09001", "12086"], dtype=object)
+    union, retired = ST.check_county_keys({"H1": mixed, "H4a": np.array(["09110"], dtype=object)})
+    assert retired == {"H1": 1}
+    assert "09001" in set(union)
 
 
 # =============================================================
