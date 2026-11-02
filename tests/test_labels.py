@@ -29,3 +29,11 @@ def test_every_key_has_label_unit_and_definition():
                if not (GL.LABEL[k].strip() and GL.UNIT[k].strip()
                        and GL.DEFINITION[k].strip())]
     assert missing == [], f"keys without a label, unit or definition: {missing}"
+
+
+def test_print_size_draws_every_figure_at_the_thesis_text_width():
+    """A figure designed wider keeps its aspect ratio at 16 cm."""
+    w, h = GL.print_size(15.0, 4.9)
+    assert w == GL.PRINT_WIDTH_IN
+    assert abs(w * 2.54 - 16.0) < 1e-12
+    assert abs(h / w - 4.9 / 15.0) < 1e-12

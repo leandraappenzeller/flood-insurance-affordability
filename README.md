@@ -394,6 +394,10 @@ are left as they are on purpose:
   it draws in `output/tables/provenance/figures_manifest.json`; 11, 11b, 11c,
   15, `sq2_segmented.py` and `scripts/stakeholder_map.py` record theirs in their
   own manifests.
+- Figures are drawn at the text width of the thesis, 16 cm
+  (`labels.print_size`; 300 dpi, the tract maps 600), so the `STYLE_*` sizes are
+  the text sizes in print. The stakeholder map (Figure 1) is the exception: its
+  boxes are laid out on a 13-inch canvas.
 - `src/labels.py` is the single source of labels: every axis label, legend
   entry, title, footnote, verdict sentence and `*_label` column reads its
   wording from it; a stage never types a label of its own.

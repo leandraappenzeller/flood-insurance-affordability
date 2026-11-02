@@ -1424,7 +1424,7 @@ def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(7.2, 4.4))
+    fig, ax = plt.subplots(figsize=GL.print_size(7.2, 4.4))
     x = mis["threshold"]
     ax.plot(x, 100 * mis["share_missed"], "o-",
             label="missed by the tract rule")
@@ -1443,7 +1443,7 @@ def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
     fig.text(0.5, 0.005, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     fig.tight_layout(rect=(0, 0.01 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=GL.PRINT_DPI)
     FIGURES_WRITTEN.append(path)
     plt.close(fig)
 
@@ -1560,7 +1560,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     rows = [m for m in MODELS if m[0] in hyps]
-    fig, axes = plt.subplots(1, len(rows), figsize=(3.9 * len(rows), 3.8))
+    fig, axes = plt.subplots(1, len(rows), figsize=GL.print_size(3.9 * len(rows), 3.8))
     axes = np.atleast_1d(axes)
     for ax, (hyp, _lab, ycol, _x, _fam, samp, _ctl) in zip(axes, rows, strict=False):
         name, k, unit = PANEL_UNITS[ycol]
@@ -1601,7 +1601,7 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
     fig.text(0.5, 0.01, foot, ha="center", va="bottom", fontsize=GL.STYLE_ANNOT)
     fig.tight_layout(rect=(0, 0.02 + GL.text_height(foot, fig.get_figheight(), 8), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=GL.PRINT_DPI)
     FIGURES_WRITTEN.append(path)
     plt.close(fig)
 

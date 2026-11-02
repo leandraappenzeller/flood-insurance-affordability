@@ -503,3 +503,28 @@ STYLE_AXIS_LABEL: float = 10.0
 STYLE_TICK: float = 9.0
 STYLE_LEGEND: float = 9.0
 STYLE_ANNOT: float = 8.0
+
+# The text width of the thesis (16 cm). Every figure is drawn at this width,
+# so the sizes above are the sizes in print: a figure drawn wider and then
+# set to the text width shrinks its text and lines with it (2026-11-02).
+PRINT_WIDTH_IN: float = 16.0 / 2.54
+PRINT_DPI: int = 300
+
+
+def print_size(width_in: float, height_in: float) -> tuple[float, float]:
+    """Return a figure size scaled to the thesis text width.
+
+    Parameters
+    ----------
+    width_in, height_in : float
+        The size the figure was designed at, in inches.
+
+    Returns
+    -------
+    tuple of float
+        (PRINT_WIDTH_IN, height scaled by the same factor), so the figure
+        keeps its aspect ratio and prints at full text width with its text at
+        the STYLE_* sizes.
+    """
+    factor = PRINT_WIDTH_IN / float(width_in)
+    return PRINT_WIDTH_IN, float(height_in) * factor

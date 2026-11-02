@@ -1649,7 +1649,7 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
         print(f"  figure skipped: matplotlib unavailable ({type(exc).__name__}: {exc})")
         return False
 
-    fig, ax = plt.subplots(figsize=(10, 5.6))
+    fig, ax = plt.subplots(figsize=GL.print_size(10, 5.6))
     draw_long_run(ax, table, events, xlim=xlim, shade_no_data=no_data_note is not None,
                   **draw)
     if tick_years is None:
@@ -1664,7 +1664,7 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
     fit_period_titles(draw_period_header(fig, ax, table, xlim=xlim,
                                          no_data_note=no_data_note))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=GL.PRINT_DPI)
     plt.close(fig)
     return True
 

@@ -1000,7 +1000,7 @@ def draw_forest(summary: pd.DataFrame, n_half: int, n_states: int, path: str) ->
     gap, top, bottom = 0.95, 0.35, 1.55
     height = h_a + h_b + gap + top + bottom
     fig, (ax_a, ax_b) = plt.subplots(
-        2, 1, figsize=(7.5, height), gridspec_kw={"height_ratios": [h_a, h_b]})
+        2, 1, figsize=(GL.PRINT_WIDTH_IN, height), gridspec_kw={"height_ratios": [h_a, h_b]})
     fig.subplots_adjust(left=0.43, right=0.97, top=1 - top / height, bottom=bottom / height,
                         hspace=gap / ((h_a + h_b) / 2))
 
@@ -1049,7 +1049,7 @@ def draw_forest(summary: pd.DataFrame, n_half: int, n_states: int, path: str) ->
     fig.legend(handles=handles, loc="lower center", ncol=1, frameon=False,
                fontsize=GL.STYLE_LEGEND, bbox_to_anchor=(0.5, 0.05 / height))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=200)
+    fig.savefig(path, dpi=GL.PRINT_DPI)
     plt.close(fig)
 
 

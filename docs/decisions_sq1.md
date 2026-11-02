@@ -6296,3 +6296,15 @@ exception is H3 CER delta_beta (same sign in 70 % of the half-samples;
 without Florida -10.8 instead of +3.7, tau_hat at the 19th instead of the
 51st FIAR percentile). The 8 results whose CI includes zero are not
 stable. Suite 1973 passed.
+
+## FIG-PRINT (2026-11-02): every figure is drawn at the thesis text width
+
+Feedback Bresch: the legends of Figure 4 onwards are too small. The thesis
+sets every figure at the 16 cm text width, but the code drew most of them
+10 to 15.6 inches wide, so text and lines printed at 40-63 % of their set
+size (legends of 8.5-9 pt at 3.2-5.7 pt). Author decision: draw each figure
+at the text width (labels.print_size keeps its aspect ratio) instead of
+enlarging the text alone, so lines and markers scale with it; 300 dpi, the
+tract maps 600 dpi. Re-run: 11, 11b, 11c, sq2_segmented, 13, 15, 12; no
+table changes. The stakeholder map (Figure 1) keeps its 13-inch layout for
+now, because its boxes would overlap at the text width.

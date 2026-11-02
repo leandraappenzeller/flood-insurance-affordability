@@ -388,7 +388,7 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
         PNG file to write.
     """
     y0, y1 = (min(core_io.run_context().years), max(core_io.run_context().years))
-    fig, axes = plt.subplots(1, len(OUTCOMES), figsize=(15, 4.6))
+    fig, axes = plt.subplots(1, len(OUTCOMES), figsize=GL.print_size(15, 4.6))
     entries: dict[str, Any] = {}
     for ax, outcome in zip(axes, OUTCOMES, strict=False):
         d = figure_data[outcome]
@@ -426,7 +426,7 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
           f"OLS; descriptive only. {GL.sign_note(OUTCOMES)}")
     fig.tight_layout(rect=(0, 0.09, 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=GL.PRINT_DPI)
     plt.close(fig)
 
 

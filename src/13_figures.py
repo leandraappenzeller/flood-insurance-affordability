@@ -167,7 +167,7 @@ YEARS: list[int] = list(core_io.run_context().years)
 FIGURE_ROOT = "output/figures"
 MANIFEST_PATH = "output/tables/provenance/figures_manifest.json"
 GROUPS: tuple[str, ...] = ("sq1", "sq2", "data")
-DPI = 150
+DPI = GL.PRINT_DPI
 
 #: The reason recorded for a PNG left in place. The only not-drawn reason that
 #: does not make the exit code 1.
@@ -585,7 +585,7 @@ def draw_attrition_waterfall(inputs: dict, out_path: str) -> None:
     c_rem, c_add = "#c0392b", "#27ae60"
     c_yr = {y: year_color(y) for y in YEARS}
 
-    fig = plt.figure(figsize=(13, 8))
+    fig = plt.figure(figsize=GL.print_size(13, 8))
     ax_wf = fig.add_axes([0.19, 0.06, 0.60, 0.88])
     ax_in = fig.add_axes([0.83, 0.08, 0.14, 0.26])
 
@@ -711,7 +711,7 @@ def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
     y0, y1 = min(YEARS), max(YEARS)
     navy, grey, red = "#1f4e79", "#6b6b6b", "#c0392b"
 
-    fig, ax = plt.subplots(figsize=(6.3, 8.6))
+    fig, ax = plt.subplots(figsize=GL.print_size(6.3, 8.6))
     ax.set_xlim(0, 100)
     ax.set_ylim(8, 140)
     ax.axis("off")
@@ -808,7 +808,7 @@ def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: st
     title : str
         Figure title, printed as a caption note.
     """
-    fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
+    fig, axes = plt.subplots(1, len(YEARS), figsize=GL.print_size(6 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
         axes = [axes]
 
@@ -865,7 +865,7 @@ def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: st
         "has_contents": (f"{GL.label('contents', False)} > 0", "#e07b39", 0.05),
         "no_contents":  (f"{GL.label('contents', False)} = 0", "steelblue", 0.45),
     }
-    fig, axes = plt.subplots(1, len(YEARS), figsize=(7 * len(YEARS), 6), sharey=True)
+    fig, axes = plt.subplots(1, len(YEARS), figsize=GL.print_size(7 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
         axes = [axes]
 
@@ -977,7 +977,7 @@ def draw_h1_policies_by_band(inputs: dict, out_path: str) -> None:
 
     bar_col = "#1f4e79"
     fiar_name = f"Flood Insurance Affordability Ratio ({GL.abbr('FIAR')}"
-    fig, ax = plt.subplots(figsize=(10, 4.6))
+    fig, ax = plt.subplots(figsize=GL.print_size(10, 4.6))
     x = np.arange(len(bands))
     heights = bands["policies"].to_numpy() / 1e3
     ax.bar(x, heights, width=0.8, color=bar_col, zorder=3)
@@ -1036,7 +1036,7 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
     y = [2.0, 1.0, 0.0]
     fiar_name = f"Flood Insurance Affordability Ratio ({GL.abbr('FIAR')}"
 
-    fig, ax = plt.subplots(figsize=(10, 4.6))
+    fig, ax = plt.subplots(figsize=GL.print_size(10, 4.6))
     ax.axvline(bm, color="#666666", lw=1.0, ls="--", zorder=1)
     ax.plot([bm], [y[0]], marker="D", ms=8, color=bench_col, zorder=4)
     ax.annotate(f"{bm:.2f}%", (bm, y[0]), textcoords="offset points", xytext=(0, 10),
@@ -1124,7 +1124,7 @@ def draw_benchmark_2020_vs_2024(inputs: dict, out_path: str) -> None:
                       p50[y][0], tol=0.005)
 
     # Height as the figure appears in Appendix D (title and note in the caption).
-    fig, ax = plt.subplots(figsize=(8.5, 4.1))
+    fig, ax = plt.subplots(figsize=GL.print_size(8.5, 4.1))
     ax.axhline(50, color="gray", ls="--", lw=0.75, alpha=0.55, zorder=1)
     ax.axvline(cbo, color="#555555", lw=1.4, ls="-", zorder=2,
                label=f"CBO 2017 benchmark ({cbo:.2f} %)")
@@ -1241,7 +1241,7 @@ def _h2_universe_totals(nfip_path: str, years: tuple[int, ...]) -> pd.DataFrame:
 def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
                   out_path: str) -> None:
     """Draw one bar panel per quantity, with the years as bars."""
-    fig, axes = plt.subplots(1, len(panels), figsize=(10, 4.6))
+    fig, axes = plt.subplots(1, len(panels), figsize=GL.print_size(10, 4.6))
     x = np.arange(len(tot))
     for ax, (col, scale, ylabel, fmt, colour) in zip(np.atleast_1d(axes), panels,
                                                      strict=True):
@@ -1507,7 +1507,7 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
     x_lo, x_hi = np.percentile(x, [1, 99])
     col = MARGIN_COLORS["CER"]
 
-    fig, ax = plt.subplots(figsize=(9.0, 5.4))
+    fig, ax = plt.subplots(figsize=GL.print_size(9.0, 5.4))
     ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
     ax.errorbar(bins["x_mean"], bins["y_mean"], yerr=RAW_Z95 * bins["se"].fillna(0.0),
                 fmt="o", ms=5, lw=1.2, capsize=2.5, color=RAW_BIN_COLOR, zorder=4,
@@ -1625,7 +1625,7 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
     summary = pd.read_csv(inputs["summary"])
     units = _raw_units(inputs)
     per = GL.period(min(YEARS), max(YEARS))
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 4.9))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=GL.print_size(15.0, 4.9))
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=True):
         stem = _sq2t_primary_stem(o)
         _check_cell_file(inputs[f"panel_{o}"],
@@ -1892,7 +1892,7 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
         change of the primary in 10 fails here.
     """
     summary = pd.read_csv(inputs["summary"])
-    fig, axes = plt.subplots(len(_SQ2T_OUTCOMES), 1, figsize=(11.0, 4.2 * len(_SQ2T_OUTCOMES)))
+    fig, axes = plt.subplots(len(_SQ2T_OUTCOMES), 1, figsize=GL.print_size(11.0, 4.2 * len(_SQ2T_OUTCOMES)))
     notes, entries = [], {}
     for k, (ax, o) in enumerate(zip(axes, _SQ2T_OUTCOMES, strict=True)):
         stem = _sq2t_primary_stem(o)
@@ -2106,7 +2106,7 @@ def draw_raw_relationship(inputs: dict, out_path: str, *, variable: str) -> dict
     hls_set = _read_exact(inputs["hls_set"])
     units = _raw_units(inputs)
 
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 5.0))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=GL.print_size(15.0, 5.0))
     drawn: dict[str, dict] = {}
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=False):
         cell = _raw_cell(inputs, o, variable, units)
@@ -2257,7 +2257,7 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
     units = _raw_units(inputs)
     xname = GL.label(key, False)
 
-    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=(15.0, 4.9))
+    fig, axes = plt.subplots(1, len(_SQ2T_OUTCOMES), figsize=GL.print_size(15.0, 4.9))
     drawn: dict[str, dict] = {}
     for ax, o in zip(axes, _SQ2T_OUTCOMES, strict=True):
         cell = _raw_cell(inputs, o, variable, units)

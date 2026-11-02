@@ -234,7 +234,7 @@ NO_DATA_COLOR: str = "#ffffff"
 NO_DATA_HATCH: str = "////"
 HATCH_COLOR: str = "#bdbdbd"
 STATE_LINE_COLOR: str = "#4d4d4d"
-MAP_DPI: int = 300                 # tract maps: fine coastal tracts stay legible in print
+MAP_DPI: int = 600                 # tract maps at text width: fine coastal tracts stay legible
 
 SUMMARY_COLUMNS: tuple[str, ...] = ("version", "metric", "value")
 
@@ -831,7 +831,7 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
         polys += rings
         faces += [fill[k]] * len(rings)
     hatch = NO_DATA_HATCH if outside_hatched else None
-    fig, ax = plt.subplots(figsize=(12.5, 8.0))
+    fig, ax = plt.subplots(figsize=GL.print_size(12.5, 8.0))
     # an edge in the fill colour closes the white seams between neighbours
     ax.add_collection(PolyCollection(polys, facecolors=faces, edgecolors=faces,
                                      linewidths=0.15))
