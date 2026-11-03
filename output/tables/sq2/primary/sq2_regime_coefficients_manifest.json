@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-29T12:29:37+00:00",
-  "runtime_seconds": 2.115,
+  "executed_utc": "2026-11-03T10:47:51+00:00",
+  "runtime_seconds": 2.05,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,18 +19,48 @@
     }
   },
   "git": {
-    "commit": "0d57066ae1625b18ece1729655b5874aab913765",
+    "commit": "175b1e3092e643dff1115e1eb92cc3029e283493",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_control_means.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_regime_coefficients.csv",
+      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/primary/threshold_h3_slopes_summary.csv",
+      " M output/tables/sq2/primary/threshold_h3_summary.csv",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M output/tables/sq2/robustness/sq2_segmented_breakpoints.csv",
+      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
+      " M output/tables/stability/stability_estimates.csv",
+      " M output/tables/stability/stability_manifest.json",
+      " M output/tables/stability/stability_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv"
+    ],
     "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f"
+      "sha256": "42ba6e0565d032f668280b7ce35408cd37b192271ffc0e8918afccb774c9437c"
     },
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
@@ -60,9 +90,9 @@
     "inputs": [
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f",
-        "size_bytes": 50789,
-        "modified_utc": "2026-10-29T11:32:35+00:00",
+        "sha256": "42ba6e0565d032f668280b7ce35408cd37b192271ffc0e8918afccb774c9437c",
+        "size_bytes": 51171,
+        "modified_utc": "2026-11-03T10:47:46+00:00",
         "status": "read"
       },
       {

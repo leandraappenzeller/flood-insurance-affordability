@@ -154,9 +154,9 @@ PINS: dict[str, _Pin] = {
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
-        values_sha256="e8784879f1a9198d9ac2193cb4e016637df06c639a0014755ad2f2a55afcca8f",
-        file_sha256_at_capture="e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f",
-        mtime_at_capture="2026-10-29 12:32:35"),
+        values_sha256="ff579b4c1b7b8d627cb1ea5608f05a90d70d74316b0e5e4bdb23ece1fa53e6dd",
+        file_sha256_at_capture="42ba6e0565d032f668280b7ce35408cd37b192271ffc0e8918afccb774c9437c",
+        mtime_at_capture="2026-11-03 11:47:46"),   # re-pinned after the CER baseline floor
 }
 # ------------------------------------------------------------------------------
 

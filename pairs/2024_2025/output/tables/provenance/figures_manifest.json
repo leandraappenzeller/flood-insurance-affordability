@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-29T13:36:12+00:00",
-  "runtime_seconds": 25.739,
+  "executed_utc": "2026-11-03T11:47:46+00:00",
+  "runtime_seconds": 28.386,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,19 +19,62 @@
     }
   },
   "git": {
-    "commit": "b071f5953c48c0a43170d5ded8477e875eb16c09",
+    "commit": "175b1e3092e643dff1115e1eb92cc3029e283493",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_control_means.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_regime_coefficients.csv",
+      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/primary/threshold_h3_slopes_summary.csv",
+      " M output/tables/sq2/primary/threshold_h3_summary.csv",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M output/tables/sq2/robustness/sq2_segmented_breakpoints.csv",
+      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
+      " M output/tables/stability/stability_estimates.csv",
+      " M output/tables/stability/stability_manifest.json",
+      " M output/tables/stability/stability_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_control_means.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_regime_coefficients.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_slopes_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_segmented_breakpoints.csv",
+      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      " M pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv"
+    ],
     "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-      "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d",
-      "content_sha256": "content-v1:f8706d2e266fbbe7043ee02fcd2ed9727a3450e0354d2df295d93f9a9db01941"
+      "sha256": "8d39f1a8418c09fb7a0a919dba97f438c00dc86cbd68c050da794dd8f8bb7720",
+      "content_sha256": "content-v1:a319a072f794c2b8618b45f31a39703e97e1e18a5f7798711393789d4dca61ee"
     },
     {
       "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
@@ -45,11 +88,11 @@
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "b00f4eef4131848bc94d781baa76ae88571211f26bdb8d1ba956aa47f7753830"
+      "sha256": "25d23c8e68b47d20952c2cb5434b7f21bb0c03de014934f036e3b2499e5d32b3"
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      "sha256": "8ec9013f4bbf4197f03c0e952c506b2de0f5eeb74ddca0dc5dbeae1cf6834caf"
+      "sha256": "7658455b7e49e21f9a8f646e4c6620d983eed77e6c04f4829dbe44571e7190a1"
     },
     {
       "path": "data/processed/tract_units_2024_2025.parquet",
@@ -58,8 +101,8 @@
     },
     {
       "path": "data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet",
-      "sha256": "e0b10a4840d44ae70307bbaa8ebfe3794930047496b02e3cf6449b8a6327f9af",
-      "content_sha256": "content-v1:7bcdbeb0322c6acdfd8e47332a020b8cf1af1db5e0309bf5964e7831e2b0d09e"
+      "sha256": "70b89b41e6be0ac74d039db6a3a3becf2363f561a0e6b6cebe471cc9d825a36c",
+      "content_sha256": "content-v1:fb4857060c60b9b89a9160b734de43c47fc51c4f3dcd62163c5bc0bc558265af"
     },
     {
       "path": "data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet",
@@ -83,8 +126,8 @@
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-      "sha256": "2b432044f7355a1102520a7a4ab5cc3314e536829286d08a10ac5db3d5c2cc9f",
-      "content_sha256": "content-v1:a511323c7fcfd87e1826ce0501c40aeb537705faad7b73aa009894aaca6ca9d2"
+      "sha256": "1b7c278f65cd38b7cb6fc8844f9362706789d149086018e63627fab9c1c9544d",
+      "content_sha256": "content-v1:037c7a0955f14886a07b5f62919746491b54d7ff57a2459aa5da44d9aaf2445b"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
@@ -98,28 +141,28 @@
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
-      "sha256": "337acec8ed34d7beb2eb155c78cc40d223b2c131f9abc4356e6fe6ef4570d2c8"
+      "sha256": "db3371bd4584f95e0040c53dbe0d4010dbc18598379ea2d2b9257175deeb3776"
     },
     {
       "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-      "sha256": "316db6220dffb6657e78d54b032acefd4734b2b8ce198f2a0d253b71211d85dc"
+      "sha256": "96f05209ec17f7dd94cf4f16ca8e8dfe7c326d07e9d3dbf978752a9118eabd27"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-        "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d",
-        "size_bytes": 624509,
-        "modified_utc": "2026-10-29T12:47:43+00:00",
+        "sha256": "8d39f1a8418c09fb7a0a919dba97f438c00dc86cbd68c050da794dd8f8bb7720",
+        "size_bytes": 610704,
+        "modified_utc": "2026-11-03T11:04:29+00:00",
         "status": "read",
-        "content_sha256": "content-v1:f8706d2e266fbbe7043ee02fcd2ed9727a3450e0354d2df295d93f9a9db01941"
+        "content_sha256": "content-v1:a319a072f794c2b8618b45f31a39703e97e1e18a5f7798711393789d4dca61ee"
       },
       {
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "585f78ec034436fa4c0207007a9cef21d9226de03c310c4af1a7d63ddc6222a2",
         "size_bytes": 718361,
-        "modified_utc": "2026-10-29T12:53:38+00:00",
+        "modified_utc": "2026-11-03T11:08:45+00:00",
         "status": "read",
         "content_sha256": "content-v1:4edb1aecd7c049bab84721171179a995956e6eadfc20281fef1c621978479463"
       },
@@ -127,22 +170,22 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "27e159a5cea67ccdc7deb79f985cca8a1c7962f7ba9be9550550f40df1f22d51",
         "size_bytes": 703728,
-        "modified_utc": "2026-10-29T12:59:21+00:00",
+        "modified_utc": "2026-11-03T11:12:54+00:00",
         "status": "read",
         "content_sha256": "content-v1:e9aa41eab89c45524f763aaf060c4c57f6dfee40971938a751373ce60d360605"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "b00f4eef4131848bc94d781baa76ae88571211f26bdb8d1ba956aa47f7753830",
-        "size_bytes": 50105,
-        "modified_utc": "2026-10-29T13:21:09+00:00",
+        "sha256": "25d23c8e68b47d20952c2cb5434b7f21bb0c03de014934f036e3b2499e5d32b3",
+        "size_bytes": 49971,
+        "modified_utc": "2026-11-03T11:29:01+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
-        "sha256": "8ec9013f4bbf4197f03c0e952c506b2de0f5eeb74ddca0dc5dbeae1cf6834caf",
-        "size_bytes": 5484,
-        "modified_utc": "2026-10-29T13:21:09+00:00",
+        "sha256": "7658455b7e49e21f9a8f646e4c6620d983eed77e6c04f4829dbe44571e7190a1",
+        "size_bytes": 5471,
+        "modified_utc": "2026-11-03T11:29:01+00:00",
         "status": "read"
       },
       {
@@ -155,17 +198,17 @@
       },
       {
         "path": "data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet",
-        "sha256": "e0b10a4840d44ae70307bbaa8ebfe3794930047496b02e3cf6449b8a6327f9af",
-        "size_bytes": 623078,
-        "modified_utc": "2026-10-29T13:05:49+00:00",
+        "sha256": "70b89b41e6be0ac74d039db6a3a3becf2363f561a0e6b6cebe471cc9d825a36c",
+        "size_bytes": 608947,
+        "modified_utc": "2026-11-03T11:17:33+00:00",
         "status": "read",
-        "content_sha256": "content-v1:7bcdbeb0322c6acdfd8e47332a020b8cf1af1db5e0309bf5964e7831e2b0d09e"
+        "content_sha256": "content-v1:fb4857060c60b9b89a9160b734de43c47fc51c4f3dcd62163c5bc0bc558265af"
       },
       {
         "path": "data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet",
         "sha256": "b3e5127c69716191440cdc1cd00f1c111721b1dd2b2f6a794a91265dd779f42b",
         "size_bytes": 716842,
-        "modified_utc": "2026-10-29T13:11:47+00:00",
+        "modified_utc": "2026-11-03T11:21:50+00:00",
         "status": "read",
         "content_sha256": "content-v1:c1599636b238c39bcb64bb6878200d14978db732bc2177cb104d4be0d269a3ff"
       },
@@ -173,7 +216,7 @@
         "path": "data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet",
         "sha256": "65ed3318eb9761eef3cff7286a4af2ad4c9f9c409db8931e25842bcc90a4a209",
         "size_bytes": 702277,
-        "modified_utc": "2026-10-29T13:17:19+00:00",
+        "modified_utc": "2026-11-03T11:26:01+00:00",
         "status": "read",
         "content_sha256": "content-v1:e44b39da7bc2b46f1ef0f5c7c3406a074ce8053e0f7d4a46b365870afc0858e4"
       },
@@ -181,7 +224,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet",
         "sha256": "35a1d81080149b272e51864afb182ad809f1132f53a09a97bb079c6ff8348858",
         "size_bytes": 719291,
-        "modified_utc": "2026-10-29T12:57:04+00:00",
+        "modified_utc": "2026-11-03T11:11:14+00:00",
         "status": "read",
         "content_sha256": "content-v1:230b22dff44ce716910434aa01aa18ae54587b60f8d4fcb45f55dd366558cb5a"
       },
@@ -189,23 +232,23 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet",
         "sha256": "3d86756b157c4d254a551c2a08e94e07dfd68e934eca2afc04d3fb9fb6708336",
         "size_bytes": 705188,
-        "modified_utc": "2026-10-29T13:03:19+00:00",
+        "modified_utc": "2026-11-03T11:15:47+00:00",
         "status": "read",
         "content_sha256": "content-v1:a9178757a5720c51303fe854f40a2a5fd343d9f46b646917d747e94469cca780"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-        "sha256": "2b432044f7355a1102520a7a4ab5cc3314e536829286d08a10ac5db3d5c2cc9f",
-        "size_bytes": 739623,
-        "modified_utc": "2026-10-29T12:47:43+00:00",
+        "sha256": "1b7c278f65cd38b7cb6fc8844f9362706789d149086018e63627fab9c1c9544d",
+        "size_bytes": 366985,
+        "modified_utc": "2026-11-03T11:04:29+00:00",
         "status": "read",
-        "content_sha256": "content-v1:a511323c7fcfd87e1826ce0501c40aeb537705faad7b73aa009894aaca6ca9d2"
+        "content_sha256": "content-v1:037c7a0955f14886a07b5f62919746491b54d7ff57a2459aa5da44d9aaf2445b"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
         "sha256": "95997a67a5d8f67550cbe3455b6908dd821c4d83dd38715e0219715827be31bf",
         "size_bytes": 355389,
-        "modified_utc": "2026-10-29T12:57:04+00:00",
+        "modified_utc": "2026-11-03T11:11:14+00:00",
         "status": "read",
         "content_sha256": "content-v1:bb8255a82e12981d54d001737827456fe1bc24397a8bf61aaa3a377043fe2763"
       },
@@ -213,22 +256,22 @@
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet",
         "sha256": "6e8d47a5f27abb8900c426c6d37c138af9d63416ffc441267e6f48f58f8441b2",
         "size_bytes": 695951,
-        "modified_utc": "2026-10-29T13:03:19+00:00",
+        "modified_utc": "2026-11-03T11:15:47+00:00",
         "status": "read",
         "content_sha256": "content-v1:2dd43a988501b5494de5d8af7a4aa88d93be0aff997c9eef897543592d17be81"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
-        "sha256": "337acec8ed34d7beb2eb155c78cc40d223b2c131f9abc4356e6fe6ef4570d2c8",
-        "size_bytes": 53311,
-        "modified_utc": "2026-10-29T13:21:09+00:00",
+        "sha256": "db3371bd4584f95e0040c53dbe0d4010dbc18598379ea2d2b9257175deeb3776",
+        "size_bytes": 53481,
+        "modified_utc": "2026-11-03T11:29:01+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
-        "sha256": "316db6220dffb6657e78d54b032acefd4734b2b8ce198f2a0d253b71211d85dc",
-        "size_bytes": 10605,
-        "modified_utc": "2026-10-29T12:45:00+00:00",
+        "sha256": "96f05209ec17f7dd94cf4f16ca8e8dfe7c326d07e9d3dbf978752a9118eabd27",
+        "size_bytes": 10608,
+        "modified_utc": "2026-11-03T11:02:40+00:00",
         "status": "read"
       }
     ],
@@ -350,12 +393,12 @@
   ],
   "primary_tree_reads": [],
   "figures_drawn": {
-    "output/figures/sq2/sq2_raw_by_fiar.png": "f38b98bc2036fe30612b602199493a3a4fc2bb75f0eda3f2231fed0d0fd8e21b",
-    "output/figures/sq2/sq2_raw_by_poverty.png": "dd3aed0cd603980959d21448552d9de16cf72c597fb9ce23af0fe35021342695",
-    "output/figures/sq2/sq2_raw_zoom_by_fiar.png": "f11385d1d3932e46d55fc1c5284fe7b7646e3d36c863af7a7fe52e38046ac151",
-    "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "a84071739f2b22d0739026a9a8a412b7c416976c6c0be3750a2f0f6047674a79",
-    "output/figures/sq2/sq2t_hls_sets_primary.png": "2e3b850dc57c27fa47d2a47388851e5ace7178d8399d3e9010abc1c02121484c",
-    "output/figures/sq2/sq2t_regime_fits_primary.png": "22f9435808727267c5e844e72268692192aaf884f30d8f096402bda0bee21eec"
+    "output/figures/sq2/sq2_raw_by_fiar.png": "af1b10aafcc1d38cd413dec0d499764feb452ceac289938aad91a6df40c9a17c",
+    "output/figures/sq2/sq2_raw_by_poverty.png": "fe9983431650eabfe8d487e2667e223427105ac34909aa54844c9f30b41982da",
+    "output/figures/sq2/sq2_raw_zoom_by_fiar.png": "c08ad82250a4f617a044ed67b4836da5e9430d49e975e77fc4b4bcf18a295ef8",
+    "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "bf52cc0a8599e0d0ec6f9cfda0673411c76f97518742b3b7b8917b664f227a8d",
+    "output/figures/sq2/sq2t_hls_sets_primary.png": "7b253040659215ebbd04a40801f8a72372d6f23bee19ab2cfc7696fc7de4ffb9",
+    "output/figures/sq2/sq2t_regime_fits_primary.png": "51b7ce09a61f8a154e84a2b3d9ecb36821345272b0010d013c7a0fc9e0fc791b"
   },
   "figures_not_drawn": {
     "attrition_waterfall": "PASS-1: a primary-run figure, not drawn in a pass",

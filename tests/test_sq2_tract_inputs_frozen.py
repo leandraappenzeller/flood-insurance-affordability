@@ -78,27 +78,28 @@ class _Frozen:
 # DII is the building deductible change. Panel file SHA-256:
 # CDI threshold_h3_panel_CDI_FIAR_bivariate.parquet
 # 439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6
-# CER threshold_h3_panel_CER_FIAR_bivariate.parquet
-# 6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec
+# CER threshold_h3_panel_CER_FIAR_bivariate.parquet (re-measured 2026-11-03,
+# after the CER baseline floor; digests re-pinned with LF line ends)
+# 3c9bce21508f8795a641c44f19effc7c806c80ba34b29b7dc8ee3297332151b6
 # DII threshold_h3_panel_DII_FIAR_bivariate.parquet
 # 24cccf8d516eefb825e409fb16caa1f955418753f53c91dda7220fd98793c146
 # ===================================================================
 FROZEN: dict[str, _Frozen] = {
     "CDI": _Frozen(
         n_units=19607,
-        sha256="e0619a476891046e4b3361b5e58bd6d8172c6825ea5025d2ec0b4f222940142e",
+        sha256="e9c48e94523aa7376671a43a69df79203a34fce9b008ce3d5d7a89a10897d6c8",
         fiar_sum=221.5713087429766, outcome_sum=-232.72541789494352,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-0.6682667358588479, outcome_max=0.3621716751470881),
     "CER": _Frozen(
-        n_units=21013,
-        sha256="0f7e6f3704b6a4ad8c1d86b4293d2f7cca9dbe168391bb53989ccf60308f3318",
-        fiar_sum=236.00765080433303, outcome_sum=271.5814501382311,
+        n_units=20522,
+        sha256="3d2171da641ece56ee7dad35d9c94936d49457361a708031205983f7dfdf7a88",
+        fiar_sum=231.1084130622042, outcome_sum=474.983831090612,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
-        outcome_min=-20.666666666666668, outcome_max=1.0),
+        outcome_min=-13.404255319148936, outcome_max=1.0),
     "DII": _Frozen(
         n_units=19607,
-        sha256="357009897725683ace7f6ae884ac1538c6ad26f8c91602f9ee2474d653b626c4",
+        sha256="3a9c66109fe02e0b1abe4f3cafa9c7dd175a770407fecf711d116d43584c523c",
         fiar_sum=221.5713087429766, outcome_sum=269.8266212230788,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-0.44175422567382366, outcome_max=0.997835497835498),
@@ -152,7 +153,10 @@ def _digest(df: pd.DataFrame) -> str:
     which FIAR or the indicators are read, and far coarser than the one at
     which a real sample change would hide.
     """
-    return hashlib.sha256(df.to_csv(index=False, float_format="%.12g").encode()).hexdigest()
+    # LF line ends: to_csv's default is the platform's, so a CRLF digest
+    # would hold on Windows only.
+    return hashlib.sha256(df.to_csv(index=False, float_format="%.12g",
+                                    lineterminator="\n").encode()).hexdigest()
 
 
 @pytest.mark.parametrize("outcome", sorted(FROZEN))

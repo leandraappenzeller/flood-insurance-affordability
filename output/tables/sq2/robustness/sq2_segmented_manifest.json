@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-02T09:30:58+00:00",
-  "runtime_seconds": 111.111,
+  "executed_utc": "2026-11-03T10:51:19+00:00",
+  "runtime_seconds": 75.123,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,24 +19,54 @@
     }
   },
   "git": {
-    "commit": "dc7065fde254c619b963283aade473b531cc5d7a",
+    "commit": "175b1e3092e643dff1115e1eb92cc3029e283493",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_control_means.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_regime_coefficients.csv",
+      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/primary/threshold_h3_slopes_summary.csv",
+      " M output/tables/sq2/primary/threshold_h3_summary.csv",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M output/tables/sq2/robustness/sq2_segmented_breakpoints.csv",
+      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
+      " M output/tables/stability/stability_estimates.csv",
+      " M output/tables/stability/stability_manifest.json",
+      " M output/tables/stability/stability_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv"
+    ],
     "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
       "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-      "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
-      "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
+      "sha256": "3c9bce21508f8795a641c44f19effc7c806c80ba34b29b7dc8ee3297332151b6",
+      "content_sha256": "content-v1:a58890dcc84cd1b166d11217869bba504f4a7b5b993c4b266890b85235799530"
     },
     {
       "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-      "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
-      "content_sha256": "content-v1:ef8fdc7785aac6c79e23d84d510e2fe25ed6399c86064831652420d20ac70032"
+      "sha256": "8a2e08d2f165d3660fefe1e62bc11bba175934913b8105749c8861becf04cca1",
+      "content_sha256": "content-v1:85deac3084e29f34818ff9458e30165e843d419662d05cb37b21c2e1ba46757e"
     },
     {
       "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
@@ -60,32 +90,32 @@
     },
     {
       "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-      "sha256": "e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f"
+      "sha256": "42ba6e0565d032f668280b7ce35408cd37b192271ffc0e8918afccb774c9437c"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-        "sha256": "6be695bf6fd76673d00213b5f134317583e63221ce4aea58e7b14b46113c4bec",
-        "size_bytes": 627667,
-        "modified_utc": "2026-10-29T11:08:54+00:00",
+        "sha256": "3c9bce21508f8795a641c44f19effc7c806c80ba34b29b7dc8ee3297332151b6",
+        "size_bytes": 613705,
+        "modified_utc": "2026-11-03T10:14:41+00:00",
         "status": "read",
-        "content_sha256": "content-v1:0e21cb8b189bf02a947df3cb69968f6a02d3ea7575c1159718607be5639838cb"
+        "content_sha256": "content-v1:a58890dcc84cd1b166d11217869bba504f4a7b5b993c4b266890b85235799530"
       },
       {
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
-        "sha256": "03b9db9266822ed1fced091d46424d894732b638aaed202e2259b6a5e72ade65",
-        "size_bytes": 742137,
-        "modified_utc": "2026-10-29T11:08:54+00:00",
+        "sha256": "8a2e08d2f165d3660fefe1e62bc11bba175934913b8105749c8861becf04cca1",
+        "size_bytes": 724582,
+        "modified_utc": "2026-11-03T10:14:41+00:00",
         "status": "read",
-        "content_sha256": "content-v1:ef8fdc7785aac6c79e23d84d510e2fe25ed6399c86064831652420d20ac70032"
+        "content_sha256": "content-v1:85deac3084e29f34818ff9458e30165e843d419662d05cb37b21c2e1ba46757e"
       },
       {
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6",
         "size_bytes": 720849,
-        "modified_utc": "2026-10-29T11:13:04+00:00",
+        "modified_utc": "2026-11-03T10:21:06+00:00",
         "status": "read",
         "content_sha256": "content-v1:de1505c2accba934bec49f5c3b4183699bf040c103d1a46543bb53e2a034ff4f"
       },
@@ -93,7 +123,7 @@
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
         "sha256": "9157e074d1a05db7f25673c51e0a357660a5c228992b50cb2f07134f4227c233",
         "size_bytes": 707285,
-        "modified_utc": "2026-10-29T11:13:04+00:00",
+        "modified_utc": "2026-11-03T10:21:06+00:00",
         "status": "read",
         "content_sha256": "content-v1:2e3b356441c25d1383744c2e4a145f7066227a8f4482b498b369bc348b398fb3"
       },
@@ -101,7 +131,7 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "24cccf8d516eefb825e409fb16caa1f955418753f53c91dda7220fd98793c146",
         "size_bytes": 708725,
-        "modified_utc": "2026-10-29T11:17:04+00:00",
+        "modified_utc": "2026-11-03T10:27:09+00:00",
         "status": "read",
         "content_sha256": "content-v1:beda836a6c698baecd1308a6b94e50144dc89a74047e1f27d8f6f9643ff5bdee"
       },
@@ -109,15 +139,15 @@
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
         "sha256": "7fead2c3bb386f8513fd6d62c3a32fedebd4bca8c514ac291028098a38ce94f1",
         "size_bytes": 693932,
-        "modified_utc": "2026-10-29T11:17:04+00:00",
+        "modified_utc": "2026-11-03T10:27:09+00:00",
         "status": "read",
         "content_sha256": "content-v1:4de737069b70782fe55828595201c772be3772916daf36ac2f313598fb22dd86"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
-        "sha256": "e4623018702951c873edac4020208af331c51cbd2be19605fc7d401a2672bd3f",
-        "size_bytes": 50789,
-        "modified_utc": "2026-10-29T11:32:35+00:00",
+        "sha256": "42ba6e0565d032f668280b7ce35408cd37b192271ffc0e8918afccb774c9437c",
+        "size_bytes": 51171,
+        "modified_utc": "2026-11-03T10:47:46+00:00",
         "status": "read"
       }
     ],
@@ -831,7 +861,7 @@
   "n_boot": 100,
   "min_distance_to_edge": 0.02,
   "start_values": "Hansen tau_hat of the cell",
-  "figure_sha256": "5f69255152e88965dcfdbdf17c97eb00ef6b1cf433ae9429f9fa68fcbbd11bc7",
+  "figure_sha256": "cbd7bb9cd16c004ecf5a6f89af3322db3729bb1aac6549066444d6ba2de623a6",
   "enters_verdict": false,
   "manifest_path": "output/tables/sq2/robustness/sq2_segmented_manifest.json"
 }

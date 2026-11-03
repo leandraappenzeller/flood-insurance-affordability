@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-10-29T13:35:21+00:00",
-  "runtime_seconds": 1.258,
+  "executed_utc": "2026-11-03T11:47:15+00:00",
+  "runtime_seconds": 1.211,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,19 +19,59 @@
     }
   },
   "git": {
-    "commit": "7d8044ac14159363034c8b2980cd3404a9f8409e",
+    "commit": "175b1e3092e643dff1115e1eb92cc3029e283493",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_control_means.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_regime_coefficients.csv",
+      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/primary/threshold_h3_slopes_summary.csv",
+      " M output/tables/sq2/primary/threshold_h3_summary.csv",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M output/tables/sq2/robustness/sq2_segmented_breakpoints.csv",
+      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
+      " M output/tables/stability/stability_estimates.csv",
+      " M output/tables/stability/stability_manifest.json",
+      " M output/tables/stability/stability_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_control_means.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_grid.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_set.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_regime_coefficients.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_slopes_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_segmented_breakpoints.csv",
+      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      " M pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv"
+    ],
     "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
       "path": "pairs/2024_2025/data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-      "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d",
-      "content_sha256": "content-v1:f8706d2e266fbbe7043ee02fcd2ed9727a3450e0354d2df295d93f9a9db01941"
+      "sha256": "8d39f1a8418c09fb7a0a919dba97f438c00dc86cbd68c050da794dd8f8bb7720",
+      "content_sha256": "content-v1:a319a072f794c2b8618b45f31a39703e97e1e18a5f7798711393789d4dca61ee"
     },
     {
       "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
@@ -40,18 +80,18 @@
     },
     {
       "path": "pairs/2024_2025/output/tables/sq2/robustness/threshold_h2_year_change.csv",
-      "sha256": "5cc9250e992cb47ced853479618663f595667a4b8c5d313be40b9863003e02db"
+      "sha256": "cbdf968e35b156d05290e869d6bd0acffb15deeb66451879d36ab545d879aa24"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "pairs/2024_2025/data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
-        "sha256": "c8b1585bc696a6cc935ef8747815595753e83c6c032cc917a90adc69288d465d",
-        "size_bytes": 624509,
-        "modified_utc": "2026-10-29T12:47:43+00:00",
+        "sha256": "8d39f1a8418c09fb7a0a919dba97f438c00dc86cbd68c050da794dd8f8bb7720",
+        "size_bytes": 610704,
+        "modified_utc": "2026-11-03T11:04:29+00:00",
         "status": "read",
-        "content_sha256": "content-v1:f8706d2e266fbbe7043ee02fcd2ed9727a3450e0354d2df295d93f9a9db01941"
+        "content_sha256": "content-v1:a319a072f794c2b8618b45f31a39703e97e1e18a5f7798711393789d4dca61ee"
       },
       {
         "path": "pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet",
@@ -63,9 +103,9 @@
       },
       {
         "path": "pairs/2024_2025/output/tables/sq2/robustness/threshold_h2_year_change.csv",
-        "sha256": "5cc9250e992cb47ced853479618663f595667a4b8c5d313be40b9863003e02db",
-        "size_bytes": 4559,
-        "modified_utc": "2026-10-29T13:29:15+00:00",
+        "sha256": "cbdf968e35b156d05290e869d6bd0acffb15deeb66451879d36ab545d879aa24",
+        "size_bytes": 5429,
+        "modified_utc": "2026-11-03T11:38:53+00:00",
         "status": "read"
       }
     ],

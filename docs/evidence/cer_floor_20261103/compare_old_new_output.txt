@@ -1,0 +1,510 @@
+
+## output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv  rows 1 -> 1
+   n_units: 1 row(s) changed outcomes=['CER']
+   n_counties: 1 row(s) changed outcomes=['CER']
+   policies_baseline: 1 row(s) changed outcomes=['CER']
+   policies_later: 1 row(s) changed outcomes=['CER']
+   mean_change: 1 row(s) changed outcomes=['CER']
+   share_units_loss: 1 row(s) changed outcomes=['CER']
+   share_units_gain: 1 row(s) changed outcomes=['CER']
+   share_units_unchanged: 1 row(s) changed outcomes=['CER']
+   n_counties_loss: 1 row(s) changed outcomes=['CER']
+   n_counties_gain: 1 row(s) changed outcomes=['CER']
+   gross_gain_policies: 1 row(s) changed outcomes=['CER']
+   net_loss_policies: 1 row(s) changed outcomes=['CER']
+   county_policies_baseline: 1 row(s) changed outcomes=['CER']
+   county_net_loss: 1 row(s) changed outcomes=['CER']
+   county_loss_rate: 1 row(s) changed outcomes=['CER']
+   mean_change_without_county: 1 row(s) changed outcomes=['CER']
+   ci_low_without_county: 1 row(s) changed outcomes=['CER']
+   ci_high_without_county: 1 row(s) changed outcomes=['CER']
+   n_units_without_county: 1 row(s) changed outcomes=['CER']
+   n_counties_without_county: 1 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv  rows 2062 -> 2041
+   no unique key and different length: compared by count only
+
+## output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv  rows 132 -> 132
+   gamma: 40 row(s) changed outcomes=['CER']
+   sse: 44 row(s) changed outcomes=['CER']
+   n_collapsed: 35 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/primary/threshold_h3_control_means.csv  rows 8 -> 8
+   tau_hat: 2 row(s) changed
+   x_bar_below: 2 row(s) changed
+   x_bar_above: 2 row(s) changed
+   x_bar_pooled: 2 row(s) changed
+   n_below: 2 row(s) changed
+   n_above: 2 row(s) changed
+
+## output/tables/sq2/primary/threshold_h3_hls_grid.csv  rows 588 -> 586
+   rows only in NEW: [('FIAR', 'CER', 'bivariate', 0.0037286290190115495), ('FIAR', 'CER', 'bivariate', 0.004277511701420704), ('FIAR', 'CER', 'bivariate', 0.004742882801905159), ('FIAR', 'CER', 'bivariate', 0.005130181677366233), ('FIAR', 'CER', 'bivariate', 0.005510713492611439), ('FIAR', 'CER', 'bivariate', 0.005849708869381313), ('FIAR', 'CER', 'bivariate', 0.006161746452764007), ('FIAR', 'CER', 'bivariate', 0.006375482355572955)]
+   rows only in OLD: [('FIAR', 'CER', 'bivariate', 0.0037098955981941313), ('FIAR', 'CER', 'bivariate', 0.00425060246989924), ('FIAR', 'CER', 'bivariate', 0.004716176131190597), ('FIAR', 'CER', 'bivariate', 0.005104164447767867), ('FIAR', 'CER', 'bivariate', 0.005490227665796504), ('FIAR', 'CER', 'bivariate', 0.0057606551398305785), ('FIAR', 'CER', 'bivariate', 0.005820243917392806), ('FIAR', 'CER', 'bivariate', 0.00604388141892309)]
+   bootstrap_q95: 11 row(s) changed outcomes=['CER']
+   qlr_scaled: 11 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/primary/threshold_h3_hls_set.csv  rows 12 -> 12
+   tau_hat: 4 row(s) changed outcomes=['CER']
+   gamma_tilde: 3 row(s) changed outcomes=['CER']
+   sse_ratio_tilde_over_hat: 4 row(s) changed outcomes=['CER']
+   bandwidth_a: 4 row(s) changed outcomes=['CER']
+   xi_hat: 4 row(s) changed outcomes=['CER']
+   G: 2 row(s) changed outcomes=['CER']
+   hls_set_low: 4 row(s) changed outcomes=['CER']
+   hls_set_high: 4 row(s) changed outcomes=['CER']
+   hls_set_width: 4 row(s) changed outcomes=['CER']
+   hls_n_components: 4 row(s) changed outcomes=['CER']
+   hls_touches_floor_high: 1 row(s) changed outcomes=['CER']
+   mandatory_points_coincident: 2 row(s) changed outcomes=['CER']
+   hansen_set_low: 4 row(s) changed outcomes=['CER']
+   hansen_set_high: 4 row(s) changed outcomes=['CER']
+   hansen_set_n_components: 4 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/primary/threshold_h3_regime_coefficients.csv  rows 44 -> 44
+   tau_hat: 14 row(s) changed
+   n_below: 14 row(s) changed
+   n_above: 14 row(s) changed
+   estimate_below: 10 row(s) changed
+   estimate_above: 10 row(s) changed
+   difference: 10 row(s) changed
+   difference_se_hc0: 10 row(s) changed
+   difference_z: 10 row(s) changed
+   difference_p_two_sided: 10 row(s) changed
+   mean_below: 6 row(s) changed
+   mean_above: 6 row(s) changed
+   wald_threshold_pair_stat: 4 row(s) changed
+   wald_threshold_pair_p: 4 row(s) changed
+   wald_controls_stat: 2 row(s) changed
+   wald_controls_p: 2 row(s) changed
+
+## output/tables/sq2/primary/threshold_h3_slopes_summary.csv  rows 12 -> 12
+   n_tracts: 4 row(s) changed outcomes=['CER']
+   tau_hat: 4 row(s) changed outcomes=['CER']
+   hls_set_low: 4 row(s) changed outcomes=['CER']
+   hls_set_high: 4 row(s) changed outcomes=['CER']
+   hls_set_width: 4 row(s) changed outcomes=['CER']
+   hls_n_components: 4 row(s) changed outcomes=['CER']
+   n_accepted_gamma: 4 row(s) changed outcomes=['CER']
+   n_grid_candidates: 4 row(s) changed outcomes=['CER']
+   beta_below_at_tau: 4 row(s) changed outcomes=['CER']
+   beta_below_min: 4 row(s) changed outcomes=['CER']
+   beta_below_max: 4 row(s) changed outcomes=['CER']
+   beta_above_at_tau: 4 row(s) changed outcomes=['CER']
+   beta_above_min: 4 row(s) changed outcomes=['CER']
+   beta_above_max: 4 row(s) changed outcomes=['CER']
+   delta_beta_at_tau: 4 row(s) changed outcomes=['CER']
+   delta_beta_min: 4 row(s) changed outcomes=['CER']
+   delta_beta_max: 4 row(s) changed outcomes=['CER']
+   share_sign: 4 row(s) changed outcomes=['CER']
+   share_sign_p05: 3 row(s) changed outcomes=['CER']
+   n_sign: 4 row(s) changed outcomes=['CER']
+   n_sign_p05: 3 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/primary/threshold_h3_summary.csv  rows 12 -> 12
+   sample_definition: 4 row(s) changed outcomes=['CER']
+   n_tracts: 4 row(s) changed outcomes=['CER']
+   n_before_completeness_filter: 4 row(s) changed outcomes=['CER']
+   n_counties: 4 row(s) changed outcomes=['CER']
+   existence_p_raw: 2 row(s) changed outcomes=['CER']
+   tau_hat: 4 row(s) changed outcomes=['CER']
+   tau_hat_pct: 4 row(s) changed outcomes=['CER']
+   tau_ci_low: 4 row(s) changed outcomes=['CER']
+   tau_ci_high: 4 row(s) changed outcomes=['CER']
+   tau_ci_low_pct: 4 row(s) changed outcomes=['CER']
+   tau_ci_high_pct: 4 row(s) changed outcomes=['CER']
+   tau_ci_n_candidates: 4 row(s) changed outcomes=['CER']
+   tau_ci_n_accepted: 4 row(s) changed outcomes=['CER']
+   tau_ci_n_components: 4 row(s) changed outcomes=['CER']
+   tau_ci_components: 4 row(s) changed outcomes=['CER']
+   tau_ci_disconnected: 3 row(s) changed outcomes=['CER']
+   tau_ci_covers_full_support: 3 row(s) changed outcomes=['CER']
+   eta_hat_sq: 4 row(s) changed outcomes=['CER']
+   eta_diagnostic_nonpar2_bandwidth: 4 row(s) changed outcomes=['CER']
+   alpha_below: 4 row(s) changed outcomes=['CER']
+   beta_below: 4 row(s) changed outcomes=['CER']
+   alpha_above: 4 row(s) changed outcomes=['CER']
+   beta_above: 4 row(s) changed outcomes=['CER']
+   delta_beta: 4 row(s) changed outcomes=['CER']
+   delta_beta_se: 4 row(s) changed outcomes=['CER']
+   delta_beta_z: 4 row(s) changed outcomes=['CER']
+   slope_p_one_sided: 4 row(s) changed outcomes=['CER']
+   fitted_below_at_tau: 4 row(s) changed outcomes=['CER']
+   fitted_above_at_tau: 4 row(s) changed outcomes=['CER']
+   estimated_level_discontinuity: 4 row(s) changed outcomes=['CER']
+   outcome_h3_verdict: 2 row(s) changed outcomes=['CER']
+   pattern_label: 1 row(s) changed outcomes=['CER']
+   level_shift_descriptive_note: 4 row(s) changed outcomes=['CER']
+   tau_ci_readout: 4 row(s) changed outcomes=['CER']
+   n_below: 4 row(s) changed outcomes=['CER']
+   n_above: 4 row(s) changed outcomes=['CER']
+   n_grid_candidates: 4 row(s) changed outcomes=['CER']
+   n_grid_candidates_existence: 4 row(s) changed outcomes=['CER']
+   beta_below_per_0p1pp_fiar: 4 row(s) changed outcomes=['CER']
+   beta_above_per_0p1pp_fiar: 4 row(s) changed outcomes=['CER']
+   delta_beta_per_0p1pp_fiar: 4 row(s) changed outcomes=['CER']
+   fitted_below_at_tau_pp: 4 row(s) changed outcomes=['CER']
+   fitted_above_at_tau_pp: 4 row(s) changed outcomes=['CER']
+   estimated_level_discontinuity_pp: 4 row(s) changed outcomes=['CER']
+   beta_above_se: 4 row(s) changed outcomes=['CER']
+   beta_above_z: 4 row(s) changed outcomes=['CER']
+   beta_above_p_one_sided: 4 row(s) changed outcomes=['CER']
+   beta_above_supported: 2 row(s) changed outcomes=['CER']
+   level_jump_se_jumpspec: 2 row(s) changed outcomes=['CER']
+   level_jump_z_jumpspec: 2 row(s) changed outcomes=['CER']
+   level_jump_p_one_sided_jumpspec: 2 row(s) changed outcomes=['CER']
+   level_jump_pp: 4 row(s) changed outcomes=['CER']
+   outcome_sd: 4 row(s) changed outcomes=['CER']
+   tau_ci_touches_grid_bound: 3 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/robustness/sq2_segmented_breakpoints.csv  rows 3 -> 3
+   n: 1 row(s) changed outcomes=['CER']
+   davies_p: 1 row(s) changed outcomes=['CER']
+   hansen_tau_hat: 1 row(s) changed outcomes=['CER']
+   hansen_lr_set_low: 1 row(s) changed outcomes=['CER']
+   hansen_lr_set_high: 1 row(s) changed outcomes=['CER']
+   hansen_lr_set_n_components: 1 row(s) changed outcomes=['CER']
+   search_low: 1 row(s) changed outcomes=['CER']
+   search_high: 1 row(s) changed outcomes=['CER']
+   start_value: 1 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/robustness/threshold_h2_year_change.csv  rows 5 -> 6
+   rows only in NEW: ['CER_no_baseline_floor']
+   n_tracts: 1 row(s) changed outcomes=['CER']
+   n_counties: 1 row(s) changed outcomes=['CER']
+   total_weight: 1 row(s) changed outcomes=['CER']
+   mean_change: 1 row(s) changed outcomes=['CER']
+   mean_change_pp: 1 row(s) changed outcomes=['CER']
+   ci_low_pp: 1 row(s) changed outcomes=['CER']
+   ci_high_pp: 1 row(s) changed outcomes=['CER']
+   p_two_raw: 1 row(s) changed outcomes=['CER']
+   p_one_adverse: 1 row(s) changed outcomes=['CER']
+   caveat_realised_sample: 1 row(s) changed outcomes=['CER']
+
+## output/tables/sq2/robustness/threshold_h3_robustness.csv  rows 22 -> 23
+   rows only in NEW: [('FIAR', 'cer_no_baseline_floor', 'CER', 'fully_switching')]
+   n_tracts: 7 row(s) changed outcomes=['CER']
+   n_counties: 7 row(s) changed outcomes=['CER']
+   tau_hat: 8 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   tau_hat_pct: 8 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   tau_ci_low: 7 row(s) changed outcomes=['CER']
+   tau_ci_high: 7 row(s) changed outcomes=['CER']
+   tau_ci_low_pct: 7 row(s) changed outcomes=['CER']
+   tau_ci_high_pct: 7 row(s) changed outcomes=['CER']
+   tau_ci_n_accepted: 7 row(s) changed outcomes=['CER']
+   tau_ci_n_components: 7 row(s) changed outcomes=['CER']
+   tau_ci_disconnected: 6 row(s) changed outcomes=['CER']
+   tau_ci_covers_full_support: 6 row(s) changed outcomes=['CER']
+   eta_hat_sq: 7 row(s) changed outcomes=['CER']
+   existence_p_raw: 6 row(s) changed outcomes=['CER']
+   inherited_existence_p_raw: 2 row(s) changed outcomes=['CDI', 'DII']
+   beta_below: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   alpha_below: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   alpha_above: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   delta_beta: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   delta_beta_se: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   slope_p_one_sided: 8 row(s) changed outcomes=['CER', 'DII']
+   beta_above_se: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above_z: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above_p_one_sided: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above_supported: 1 row(s) changed outcomes=['CER']
+   level_jump_se_jumpspec: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   level_jump_z_jumpspec: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   level_jump_p_one_sided_jumpspec: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   fitted_below_at_tau: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   fitted_above_at_tau: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   estimated_level_discontinuity: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   verdict: 1 row(s) changed outcomes=['CER']
+   verdict_changed_vs_primary: 1 row(s) changed outcomes=['CER']
+
+## output/tables/stability/stability_estimates.csv  rows 9072 -> 9072
+   n_rows: 756 row(s) changed
+   n_counties: 756 row(s) changed
+   estimate: 756 row(s) changed
+
+## output/tables/stability/stability_summary.csv  rows 36 -> 36
+   full_estimate: 3 row(s) changed
+   full_se: 2 row(s) changed
+   full_z: 2 row(s) changed
+   half_p05: 3 row(s) changed
+   half_p95: 3 row(s) changed
+   state_min: 3 row(s) changed
+   state_max: 3 row(s) changed
+   most_influential_estimate: 3 row(s) changed
+   share_same_sign_half: 2 row(s) changed
+
+## pairs/2024_2025/output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth.csv  rows 1 -> 1
+   n_units: 1 row(s) changed outcomes=['CER']
+   n_counties: 1 row(s) changed outcomes=['CER']
+   policies_baseline: 1 row(s) changed outcomes=['CER']
+   policies_later: 1 row(s) changed outcomes=['CER']
+   mean_change: 1 row(s) changed outcomes=['CER']
+   share_units_loss: 1 row(s) changed outcomes=['CER']
+   share_units_gain: 1 row(s) changed outcomes=['CER']
+   share_units_unchanged: 1 row(s) changed outcomes=['CER']
+   n_counties_loss: 1 row(s) changed outcomes=['CER']
+   n_counties_gain: 1 row(s) changed outcomes=['CER']
+   n_counties_unchanged: 1 row(s) changed outcomes=['CER']
+   gross_gain_policies: 1 row(s) changed outcomes=['CER']
+   net_loss_policies: 1 row(s) changed outcomes=['CER']
+   mean_change_without_county: 1 row(s) changed outcomes=['CER']
+   ci_low_without_county: 1 row(s) changed outcomes=['CER']
+   ci_high_without_county: 1 row(s) changed outcomes=['CER']
+   n_units_without_county: 1 row(s) changed outcomes=['CER']
+   n_counties_without_county: 1 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_counties.csv  rows 2019 -> 1989
+   no unique key and different length: compared by count only
+
+## pairs/2024_2025/output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv  rows 132 -> 132
+   gamma: 44 row(s) changed outcomes=['CER']
+   sse: 44 row(s) changed outcomes=['CER']
+   n_collapsed: 34 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/primary/threshold_h3_control_means.csv  rows 8 -> 8
+   tau_hat: 2 row(s) changed
+   x_bar_below: 2 row(s) changed
+   x_bar_above: 2 row(s) changed
+   x_bar_pooled: 2 row(s) changed
+   n_below: 2 row(s) changed
+   n_above: 2 row(s) changed
+
+## pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_grid.csv  rows 586 -> 588
+   rows only in NEW: [('FIAR', 'CER', 'bivariate', 0.0037995582671827505), ('FIAR', 'CER', 'bivariate', 0.004368945892281664), ('FIAR', 'CER', 'bivariate', 0.004863738063342559), ('FIAR', 'CER', 'bivariate', 0.0052980058699311225), ('FIAR', 'CER', 'bivariate', 0.005675226743735863), ('FIAR', 'CER', 'bivariate', 0.006051765650848476), ('FIAR', 'CER', 'bivariate', 0.0063608164821803755), ('FIAR', 'CER', 'bivariate', 0.006686491553366373)]
+   rows only in OLD: [('FIAR', 'CER', 'bivariate', 0.0037797364441564054), ('FIAR', 'CER', 'bivariate', 0.0043334972050763825), ('FIAR', 'CER', 'bivariate', 0.004333923065231092), ('FIAR', 'CER', 'bivariate', 0.004357055700109762), ('FIAR', 'CER', 'bivariate', 0.004827928847476978), ('FIAR', 'CER', 'bivariate', 0.004979574077207571), ('FIAR', 'CER', 'bivariate', 0.005265344157505748), ('FIAR', 'CER', 'bivariate', 0.005283094098883573)]
+   bootstrap_q95: 2 row(s) changed outcomes=['CER']
+   qlr_scaled: 2 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_set.csv  rows 12 -> 12
+   tau_hat: 4 row(s) changed outcomes=['CER']
+   gamma_tilde: 4 row(s) changed outcomes=['CER']
+   sse_ratio_tilde_over_hat: 4 row(s) changed outcomes=['CER']
+   bandwidth_a: 4 row(s) changed outcomes=['CER']
+   xi_hat: 4 row(s) changed outcomes=['CER']
+   G: 2 row(s) changed outcomes=['CER']
+   hls_set_low: 4 row(s) changed outcomes=['CER']
+   hls_set_high: 4 row(s) changed outcomes=['CER']
+   hls_set_width: 4 row(s) changed outcomes=['CER']
+   hls_n_components: 2 row(s) changed outcomes=['CER']
+   mandatory_points_coincident: 2 row(s) changed outcomes=['CER']
+   hansen_set_low: 4 row(s) changed outcomes=['CER']
+   hansen_set_high: 4 row(s) changed outcomes=['CER']
+   hansen_set_n_components: 4 row(s) changed outcomes=['CER']
+   hansen_set_failure_reason: 4 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/primary/threshold_h3_regime_coefficients.csv  rows 44 -> 44
+   tau_hat: 14 row(s) changed
+   n_below: 14 row(s) changed
+   n_above: 14 row(s) changed
+   estimate_below: 10 row(s) changed
+   estimate_above: 10 row(s) changed
+   difference: 10 row(s) changed
+   difference_se_hc0: 10 row(s) changed
+   difference_z: 10 row(s) changed
+   difference_p_two_sided: 10 row(s) changed
+   mean_below: 6 row(s) changed
+   mean_above: 6 row(s) changed
+   wald_threshold_pair_stat: 4 row(s) changed
+   wald_threshold_pair_p: 4 row(s) changed
+   wald_controls_stat: 2 row(s) changed
+   wald_controls_p: 2 row(s) changed
+
+## pairs/2024_2025/output/tables/sq2/primary/threshold_h3_slopes_summary.csv  rows 12 -> 12
+   n_tracts: 4 row(s) changed outcomes=['CER']
+   tau_hat: 4 row(s) changed outcomes=['CER']
+   hls_set_low: 4 row(s) changed outcomes=['CER']
+   hls_set_high: 4 row(s) changed outcomes=['CER']
+   hls_set_width: 4 row(s) changed outcomes=['CER']
+   hls_n_components: 2 row(s) changed outcomes=['CER']
+   n_accepted_gamma: 4 row(s) changed outcomes=['CER']
+   n_grid_candidates: 4 row(s) changed outcomes=['CER']
+   beta_below_at_tau: 4 row(s) changed outcomes=['CER']
+   beta_below_min: 4 row(s) changed outcomes=['CER']
+   beta_below_max: 4 row(s) changed outcomes=['CER']
+   beta_above_at_tau: 4 row(s) changed outcomes=['CER']
+   beta_above_min: 4 row(s) changed outcomes=['CER']
+   beta_above_max: 4 row(s) changed outcomes=['CER']
+   delta_beta_at_tau: 4 row(s) changed outcomes=['CER']
+   delta_beta_min: 4 row(s) changed outcomes=['CER']
+   delta_beta_max: 4 row(s) changed outcomes=['CER']
+   share_sign: 4 row(s) changed outcomes=['CER']
+   share_sign_p05: 4 row(s) changed outcomes=['CER']
+   n_sign: 4 row(s) changed outcomes=['CER']
+   n_sign_p05: 4 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/primary/threshold_h3_summary.csv  rows 12 -> 12
+   sample_definition: 4 row(s) changed outcomes=['CER']
+   n_tracts: 4 row(s) changed outcomes=['CER']
+   n_before_completeness_filter: 4 row(s) changed outcomes=['CER']
+   n_counties: 4 row(s) changed outcomes=['CER']
+   existence_p_raw: 3 row(s) changed outcomes=['CER']
+   tau_hat: 4 row(s) changed outcomes=['CER']
+   tau_hat_pct: 4 row(s) changed outcomes=['CER']
+   tau_ci_ok: 4 row(s) changed outcomes=['CER']
+   tau_ci_failure_reason: 4 row(s) changed outcomes=['CER']
+   tau_ci_low: 4 row(s) changed outcomes=['CER']
+   tau_ci_high: 4 row(s) changed outcomes=['CER']
+   tau_ci_low_pct: 4 row(s) changed outcomes=['CER']
+   tau_ci_high_pct: 4 row(s) changed outcomes=['CER']
+   tau_ci_n_candidates: 4 row(s) changed outcomes=['CER']
+   tau_ci_n_accepted: 4 row(s) changed outcomes=['CER']
+   tau_ci_n_components: 4 row(s) changed outcomes=['CER']
+   tau_ci_components: 4 row(s) changed outcomes=['CER']
+   tau_ci_disconnected: 2 row(s) changed outcomes=['CER']
+   tau_ci_covers_full_support: 2 row(s) changed outcomes=['CER']
+   eta_hat_sq: 4 row(s) changed outcomes=['CER']
+   eta_diagnostic_nonpar2_bandwidth: 4 row(s) changed outcomes=['CER']
+   alpha_below: 4 row(s) changed outcomes=['CER']
+   beta_below: 4 row(s) changed outcomes=['CER']
+   alpha_above: 4 row(s) changed outcomes=['CER']
+   beta_above: 4 row(s) changed outcomes=['CER']
+   delta_beta: 4 row(s) changed outcomes=['CER']
+   delta_beta_se: 4 row(s) changed outcomes=['CER']
+   delta_beta_z: 4 row(s) changed outcomes=['CER']
+   slope_p_one_sided: 4 row(s) changed outcomes=['CER']
+   slope_increase_supported: 1 row(s) changed outcomes=['CER']
+   fitted_below_at_tau: 4 row(s) changed outcomes=['CER']
+   fitted_above_at_tau: 4 row(s) changed outcomes=['CER']
+   estimated_level_discontinuity: 4 row(s) changed outcomes=['CER']
+   outcome_h3_verdict: 1 row(s) changed outcomes=['CER']
+   pattern_label: 3 row(s) changed outcomes=['CER']
+   fitted_pattern_descriptive: 1 row(s) changed outcomes=['CER']
+   level_shift_descriptive_note: 4 row(s) changed outcomes=['CER']
+   tau_ci_readout: 4 row(s) changed outcomes=['CER']
+   n_below: 4 row(s) changed outcomes=['CER']
+   n_above: 4 row(s) changed outcomes=['CER']
+   n_grid_candidates: 4 row(s) changed outcomes=['CER']
+   n_grid_candidates_existence: 4 row(s) changed outcomes=['CER']
+   beta_below_per_0p1pp_fiar: 4 row(s) changed outcomes=['CER']
+   beta_above_per_0p1pp_fiar: 4 row(s) changed outcomes=['CER']
+   delta_beta_per_0p1pp_fiar: 4 row(s) changed outcomes=['CER']
+   fitted_below_at_tau_pp: 4 row(s) changed outcomes=['CER']
+   fitted_above_at_tau_pp: 4 row(s) changed outcomes=['CER']
+   estimated_level_discontinuity_pp: 4 row(s) changed outcomes=['CER']
+   beta_above_se: 4 row(s) changed outcomes=['CER']
+   beta_above_z: 4 row(s) changed outcomes=['CER']
+   beta_above_p_one_sided: 4 row(s) changed outcomes=['CER']
+   beta_above_supported: 2 row(s) changed outcomes=['CER']
+   level_jump_se_jumpspec: 2 row(s) changed outcomes=['CER']
+   level_jump_z_jumpspec: 2 row(s) changed outcomes=['CER']
+   level_jump_p_one_sided_jumpspec: 2 row(s) changed outcomes=['CER']
+   level_jump_pp: 4 row(s) changed outcomes=['CER']
+   outcome_sd: 4 row(s) changed outcomes=['CER']
+   tau_ci_touches_grid_bound: 3 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/robustness/sq2_segmented_breakpoints.csv  rows 3 -> 3
+   n: 1 row(s) changed outcomes=['CER']
+   breakpoint: 1 row(s) changed outcomes=['CER']
+   breakpoint_ci_low: 1 row(s) changed outcomes=['CER']
+   breakpoint_ci_high: 1 row(s) changed outcomes=['CER']
+   slope_below: 1 row(s) changed outcomes=['CER']
+   slope_above: 1 row(s) changed outcomes=['CER']
+   slope_change: 1 row(s) changed outcomes=['CER']
+   slope_change_ci_low: 1 row(s) changed outcomes=['CER']
+   slope_change_ci_high: 1 row(s) changed outcomes=['CER']
+   davies_p: 1 row(s) changed outcomes=['CER']
+   hansen_tau_hat: 1 row(s) changed outcomes=['CER']
+   hansen_lr_set_ok: 1 row(s) changed outcomes=['CER']
+   hansen_lr_set_low: 1 row(s) changed outcomes=['CER']
+   hansen_lr_set_high: 1 row(s) changed outcomes=['CER']
+   hansen_lr_set_n_components: 1 row(s) changed outcomes=['CER']
+   search_low: 1 row(s) changed outcomes=['CER']
+   search_high: 1 row(s) changed outcomes=['CER']
+   tau_hat_in_breakpoint_ci: 1 row(s) changed outcomes=['CER']
+   breakpoint_in_lr_set_hull: 1 row(s) changed outcomes=['CER']
+   breakpoint_in_lr_set: 1 row(s) changed outcomes=['CER']
+   start_value: 1 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/robustness/threshold_h2_year_change.csv  rows 5 -> 6
+   rows only in NEW: ['CER_no_baseline_floor']
+   n_tracts: 1 row(s) changed outcomes=['CER']
+   n_counties: 1 row(s) changed outcomes=['CER']
+   total_weight: 1 row(s) changed outcomes=['CER']
+   mean_change: 1 row(s) changed outcomes=['CER']
+   mean_change_pp: 1 row(s) changed outcomes=['CER']
+   ci_low_pp: 1 row(s) changed outcomes=['CER']
+   ci_high_pp: 1 row(s) changed outcomes=['CER']
+   caveat_realised_sample: 1 row(s) changed outcomes=['CER']
+
+## pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv  rows 22 -> 23
+   rows only in NEW: [('FIAR', 'cer_no_baseline_floor', 'CER', 'fully_switching')]
+   n_tracts: 7 row(s) changed outcomes=['CER']
+   n_counties: 7 row(s) changed outcomes=['CER']
+   tau_hat: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   tau_hat_pct: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   tau_ci_ok: 7 row(s) changed outcomes=['CER']
+   tau_ci_failure_reason: 7 row(s) changed outcomes=['CER']
+   tau_ci_low: 7 row(s) changed outcomes=['CER']
+   tau_ci_high: 7 row(s) changed outcomes=['CER']
+   tau_ci_low_pct: 7 row(s) changed outcomes=['CER']
+   tau_ci_high_pct: 7 row(s) changed outcomes=['CER']
+   tau_ci_n_accepted: 7 row(s) changed outcomes=['CER']
+   tau_ci_n_components: 7 row(s) changed outcomes=['CER']
+   tau_ci_covers_full_support: 7 row(s) changed outcomes=['CER']
+   eta_hat_sq: 7 row(s) changed outcomes=['CER']
+   existence_p_raw: 1 row(s) changed outcomes=['CER']
+   beta_below: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   alpha_below: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   alpha_above: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   delta_beta: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   delta_beta_se: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   slope_p_one_sided: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   slope_increase_supported: 5 row(s) changed outcomes=['CER']
+   beta_above_se: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above_z: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above_p_one_sided: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   beta_above_supported: 8 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   level_jump_se_jumpspec: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   level_jump_z_jumpspec: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   level_jump_p_one_sided_jumpspec: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   fitted_below_at_tau: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   fitted_above_at_tau: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   estimated_level_discontinuity: 9 row(s) changed outcomes=['CDI', 'CER', 'DII']
+   pattern_label: 8 row(s) changed outcomes=['CER', 'DII']
+   verdict: 5 row(s) changed outcomes=['CER']
+   primary_verdict: 7 row(s) changed outcomes=['CER']
+   verdict_changed_vs_primary: 2 row(s) changed outcomes=['CER']
+
+==== NON-CER CHANGES (must be explained) ====
+output/tables/sq2/primary/threshold_h3_hls_grid.csv: rows dropped
+output/tables/sq2/robustness/threshold_h3_robustness.csv:tau_hat changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:tau_hat_pct changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:inherited_existence_p_raw changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_below changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:alpha_below changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:alpha_above changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:delta_beta changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:delta_beta_se changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:slope_p_one_sided changed for non-CER rows ['DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above_se changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above_z changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above_p_one_sided changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:level_jump_se_jumpspec changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:level_jump_z_jumpspec changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:level_jump_p_one_sided_jumpspec changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:fitted_below_at_tau changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:fitted_above_at_tau changed for non-CER rows ['CDI', 'DII']
+output/tables/sq2/robustness/threshold_h3_robustness.csv:estimated_level_discontinuity changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/primary/threshold_h3_hls_grid.csv: rows dropped
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:tau_hat changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:tau_hat_pct changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_below changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:alpha_below changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:alpha_above changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:delta_beta changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:delta_beta_se changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:slope_p_one_sided changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above_se changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above_z changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above_p_one_sided changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:beta_above_supported changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:level_jump_se_jumpspec changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:level_jump_z_jumpspec changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:level_jump_p_one_sided_jumpspec changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:fitted_below_at_tau changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:fitted_above_at_tau changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:estimated_level_discontinuity changed for non-CER rows ['CDI', 'DII']
+pairs/2024_2025/output/tables/sq2/robustness/threshold_h3_robustness.csv:pattern_label changed for non-CER rows ['DII']
