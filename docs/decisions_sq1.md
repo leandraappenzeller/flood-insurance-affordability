@@ -6308,3 +6308,28 @@ enlarging the text alone, so lines and markers scale with it; 300 dpi, the
 tract maps 600 dpi. Re-run: 11, 11b, 11c, sq2_segmented, 13, 15, 12; no
 table changes. The stakeholder map (Figure 1) keeps its 13-inch layout for
 now, because its boxes would overlap at the text width.
+
+## GIT-STATE (2026-11-03): the reproducibility status rests on the code, not on rewritten artefacts
+
+Two author decisions of 2026-11-03, after Samuel Juhel's code review.
+
+1. The clean-tree guard records and warns; it no longer refuses
+   (core_io.require_clean_working_tree, commit adfcf8f). An analysis should
+   not depend on the state of the repository; the manifest records the
+   commit, the dirty flag and the dirty entries instead.
+2. Once a chained run no longer stops, every stage after the first finds the
+   tracked tables and manifests of the stages before it rewritten. The CER
+   re-run (a64f572) and the restructure proof run on fc692f2 therefore
+   recorded "DIRTY working tree ... must not be cited" in nearly every
+   manifest they wrote, although the code matched the commit (in the proof
+   run the one code entry was a comment in config_template.py). git_state
+   now also records code_dirty (a path outside output/, data/ or pairs/
+   differs from the commit) and artefacts_modified (the tracked files under
+   these trees that differ). The status reads "clean code: ..." when only
+   artefacts differ, and "DIRTY ..." as before when the code differs.
+   working_tree_dirty and dirty_entries are unchanged, so the record stays
+   complete; the manifests still record the sha256 of the inputs they read.
+
+The manifests carry the new status from the next full run on. Tests:
+TestCodeVersusArtefacts (test_provenance_rollout.py) and TestArtefactTrees
+(test_pass_safety.py).

@@ -187,6 +187,79 @@ class TestCleanTreeGuard:
         assert state["allow_dirty_flag"] is True
 
 
+class TestCodeVersusArtefacts:
+    """Check that the status rests on the code, not on rewritten artefacts.
+
+    In a chained run every stage rewrites tracked tables and manifests, so
+    from the second stage on the tree is dirty while the code matches the
+    commit (decision GIT-STATE, 2026-11-03). The tree stays recorded as
+    dirty; only the status and code_dirty look at the code alone.
+    """
+
+    @staticmethod
+    def _commit_file(repo: str, rel: str, text: str) -> str:
+        path = os.path.join(repo, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        _git(repo, "add", "-f", rel)
+        _git(repo, "commit", "-qm", f"add {rel}")
+        return path
+
+    @staticmethod
+    def _rewrite(path: str, text: str) -> None:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_a_rewritten_tracked_artefact_leaves_the_code_clean(self, fixture_repo) -> None:
+        path = self._commit_file(fixture_repo, "output/tables/x.csv", "a\n")
+        self._rewrite(path, "b\n")
+        state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        assert state["working_tree_dirty"] is True
+        assert state["dirty_entries"] == [" M output/tables/x.csv"]
+        assert state["code_dirty"] is False
+        assert state["artefacts_modified"] == 1
+        assert state["reproducibility_status"].startswith("clean code")
+
+    def test_a_changed_code_file_is_dirty(self, fixture_repo) -> None:
+        with open(os.path.join(fixture_repo, "tracked.txt"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("two\n")
+        state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        assert state["code_dirty"] is True
+        assert state["artefacts_modified"] == 0
+        assert state["reproducibility_status"].startswith("DIRTY")
+
+    def test_code_and_artefact_changes_together_are_dirty(self, fixture_repo) -> None:
+        path = self._commit_file(fixture_repo, "pairs/2024_2025/output/tables/y.csv", "a\n")
+        self._rewrite(path, "b\n")
+        with open(os.path.join(fixture_repo, "tracked.txt"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("two\n")
+        state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        assert state["code_dirty"] is True
+        assert state["artefacts_modified"] == 1
+        assert state["reproducibility_status"].startswith("DIRTY")
+
+    def test_an_untracked_code_file_is_dirty(self, fixture_repo) -> None:
+        with open(os.path.join(fixture_repo, "new_stage.py"), "w",
+                  encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        assert state["code_dirty"] is True
+        assert state["reproducibility_status"].startswith("DIRTY")
+
+    def test_an_untracked_artefact_changes_nothing(self, fixture_repo) -> None:
+        path = os.path.join(fixture_repo, "output", "tables", "z.csv")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self._rewrite(path, "z\n")
+        state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        assert state["working_tree_dirty"] is False
+        assert state["code_dirty"] is False
+        assert state["artefacts_modified"] == 0
+        assert state["reproducibility_status"].startswith("clean working tree")
+
+
 class TestStalenessGuard:
 
     def _pair(self, tmp_path):

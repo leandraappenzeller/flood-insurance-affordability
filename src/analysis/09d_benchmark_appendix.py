@@ -1699,7 +1699,7 @@ def _report_outputs(written: list[str], manifest: dict[str, object], log_rel: st
     print(f"   Log      : {log_rel or LOG_PATH.replace(os.sep, '/')}")
     print(f"   Runtime  : {manifest['runtime_seconds']:.1f}s   "
           f"git {manifest['git']['commit'] or 'n/a'}"                        # type: ignore[index]
-          f"{' (DIRTY working tree)' if manifest['git']['working_tree_dirty'] else ''}")  # type: ignore[index]
+          f"{' (DIRTY code)' if manifest['git']['code_dirty'] else ''}")  # type: ignore[index]
 
 
 def _report_validation(validation: list[dict[str, object]], mode: str) -> None:

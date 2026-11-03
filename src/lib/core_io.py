@@ -888,7 +888,13 @@ def git_state(base_dir: str) -> dict[str, object]:
 
     Untracked files under ARTEFACT_TREES do not make the tree dirty, because
     cleanliness concerns the code, not the artefacts; every other change
-    does.
+    does. A tracked artefact that differs from the commit therefore makes
+    the tree dirty, but not the code: code_dirty is True only when a path
+    outside ARTEFACT_TREES differs, and artefacts_modified counts the
+    tracked artefacts that differ. In a chained run every stage rewrites
+    tracked tables and manifests, so from the second stage on the tree is
+    dirty while the code still matches the commit (decision GIT-STATE,
+    2026-11-03, docs/decisions_sq1.md).
 
     Parameters
     ----------
@@ -898,9 +904,9 @@ def git_state(base_dir: str) -> dict[str, object]:
     Returns
     -------
     dict
-        The keys commit, branch, working_tree_dirty, dirty_entries and
-        untracked_artefacts_ignored; values are None, not an exception,
-        when git is unavailable.
+        The keys commit, branch, working_tree_dirty, dirty_entries,
+        untracked_artefacts_ignored, code_dirty and artefacts_modified;
+        values are None, not an exception, when git is unavailable.
     """
     def _run(*args: str) -> str | None:
         try:
@@ -917,16 +923,22 @@ def git_state(base_dir: str) -> dict[str, object]:
     status = _run("status", "--porcelain")
     branch = _run("rev-parse", "--abbrev-ref", "HEAD")
 
+    def _under_artefact_tree(line: str) -> bool:
+        # A porcelain line is "XY path", or "XY old -> new" for a rename;
+        # every path it names must lie under ARTEFACT_TREES.
+        body = line[3:]
+        paths = body.split(" -> ") if " -> " in body else [body]
+        return all(p.strip().strip('"').replace("\\", "/").startswith(ARTEFACT_TREES)
+                   for p in paths)
+
     def _is_artefact_noise(line: str) -> bool:
-        if not line.startswith("?? "):
-            return False
-        path = line[3:].strip().strip('"').replace("\\", "/")
-        return path.startswith(ARTEFACT_TREES)
+        return line.startswith("?? ") and _under_artefact_tree(line)
 
     dirty_lines: list[str] = []
     if status is not None:
         dirty_lines = [ln for ln in status.splitlines()
                        if ln.strip() and not _is_artefact_noise(ln)]
+    code_lines = [ln for ln in dirty_lines if not _under_artefact_tree(ln)]
 
     return {
         "commit": commit,
@@ -936,6 +948,9 @@ def git_state(base_dir: str) -> dict[str, object]:
         "untracked_artefacts_ignored": (
             None if status is None
             else len([ln for ln in status.splitlines() if _is_artefact_noise(ln)])),
+        "code_dirty": None if status is None else bool(code_lines),
+        "artefacts_modified": (
+            None if status is None else len(dirty_lines) - len(code_lines)),
     }
 
 
@@ -946,12 +961,16 @@ def require_clean_working_tree(
 ) -> dict[str, object]:
     """Record the git working-tree state for the manifest; never refuse.
 
-    Outputs of a dirty tree correspond to the recorded commit plus unknown
-    edits, so they cannot support a reproducibility claim. Until 2026-11-03
-    the guard refused such a run; it now prints a warning and the manifest
-    records the commit, the dirty flag and the dirty entries, which is what
-    a reader needs to judge an output (decision 2026-11-03, after the code
-    review: an analysis should not depend on the state of the repository).
+    Outputs of a run whose code differs from the commit correspond to the
+    recorded commit plus unknown edits, so they cannot support a
+    reproducibility claim. Until 2026-11-03 the guard refused such a run;
+    it now prints a warning and the manifest records the commit, the dirty
+    flag and the dirty entries, which is what a reader needs to judge an
+    output (decision 2026-11-03, after the code review: an analysis should
+    not depend on the state of the repository). The status rests on the
+    code alone (code_dirty): tracked artefacts that differ from the commit,
+    as when earlier stages of the same run rewrote them, are counted and
+    listed but do not make the status DIRTY (decision GIT-STATE).
 
     Parameters
     ----------
@@ -983,6 +1002,18 @@ def require_clean_working_tree(
     if not dirty:
         state["reproducibility_status"] = (
             "clean working tree: the outputs correspond exactly to the recorded commit")
+        return state
+
+    if not state.get("code_dirty"):
+        n_artefacts = state.get("artefacts_modified") or 0
+        state["reproducibility_status"] = (
+            "clean code: the code corresponds exactly to the recorded commit; "
+            f"{n_artefacts} tracked artefact file(s) under {', '.join(ARTEFACT_TREES)} "
+            "differ from it, as when earlier stages of the same run rewrote them "
+            "(see dirty_entries)")
+        print(f"[{script_label}] note: the code matches commit "
+              f"{state.get('commit') or 'unknown'}; {n_artefacts} tracked artefact "
+              "file(s) differ from it (see dirty_entries in the manifest).")
         return state
 
     if allow_dirty:

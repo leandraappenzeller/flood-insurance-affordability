@@ -339,6 +339,7 @@ class TestArtefactTrees:
         state = core_io.git_state(str(repo))
         assert state["working_tree_dirty"] is False, state["dirty_entries"]
         assert state["untracked_artefacts_ignored"] == 1
+        assert state["code_dirty"] is False
 
     @pytest.mark.parametrize("rel", [
         "src/new_stage.py",
@@ -355,13 +356,15 @@ class TestArtefactTrees:
         state = core_io.git_state(str(repo))
         assert state["working_tree_dirty"] is True
         assert state["untracked_artefacts_ignored"] == 0
+        assert state["code_dirty"] is True
 
     def test_a_modified_tracked_file_counts_even_under_a_pass_root(self,
                                                                   tmp_path):
         """Check that a changed tracked artefact still makes the tree dirty.
 
-        Only untracked files are excused; a changed tracked artefact is what
-        the guard exists to catch.
+        Only untracked files are excused; a changed tracked artefact is
+        recorded as dirty and counted in artefacts_modified. It does not
+        make the code dirty (decision GIT-STATE, 2026-11-03).
         """
         import subprocess
         repo = self._repo(tmp_path)
@@ -375,6 +378,8 @@ class TestArtefactTrees:
         f.write_text("b\n", encoding="utf-8")
         state = core_io.git_state(str(repo))
         assert state["working_tree_dirty"] is True
+        assert state["code_dirty"] is False
+        assert state["artefacts_modified"] == 1
 
 
 # =============================================================

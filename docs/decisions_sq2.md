@@ -2125,3 +2125,30 @@ bivariate cells only and is withdrawn.
 
 Open (author decision): extend sq2_eta_diagnostics.py to the censoring_controls
 cells, so that the pp values above become a run artefact rather than a derivation.
+
+## CER-FLOOR — the net policy loss rate keeps the ten-policy floor in the baseline year (2026-11-03)
+
+Author decision 2026-11-03, after the code review. Preregistration §2 says
+"CER is exempt and stays on the baseline year", but 10_SQ2_threshold built
+the CER sample on 07b's in_fiar_panel, which admits a unit that reaches ten
+policies in EITHER year. A unit below ten in the baseline year then entered
+only if it grew to ten or more in the later year, so each such unit had a
+negative CER by construction: the rule selected on the outcome (491 units in
+2023→2024, 483 in 2024→2025).
+
+- Primary: units with at least ten policies in the baseline year and a
+  finite FIAR (CER_BASELINE_FLOOR); full exits stay in, as preregistered.
+- Sensitivity (10b): no floor, every unit with at least one baseline policy
+  and a finite FIAR (row CER_no_baseline_floor of the H2 table, variant
+  cer_no_baseline_floor of the H3 battery).
+- Code adfcf8f and 175b1e3, re-run a64f572; old-versus-new comparison in
+  docs/evidence/cer_floor_20261103/.
+
+Effect: only CER rows moved, plus 10b's imposed_cer_tau rows, which use the
+CER threshold. H2a 2023→2024: 1.37 % (−1.43 to 3.06), not supported, as
+before (the H2A-BREADTH entry quotes the earlier 1.31 %). H3 for CER
+2023→2024: threshold 0.99 %, not supported, as before. H3 for CER
+2024→2025: supported before, now not supported (threshold 2.21 %). New in
+2023→2024: H3 holds for CER under the mean-premium FIAR (10b choi_fiar) and
+with poverty as threshold variable (both specifications); neither holds in
+2024→2025.

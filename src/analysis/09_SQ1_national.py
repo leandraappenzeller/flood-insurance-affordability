@@ -2672,7 +2672,7 @@ def report_manifest(manifest: dict[str, object], written: list[str]) -> None:
     print(f"  Log      : {PATHS.primary_log.replace(os.sep, '/')}")
     print(f"  Runtime  : {manifest['runtime_seconds']:.1f}s   "
           f"git {manifest['git']['commit'] or 'n/a'}"                       # type: ignore[index]
-          f"{' (DIRTY working tree)' if manifest['git']['working_tree_dirty'] else ''}")  # type: ignore[index]
+          f"{' (DIRTY code)' if manifest['git']['code_dirty'] else ''}")  # type: ignore[index]
 
 
 def report_debug(df_attrition: pd.DataFrame, input_hashes: dict[str, str], mode: str) -> None:
