@@ -296,9 +296,9 @@ REGEOCODE_OFFSET_RATIO: float = 0.50
 
 # CDI/DII intensive-margin floor: the in-force policies a tract must carry in
 # both years to enter the CDI/DII sample. It is config.MIN_POLICIES_PER_TRACT,
-# the floor 10_SQ2_indicators.py applies to its own CDI/DII panel; CER is
-# exempt (docs/preregistration_sq2.md §2; applied in
-# apply_outcome_base_filters).
+# the floor 10_SQ2_indicators.py applies to its own CDI/DII panel. CER takes a
+# baseline-year floor only (CER_BASELINE_FLOOR below); both are applied in
+# apply_outcome_base_filters.
 MIN_POLICIES_BOTH_YEARS: int = MIN_POLICIES_PER_TRACT
 
 # CER baseline floor (decision 2026-11-03; docs/preregistration_sq2.md §2: CER
@@ -693,7 +693,7 @@ def assemble_outcomes(
     )
     print(f"\n  Intensive-margin selection: "
           f"{int(df['intensive_margin_sample'].sum()):,} "
-          f"of {n_start:,} CER-sample tracts have >= 1 in-force policy in {y1}; full-exit tracts "
+          f"of {n_start:,} panel units have >= 1 in-force policy in {y1}; full-exit tracts "
           f"(n={int((~df['intensive_margin_sample']).sum()):,}) are retained in CER but "
           f"necessarily "
           f"absent from CDI/DII. CDI/DII additionally require >= {MIN_POLICIES_BOTH_YEARS} "
@@ -2722,8 +2722,8 @@ H3_OUTCOME_LABEL: dict[str, str] = {k: GL.label(k, False) for k in ("CER", "CDI"
 # Margin descriptions without counts; _sample_definition_string appends the
 # realised counts, so no string asserts a property the run's data lacks.
 H3_OUTCOME_SAMPLE: dict[str, str] = {
-    "CER": (f"extensive margin: baseline tracts with >=1 baseline policy, within the "
-            f"FIAR panel (>= {MIN_POLICIES_PER_TRACT} policies in either year, finite FIAR)"),
+    "CER": (f"extensive margin: units with >= {CER_BASELINE_FLOOR} in-force policies in "
+            f"{OUTCOME_YEARS[0]} and a finite FIAR, with no condition on {OUTCOME_YEARS[1]}"),
     "CDI": (f"intensive margin: survivor tracts with >= {MIN_POLICIES_BOTH_YEARS} "
             f"in-force policies in both {OUTCOME_YEARS[0]} and {OUTCOME_YEARS[1]}"),
     "DII": (f"intensive margin: survivor tracts with >= {MIN_POLICIES_BOTH_YEARS} "
