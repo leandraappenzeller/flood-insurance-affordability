@@ -34,7 +34,9 @@ import shutil
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_SRC = os.path.join(REPO_ROOT, "src")
+# core_io lives in src/lib since the restructure (fc692f2); this script runs
+# outside pytest, so pytest.ini's pythonpath does not reach it.
+_SRC = os.path.join(REPO_ROOT, "src", "lib")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
