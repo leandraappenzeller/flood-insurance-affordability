@@ -87,44 +87,10 @@ class LedgerEntry:
 # to the whole file. An empty LEDGER means every artefact must match the frozen
 # baseline. LEDGER is bound below the entry groups it holds.
 
-# The baseline was re-frozen from the CL-8 run (2026-10-30), which spent every
-# earlier entry; their record is in the git history of this file.
-
-# RESTRUCTURE (fc692f2, 2026-11-03): src/ was split into five folders. Two SQ1
-# tables name a script path in a text column, and three manifests record that
-# path or the digest of those tables. Realised by the proof run of 2026-11-03;
-# the entries leave when the baseline is re-frozen after the next full run.
-_RESTRUCTURE = "RESTRUCTURE (fc692f2, 2026-11-03)"
-_RESTRUCTURE_ENTRIES: tuple[LedgerEntry, ...] = (
-    LedgerEntry("output/tables/sq1/primary/04_h1_summary_2024.csv",
-                ("supplementary_appendix",), "modified", _RESTRUCTURE,
-                "the column names the stage that provides the Choi et al. (2024) "
-                "value; it moved from src/ to src/analysis/"),
-    LedgerEntry("output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
-                ("supplementary_appendix",), "modified", _RESTRUCTURE,
-                "as for the B19013 summary"),
-    LedgerEntry("output/tables/sq1/primary/sq1_primary_manifest.json",
-                ("/robustness/implemented_in",), "modified", _RESTRUCTURE,
-                "09b moved from src/ to src/analysis/"),
-    LedgerEntry("output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-                ("/robustness/implemented_in",), "modified", _RESTRUCTURE,
-                "09b moved from src/ to src/analysis/"),
-    LedgerEntry("output/tables/sq1/robustness/sq1_robustness_manifest.json",
-                ("/depends_on_primary/sha256/04_h1_summary_2024.csv",), "modified",
-                _RESTRUCTURE, "the digest of the H1 summary, whose text column changed"),
-    LedgerEntry("output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-                ("/depends_on_primary/sha256/04_h1_summary_2024.csv",), "modified",
-                _RESTRUCTURE, "the digest of the H1 summary, whose text column changed"),
-    LedgerEntry("output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-                ("/inputs[4]/sha256", "/inputs[5]/sha256",
-                 "/provenance/inputs[4]/sha256", "/provenance/inputs[4]/size_bytes",
-                 "/provenance/inputs[5]/sha256", "/provenance/inputs[5]/size_bytes"),
-                "modified", _RESTRUCTURE,
-                "inputs 4 and 5 are the two sq1_primary manifests, whose "
-                "/robustness/implemented_in changed"),
-)
-
-LEDGER: tuple[LedgerEntry, ...] = _RESTRUCTURE_ENTRIES
+# The baseline was re-frozen from the GIT-STATE full run (2026-11-03), which
+# spent the RESTRUCTURE entries; earlier entries are in the git history of
+# this file.
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

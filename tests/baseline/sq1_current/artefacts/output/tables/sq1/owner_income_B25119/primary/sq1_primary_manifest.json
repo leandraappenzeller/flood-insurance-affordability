@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-30T09:35:15+00:00",
-  "runtime_seconds": 36.886,
+  "executed_utc": "2026-11-03T17:08:25+00:00",
+  "runtime_seconds": 36.087,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,13 +19,22 @@
     }
   },
   "git": {
-    "commit": "42949b2831f3f15a365a8509389db7da2087b23e",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      " M output/tables/pipeline/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/primary/sq1_primary_manifest.json"
+    ],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 6,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 6 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -72,7 +81,7 @@
         "path": "data/processed/matched_tract_B25119_owner_2023.parquet",
         "sha256": "398bba810faad7684fca8c201422f7a75f7c33c1a0197404ddbeba3be51d206c",
         "size_bytes": 1357753,
-        "modified_utc": "2026-10-29T10:59:22+00:00",
+        "modified_utc": "2026-11-03T17:06:55+00:00",
         "status": "read",
         "content_sha256": "content-v1:235458ba4a93f8dd9bb78128a42dd7a7931b9d3a1467f82d489d930dfaede99d"
       },
@@ -80,7 +89,7 @@
         "path": "data/processed/matched_tract_B25119_owner_2024.parquet",
         "sha256": "943b767f252023b8ba18b0b2ef79bb42128970a99d7ee50c659d07a7f2121abc",
         "size_bytes": 1362249,
-        "modified_utc": "2026-10-29T10:59:26+00:00",
+        "modified_utc": "2026-11-03T17:06:58+00:00",
         "status": "read",
         "content_sha256": "content-v1:b438e46ee636996b5128e122ea545db9c530b0fa6ba0722a8cf717ef5ca6b664"
       },
@@ -88,7 +97,7 @@
         "path": "data/processed/fiar_sample_counts_B25119_owner.csv",
         "sha256": "8cf2219a873e52b2e695f8be3924a9891b2aecd914c492c3244442ba79b6e8e6",
         "size_bytes": 158,
-        "modified_utc": "2026-10-29T10:59:26+00:00",
+        "modified_utc": "2026-11-03T17:06:58+00:00",
         "status": "read",
         "content_sha256": "content-v1:a647ffec9eee06f013d87e65f561761646b6e442aff652f76e8946c9f98e39c6"
       },
@@ -96,7 +105,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
         "sha256": "2614e283829ef8a4d4c8c46ffd901f12f439fe58fe4ef44c39c83bba5b93ffef",
         "size_bytes": 349454,
-        "modified_utc": "2026-10-29T10:59:26+00:00",
+        "modified_utc": "2026-11-03T17:06:58+00:00",
         "status": "read",
         "content_sha256": "content-v1:d71be8ff56ffd10d48b21676d03a8c39d8361dff0a37a87db9da84d0047df506"
       },
@@ -104,7 +113,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-10-29T10:59:12+00:00",
+        "modified_utc": "2026-11-03T17:06:41+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -991,7 +1000,7 @@
   "superseded_outputs": [],
   "robustness": {
     "executed_here": false,
-    "implemented_in": "src/09b_SQ1_robustness.py --income-basis B25119_owner",
+    "implemented_in": "src/analysis/09b_SQ1_robustness.py --income-basis B25119_owner",
     "note": "This run makes no robustness claim."
   },
   "manifest_path": "output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json"
