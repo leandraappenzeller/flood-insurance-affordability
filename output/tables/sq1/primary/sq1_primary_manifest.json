@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-03T14:06:25+00:00",
-  "runtime_seconds": 48.758,
+  "executed_utc": "2026-11-03T17:07:48+00:00",
+  "runtime_seconds": 37.769,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,10 @@
     }
   },
   "git": {
-    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M config_template.py",
       " M output/tables/pipeline/nri/nri_manifest.json",
       " M output/tables/provenance/acs_filters_applied_manifest.json",
       " M output/tables/provenance/acs_nfip_match_manifest.json",
@@ -31,8 +30,10 @@
       " M output/tables/provenance/nfip_filters_applied_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 5,
     "allow_dirty_flag": false,
-    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 5 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -79,7 +80,7 @@
         "path": "data/processed/matched_tract_B19013_2023.parquet",
         "sha256": "92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a",
         "size_bytes": 1401336,
-        "modified_utc": "2026-11-03T14:05:17+00:00",
+        "modified_utc": "2026-11-03T17:06:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:49d5573a3b34f6072d4ad8efb99153e8d82caeb6156d72c88f0fec19b3249cb1"
       },
@@ -87,7 +88,7 @@
         "path": "data/processed/matched_tract_B19013_2024.parquet",
         "sha256": "444846dfc35bf7b86faac23f03295054a384af41c7e2c0c8e52b9592f2dcaecb",
         "size_bytes": 1408291,
-        "modified_utc": "2026-11-03T14:05:21+00:00",
+        "modified_utc": "2026-11-03T17:06:57+00:00",
         "status": "read",
         "content_sha256": "content-v1:8f83ff0063e11a0d17ed41198353512483b8a89c9834fc28cf4469efba482670"
       },
@@ -95,7 +96,7 @@
         "path": "data/processed/fiar_sample_counts_B19013.csv",
         "sha256": "ebe6d0a15488a63ac24d7202719ca68616bcaf87521423c15f99f2dcb2db2cde",
         "size_bytes": 158,
-        "modified_utc": "2026-11-03T14:05:23+00:00",
+        "modified_utc": "2026-11-03T17:06:58+00:00",
         "status": "read",
         "content_sha256": "content-v1:6da8faef9db837c5a95003628176dc948c532230faa91e061edbe65674642bcb"
       },
@@ -103,7 +104,7 @@
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
         "sha256": "22e892bbb32506835a2e95ed8c50ec2e4fc7e15cc565e7f51670f4434c58946b",
         "size_bytes": 240312,
-        "modified_utc": "2026-11-03T14:05:23+00:00",
+        "modified_utc": "2026-11-03T17:06:58+00:00",
         "status": "read",
         "content_sha256": "content-v1:c82f24acc5fcc53ba47687563a929bd3dae5422e4d5674df2acf3859417a4f7e"
       },
@@ -111,7 +112,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-11-03T14:05:01+00:00",
+        "modified_utc": "2026-11-03T17:06:41+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },

@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-11-03T15:32:02+00:00",
-  "runtime_seconds": 90.44,
+  "executed_utc": "2026-11-03T18:12:54+00:00",
+  "runtime_seconds": 59.424,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,12 +19,10 @@
     }
   },
   "git": {
-    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M config_template.py",
-      " M data/reference/dur_john_python.csv",
       " M data/reference/dur_john_python.manifest.json",
       " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
       " M output/tables/pipeline/nri/nri_manifest.json",
@@ -37,10 +35,8 @@
       " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
       " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
       " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
       " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
@@ -61,8 +57,10 @@
       " M pairs/2024_2025/output/tables/provenance/nfip_filters_applied_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 32,
     "allow_dirty_flag": false,
-    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 32 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -100,7 +98,7 @@
         "path": "pairs/2024_2025/data/processed/nfip_sfh_analysis.parquet",
         "sha256": "032f09ca3172ce777beec94ecf445391e65eddcb6b096bd2612950aa451f199b",
         "size_bytes": 258734519,
-        "modified_utc": "2026-11-03T15:30:28+00:00",
+        "modified_utc": "2026-11-03T18:11:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:7100bd46c4325938e1d56220c7e8dfde0db37a98cc344145cb92c7f8e1717caf"
       },
@@ -108,7 +106,7 @@
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-11-03T14:05:10+00:00",
+        "modified_utc": "2026-11-03T17:06:48+00:00",
         "status": "read",
         "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
@@ -116,7 +114,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-11-03T14:05:37+00:00",
+        "modified_utc": "2026-11-03T17:07:10+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -124,7 +122,7 @@
         "path": "data/processed/nri_flood_index_tract.parquet",
         "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
         "size_bytes": 5054745,
-        "modified_utc": "2026-11-03T14:05:34+00:00",
+        "modified_utc": "2026-11-03T17:07:08+00:00",
         "status": "read",
         "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
       },
@@ -1142,7 +1140,7 @@
       "path": "data/processed/acs_analysis_2024.parquet",
       "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
       "size_bytes": 9457683,
-      "modified_utc": "2026-11-03T14:05:10+00:00",
+      "modified_utc": "2026-11-03T17:06:48+00:00",
       "status": "read",
       "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
     },
@@ -1150,7 +1148,7 @@
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
       "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
       "size_bytes": 5783846,
-      "modified_utc": "2026-11-03T14:05:37+00:00",
+      "modified_utc": "2026-11-03T17:07:10+00:00",
       "status": "read",
       "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
     },
@@ -1158,7 +1156,7 @@
       "path": "data/processed/nri_flood_index_tract.parquet",
       "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
       "size_bytes": 5054745,
-      "modified_utc": "2026-11-03T14:05:34+00:00",
+      "modified_utc": "2026-11-03T17:07:08+00:00",
       "status": "read",
       "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
     },

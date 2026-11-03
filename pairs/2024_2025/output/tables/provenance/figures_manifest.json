@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-11-03T16:21:12+00:00",
-  "runtime_seconds": 20.733,
+  "executed_utc": "2026-11-03T18:56:55+00:00",
+  "runtime_seconds": 20.411,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,12 +19,10 @@
     }
   },
   "git": {
-    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M config_template.py",
-      " M data/reference/dur_john_python.csv",
       " M data/reference/dur_john_python.manifest.json",
       " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
       " M output/tables/pipeline/nri/nri_manifest.json",
@@ -37,10 +35,8 @@
       " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
       " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
       " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
       " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
@@ -71,8 +67,10 @@
       " M pairs/2024_2025/output/tables/sq3/primary/sq3_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 42,
     "allow_dirty_flag": false,
-    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 42 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -158,7 +156,7 @@
         "path": "data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
         "sha256": "8d39f1a8418c09fb7a0a919dba97f438c00dc86cbd68c050da794dd8f8bb7720",
         "size_bytes": 610704,
-        "modified_utc": "2026-11-03T15:36:55+00:00",
+        "modified_utc": "2026-11-03T18:16:24+00:00",
         "status": "read",
         "content_sha256": "content-v1:a319a072f794c2b8618b45f31a39703e97e1e18a5f7798711393789d4dca61ee"
       },
@@ -166,7 +164,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_bivariate.parquet",
         "sha256": "585f78ec034436fa4c0207007a9cef21d9226de03c310c4af1a7d63ddc6222a2",
         "size_bytes": 718361,
-        "modified_utc": "2026-11-03T15:43:16+00:00",
+        "modified_utc": "2026-11-03T18:21:03+00:00",
         "status": "read",
         "content_sha256": "content-v1:4edb1aecd7c049bab84721171179a995956e6eadfc20281fef1c621978479463"
       },
@@ -174,7 +172,7 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_bivariate.parquet",
         "sha256": "27e159a5cea67ccdc7deb79f985cca8a1c7962f7ba9be9550550f40df1f22d51",
         "size_bytes": 703728,
-        "modified_utc": "2026-11-03T15:48:34+00:00",
+        "modified_utc": "2026-11-03T18:25:33+00:00",
         "status": "read",
         "content_sha256": "content-v1:e9aa41eab89c45524f763aaf060c4c57f6dfee40971938a751373ce60d360605"
       },
@@ -182,21 +180,21 @@
         "path": "output/tables/sq2/primary/threshold_h3_summary.csv",
         "sha256": "25d23c8e68b47d20952c2cb5434b7f21bb0c03de014934f036e3b2499e5d32b3",
         "size_bytes": 49971,
-        "modified_utc": "2026-11-03T16:06:50+00:00",
+        "modified_utc": "2026-11-03T18:43:03+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/primary/threshold_h3_hls_set.csv",
         "sha256": "7658455b7e49e21f9a8f646e4c6620d983eed77e6c04f4829dbe44571e7190a1",
         "size_bytes": 5471,
-        "modified_utc": "2026-11-03T16:06:50+00:00",
+        "modified_utc": "2026-11-03T18:43:03+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/tract_units_2024_2025.parquet",
         "sha256": "0caa967e8e6ab8a706e9bb3c28da7ce83266cb68dcee3f9735bcb9cebd248601",
         "size_bytes": 1718534,
-        "modified_utc": "2026-11-03T15:32:01+00:00",
+        "modified_utc": "2026-11-03T18:12:54+00:00",
         "status": "read",
         "content_sha256": "content-v1:d34ba58824745e88128ee29378bb7aa2917f4fadc74bed702ef9bc2fda48ad4c"
       },
@@ -204,7 +202,7 @@
         "path": "data/processed/threshold_h3_panel_CER_poverty_bivariate.parquet",
         "sha256": "70b89b41e6be0ac74d039db6a3a3becf2363f561a0e6b6cebe471cc9d825a36c",
         "size_bytes": 608947,
-        "modified_utc": "2026-11-03T15:53:51+00:00",
+        "modified_utc": "2026-11-03T18:30:38+00:00",
         "status": "read",
         "content_sha256": "content-v1:fb4857060c60b9b89a9160b734de43c47fc51c4f3dcd62163c5bc0bc558265af"
       },
@@ -212,7 +210,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_poverty_bivariate.parquet",
         "sha256": "b3e5127c69716191440cdc1cd00f1c111721b1dd2b2f6a794a91265dd779f42b",
         "size_bytes": 716842,
-        "modified_utc": "2026-11-03T15:58:44+00:00",
+        "modified_utc": "2026-11-03T18:35:19+00:00",
         "status": "read",
         "content_sha256": "content-v1:c1599636b238c39bcb64bb6878200d14978db732bc2177cb104d4be0d269a3ff"
       },
@@ -220,7 +218,7 @@
         "path": "data/processed/threshold_h3_panel_DII_poverty_bivariate.parquet",
         "sha256": "65ed3318eb9761eef3cff7286a4af2ad4c9f9c409db8931e25842bcc90a4a209",
         "size_bytes": 702277,
-        "modified_utc": "2026-11-03T16:03:30+00:00",
+        "modified_utc": "2026-11-03T18:39:52+00:00",
         "status": "read",
         "content_sha256": "content-v1:e44b39da7bc2b46f1ef0f5c7c3406a074ce8053e0f7d4a46b365870afc0858e4"
       },
@@ -228,7 +226,7 @@
         "path": "data/processed/threshold_h3_panel_CDI_FIAR_censoring_controls.parquet",
         "sha256": "35a1d81080149b272e51864afb182ad809f1132f53a09a97bb079c6ff8348858",
         "size_bytes": 719291,
-        "modified_utc": "2026-11-03T15:46:38+00:00",
+        "modified_utc": "2026-11-03T18:23:44+00:00",
         "status": "read",
         "content_sha256": "content-v1:230b22dff44ce716910434aa01aa18ae54587b60f8d4fcb45f55dd366558cb5a"
       },
@@ -236,7 +234,7 @@
         "path": "data/processed/threshold_h3_panel_DII_FIAR_censoring_controls.parquet",
         "sha256": "3d86756b157c4d254a551c2a08e94e07dfd68e934eca2afc04d3fb9fb6708336",
         "size_bytes": 705188,
-        "modified_utc": "2026-11-03T15:51:51+00:00",
+        "modified_utc": "2026-11-03T18:28:45+00:00",
         "status": "read",
         "content_sha256": "content-v1:a9178757a5720c51303fe854f40a2a5fd343d9f46b646917d747e94469cca780"
       },
@@ -244,7 +242,7 @@
         "path": "data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
         "sha256": "1b7c278f65cd38b7cb6fc8844f9362706789d149086018e63627fab9c1c9544d",
         "size_bytes": 366985,
-        "modified_utc": "2026-11-03T15:36:55+00:00",
+        "modified_utc": "2026-11-03T18:16:24+00:00",
         "status": "read",
         "content_sha256": "content-v1:037c7a0955f14886a07b5f62919746491b54d7ff57a2459aa5da44d9aaf2445b"
       },
@@ -252,7 +250,7 @@
         "path": "data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
         "sha256": "95997a67a5d8f67550cbe3455b6908dd821c4d83dd38715e0219715827be31bf",
         "size_bytes": 355389,
-        "modified_utc": "2026-11-03T15:46:38+00:00",
+        "modified_utc": "2026-11-03T18:23:44+00:00",
         "status": "read",
         "content_sha256": "content-v1:bb8255a82e12981d54d001737827456fe1bc24397a8bf61aaa3a377043fe2763"
       },
@@ -260,7 +258,7 @@
         "path": "data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet",
         "sha256": "6e8d47a5f27abb8900c426c6d37c138af9d63416ffc441267e6f48f58f8441b2",
         "size_bytes": 695951,
-        "modified_utc": "2026-11-03T15:51:51+00:00",
+        "modified_utc": "2026-11-03T18:28:45+00:00",
         "status": "read",
         "content_sha256": "content-v1:2dd43a988501b5494de5d8af7a4aa88d93be0aff997c9eef897543592d17be81"
       },
@@ -268,14 +266,14 @@
         "path": "output/tables/sq2/primary/threshold_h3_hls_grid.csv",
         "sha256": "db3371bd4584f95e0040c53dbe0d4010dbc18598379ea2d2b9257175deeb3776",
         "size_bytes": 53481,
-        "modified_utc": "2026-11-03T16:06:50+00:00",
+        "modified_utc": "2026-11-03T18:43:03+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv",
         "sha256": "96f05209ec17f7dd94cf4f16ca8e8dfe7c326d07e9d3dbf978752a9118eabd27",
         "size_bytes": 10608,
-        "modified_utc": "2026-11-03T15:34:12+00:00",
+        "modified_utc": "2026-11-03T18:14:27+00:00",
         "status": "read"
       }
     ],

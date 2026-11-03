@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-03T14:00:46+00:00",
-  "runtime_seconds": 42.652,
+  "executed_utc": "2026-11-03T17:03:30+00:00",
+  "runtime_seconds": 34.866,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,15 +19,15 @@
     }
   },
   "git": {
-    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      " M config_template.py"
-    ],
+    "working_tree_dirty": false,
+    "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 0,
     "allow_dirty_flag": false,
-    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
     {

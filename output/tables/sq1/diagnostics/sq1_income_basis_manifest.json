@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-03T14:12:08+00:00",
-  "runtime_seconds": 41.15,
+  "executed_utc": "2026-11-03T17:11:33+00:00",
+  "runtime_seconds": 27.839,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,10 @@
     }
   },
   "git": {
-    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M config_template.py",
       " M output/tables/pipeline/nri/nri_manifest.json",
       " M output/tables/provenance/acs_filters_applied_manifest.json",
       " M output/tables/provenance/acs_nfip_match_manifest.json",
@@ -31,16 +30,16 @@
       " M output/tables/provenance/nfip_filters_applied_manifest.json",
       " M output/tables/provenance/tract_units_manifest.json",
       " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/robustness/sq1_robustness_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 11,
     "allow_dirty_flag": false,
-    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 11 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -65,11 +64,11 @@
     },
     {
       "path": "output/tables/sq1/primary/sq1_primary_manifest.json",
-      "sha256": "1b3331ed638f465ea23dc77cb5760ee1d35c868935312f0c09a58d6a1ef0c484"
+      "sha256": "0313b250b8a17983634f1413ecdf9cc26df9f9ac2524b009783cc859f5d666dd"
     },
     {
       "path": "output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-      "sha256": "9d57ab6045fca64fe0fe64b03e4f43d1d8a1904912eea7f8baf3980863e0a514"
+      "sha256": "58b9a443b9eb4ae8d04197a6e5557df7d2636b4b29772f35b7c8578a6f5f90f3"
     }
   ],
   "provenance": {
@@ -78,7 +77,7 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-11-03T14:05:37+00:00",
+        "modified_utc": "2026-11-03T17:07:10+00:00",
         "status": "read",
         "content_sha256": "content-v1:fbcc1c370f9b5730024e9168af9d63bb182d7ae59690b136d53a4fd40c113288"
       },
@@ -86,7 +85,7 @@
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-11-03T14:05:37+00:00",
+        "modified_utc": "2026-11-03T17:07:10+00:00",
         "status": "read",
         "content_sha256": "content-v1:80b013dcdeaa1e7ff9f63832ec4e328b32a7860c6c3b6a8f04e322a77b2befab"
       },
@@ -94,7 +93,7 @@
         "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
         "sha256": "3a81bdb7910a888271a463367f6aa93dfdf4757edfe9b8fd89b1fd1ed25c8ce1",
         "size_bytes": 5584364,
-        "modified_utc": "2026-11-03T14:06:28+00:00",
+        "modified_utc": "2026-11-03T17:07:50+00:00",
         "status": "read",
         "content_sha256": "content-v1:a4f20895eaa03dd2bd3a55025d861ada2cd66083e50c1103e25ced678bf72cff"
       },
@@ -102,22 +101,22 @@
         "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
         "sha256": "95fdf410e586f0456f072d365e4f2b8c3f0f50ce9a1e64d7e73e82516c37df54",
         "size_bytes": 5603945,
-        "modified_utc": "2026-11-03T14:06:28+00:00",
+        "modified_utc": "2026-11-03T17:07:50+00:00",
         "status": "read",
         "content_sha256": "content-v1:f8aee0d58957b9939f099a340199115311291b9c08d1a7750476450b2193fe8c"
       },
       {
         "path": "output/tables/sq1/primary/sq1_primary_manifest.json",
-        "sha256": "1b3331ed638f465ea23dc77cb5760ee1d35c868935312f0c09a58d6a1ef0c484",
-        "size_bytes": 50537,
-        "modified_utc": "2026-11-03T14:06:26+00:00",
+        "sha256": "0313b250b8a17983634f1413ecdf9cc26df9f9ac2524b009783cc859f5d666dd",
+        "size_bytes": 50623,
+        "modified_utc": "2026-11-03T17:07:48+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-        "sha256": "9d57ab6045fca64fe0fe64b03e4f43d1d8a1904912eea7f8baf3980863e0a514",
-        "size_bytes": 51047,
-        "modified_utc": "2026-11-03T14:07:20+00:00",
+        "sha256": "58b9a443b9eb4ae8d04197a6e5557df7d2636b4b29772f35b7c8578a6f5f90f3",
+        "size_bytes": 51072,
+        "modified_utc": "2026-11-03T17:08:26+00:00",
         "status": "read"
       }
     ],

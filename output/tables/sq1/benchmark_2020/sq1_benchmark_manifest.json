@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-03T14:14:09+00:00",
-  "runtime_seconds": 119.197,
+  "executed_utc": "2026-11-03T17:13:00+00:00",
+  "runtime_seconds": 85.742,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,10 @@
     }
   },
   "git": {
-    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M config_template.py",
       " M output/tables/pipeline/nri/nri_manifest.json",
       " M output/tables/provenance/acs_filters_applied_manifest.json",
       " M output/tables/provenance/acs_nfip_match_manifest.json",
@@ -32,16 +31,16 @@
       " M output/tables/provenance/tract_units_manifest.json",
       " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
       " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/robustness/sq1_robustness_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 12,
     "allow_dirty_flag": false,
-    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 12 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -88,7 +87,7 @@
         "path": "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
         "sha256": "9afe1d2a9f37e8e39f1e8ec02f49eb070e53b66ba0f9f3a16d4019537261b055",
         "size_bytes": 29465,
-        "modified_utc": "2026-11-03T14:06:25+00:00",
+        "modified_utc": "2026-11-03T17:07:47+00:00",
         "status": "read"
       }
     ],

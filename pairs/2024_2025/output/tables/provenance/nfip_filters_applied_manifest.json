@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-11-03T15:30:28+00:00",
-  "runtime_seconds": 144.746,
+  "executed_utc": "2026-11-03T18:11:53+00:00",
+  "runtime_seconds": 110.107,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,12 +19,10 @@
     }
   },
   "git": {
-    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M config_template.py",
-      " M data/reference/dur_john_python.csv",
       " M data/reference/dur_john_python.manifest.json",
       " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
       " M output/tables/pipeline/nri/nri_manifest.json",
@@ -37,10 +35,8 @@
       " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
       " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
       " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/04_h1_summary_2024.csv",
       " M output/tables/sq1/primary/sq1_primary_manifest.json",
       " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
       " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
@@ -60,8 +56,10 @@
       " M pairs/2024_2025/output/tables/provenance/nfip_data_load_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
+    "code_dirty": false,
+    "artefacts_modified": 31,
     "allow_dirty_flag": false,
-    "reproducibility_status": "DIRTY working tree: the outputs correspond to the recorded commit plus uncommitted changes and must not be cited as reproducible from that commit"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 31 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -76,7 +74,7 @@
         "path": "pairs/2024_2025/data/processed/nfip_sfh_primary.parquet",
         "sha256": "65c98644e2e767129a5eff5df66e6800091efa383749b33452dacb08997871cb",
         "size_bytes": 313481374,
-        "modified_utc": "2026-11-03T15:27:52+00:00",
+        "modified_utc": "2026-11-03T18:09:53+00:00",
         "status": "read",
         "content_sha256": "content-v1:b7e70bd73dd3dd2c0a84f1f71cae8c01b7e18ddcd74292d2a14ae2e7f3c0f8a3"
       }
