@@ -1,6 +1,6 @@
 """Tests for a full 13_figures run with every draw stubbed.
 
-The tests run src/13_figures.py end to end with each registered draw
+The tests run src/figures/13_figures.py end to end with each registered draw
 replaced by a stub and check what the run writes, what the manifest
 records and the exit code.
 
@@ -43,7 +43,7 @@ def fig(monkeypatch):
     monkeypatch.delenv("FIA_PAIR", raising=False)
     monkeypatch.delenv("FIA_UNIVERSE", raising=False)
     spec = importlib.util.spec_from_file_location(
-        "figures_full_run_probe", os.path.join(SRC, "13_figures.py"))
+        "figures_full_run_probe", os.path.join(SRC, "figures", "13_figures.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 

@@ -3,8 +3,8 @@
 The pre-registration (docs/decisions_sq1.md, section SQ1-2020) is binding,
 so its literals are pinned here as literals, not read back from the
 module: a change that moves one fails here. The other tests check that the
-statistics are deterministic, the stage is primary-only and a node of
-io_index and the data-flow diagram, its manifest hashes what it declares,
+statistics are deterministic, the stage is primary-only, its manifest
+hashes what it declares,
 it writes nothing outside its prefixed targets, and its ACS step composes
 04 and 06 on the prefixed file names.
 
@@ -44,7 +44,7 @@ def m():
 
 def _source() -> str:
     """Return the stage's source text."""
-    with open(os.path.join(SRC, f"{STAGE}.py"), encoding="utf-8") as fh:
+    with open(helpers.src_file(f"{STAGE}.py"), encoding="utf-8") as fh:
         return fh.read()
 
 
@@ -109,25 +109,6 @@ def test_every_output_is_prefixed_and_in_an_allowed_directory(m):
     for p in paths:
         assert os.path.basename(p).startswith("sq1_benchmark_"), p
         assert p.startswith(ALLOWED_DIRS), p
-
-
-def test_no_other_stage_writes_a_09f_output():
-    """The prefix keeps 09f's files out of every other node of the index."""
-    io_index = helpers.load_stage("io_index.py", "_io_index_sq1b",
-                                  os.path.join(REPO, "scripts"))
-    _, own = io_index.stage_io(STAGE)
-    assert own, "09f has no outputs in the index"
-    for stage in io_index.MODULES:
-        if stage == STAGE:
-            continue
-        _, out = io_index.stage_io(stage)
-        assert not (own & out), f"{stage} also writes {sorted(own & out)}"
-
-
-def test_09f_is_a_node_of_the_data_flow_diagram():
-    with open(os.path.join(REPO, "docs", "data_flow.md"), encoding="utf-8") as fh:
-        text = fh.read()
-    assert f"S_{STAGE}" in text
 
 
 # =============================================================

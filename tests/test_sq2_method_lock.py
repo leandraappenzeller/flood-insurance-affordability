@@ -30,7 +30,7 @@ sys.path.insert(0, _ROOT)
 sys.path.insert(0, _SRC)
 
 _spec = importlib.util.spec_from_file_location(
-    "_sq2_method_lock", os.path.join(_SRC, "10_SQ2_threshold.py"))
+    "_sq2_method_lock", os.path.join(_SRC, "analysis", "10_SQ2_threshold.py"))
 tr = importlib.util.module_from_spec(_spec)
 sys.modules["_sq2_method_lock"] = tr
 _spec.loader.exec_module(tr)

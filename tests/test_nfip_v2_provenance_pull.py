@@ -8,7 +8,7 @@ document before core_io.provenance_block() embeds it in every stage
 manifest; and the schema comparison, which must report a renamed or
 retyped column. A drift guard re-derives the 44 required field names,
 transcribed into the script because it runs before `config` exists, from
-src/00_nfip_data_load.py and nfip_universes.
+src/preprocessing/00_nfip_data_load.py and nfip_universes.
 
 Notes
 -----
@@ -421,8 +421,8 @@ class TestRequiredFields:
         Stage 00's columns are its SELECT_COLUMNS constant, read from the
         loaded module (00's pipeline is behind __main__).
         """
-        s00 = os.path.join(REPO_ROOT, "src", "00_nfip_data_load.py")
-        s03 = os.path.join(REPO_ROOT, "src", "03_nfip_filters_applied.py")
+        s00 = os.path.join(REPO_ROOT, "src", "preprocessing", "00_nfip_data_load.py")
+        s03 = os.path.join(REPO_ROOT, "src", "preprocessing", "03_nfip_filters_applied.py")
         for path in (s00, s03):
             assert os.path.exists(path), f"{path} is missing"
 
@@ -435,9 +435,9 @@ class TestRequiredFields:
 
         assert sorted(set(derived00)) == sorted(set(pull.STAGE00_FIELDS)), (
             "the stage-00 field list in scripts/nfip_v2_provenance_pull.py has "
-            "drifted from src/00_nfip_data_load.py")
+            "drifted from src/preprocessing/00_nfip_data_load.py")
 
-        # Stage 03's filter clauses come from src/nfip_universes.py, so the
+        # Stage 03's filter clauses come from src/lib/nfip_universes.py, so the
         # fields are derived from the generated SQL rather than from either
         # file's text. `id` comes back too: it is the join key
         # (`ON k.id = r.id`), not a filter variable, and the stage-00 list
@@ -460,7 +460,7 @@ class TestRequiredFields:
 
         assert derived03 - {"id"} == set(pull.STAGE03_FIELDS), (
             "the stage-03 field list in scripts/nfip_v2_provenance_pull.py has "
-            "drifted from the filter clauses in src/nfip_universes.py")
+            "drifted from the filter clauses in src/lib/nfip_universes.py")
         # Nothing stage 03 reads off the raw file may be missing from the
         # union the pull verifies.
         assert derived03 <= set(pull.required_fields()), (

@@ -31,7 +31,7 @@ import helpers
 
 _SRC_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
-_MODULE_PATH = os.path.join(_SRC_DIR, "10_SQ2_threshold.py")
+_MODULE_PATH = os.path.join(_SRC_DIR, "analysis", "10_SQ2_threshold.py")
 _spec = importlib.util.spec_from_file_location("threshold_reg", _MODULE_PATH)
 assert _spec is not None and _spec.loader is not None
 tr = importlib.util.module_from_spec(_spec)

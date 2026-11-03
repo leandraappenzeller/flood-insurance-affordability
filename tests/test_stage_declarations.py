@@ -5,8 +5,7 @@ staleness and producer guards cannot see, an output no manifest lists, a
 glob that claims another stage's files, a manifest that hashes only part
 of the declaration, or a pass that declares the primary tree's copy of the
 file it reads. Each test pins one such case for stages 03, 04, 07, 10,
-10d, 10e and sq2_hls; scripts/io_index.py and tests/test_header_io.py keep
-the headers and the data-flow diagram equal to the declarations.
+10d, 10e and sq2_hls.
 
 Notes
 -----

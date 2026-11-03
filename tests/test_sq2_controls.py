@@ -137,7 +137,7 @@ def unit_shares(tr) -> pd.DataFrame:
     try:
         _tu, up = tr._UNITS.read_unit_files(proc_dir, tr.OUTCOME_YEARS)
     except FileNotFoundError:
-        pytest.skip("07b unit panel absent; run src/07b_tract_units.py")
+        pytest.skip("07b unit panel absent; run src/preprocessing/07b_tract_units.py")
     cols = ("share_at_building_cap", "share_at_min_deductible", "share_at_max_deductible")
     out = up[["unit_id", *(f"{c}_y0" for c in cols)]].rename(
         columns={f"{c}_y0": f"{c}_{y0}" for c in cols})
@@ -189,7 +189,7 @@ def test_the_floor_is_documented_as_a_mode_not_a_bound(tr):
     The NFIP manual is not in the project, so a statutory claim would be
     unsupported.
     """
-    src = Path(os.path.join(SRC_DIR, "10_SQ2_threshold.py")).read_text(encoding="utf-8")
+    src = Path(os.path.join(SRC_DIR, "analysis", "10_SQ2_threshold.py")).read_text(encoding="utf-8")
     assert "empirical mode, not a statutory minimum" in src
     assert tr.CENSORING_DED_FLOOR_USD == 1250.0
     assert tr.CENSORING_DED_CEILING_USD == 10000.0

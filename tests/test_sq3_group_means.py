@@ -1,6 +1,6 @@
 """Tests for the poverty terciles, group means and bins of stage 11c.
 
-The tests load src/11c_SQ3_group_means.py with core_io.load_sibling and
+The tests load src/analysis/11c_SQ3_group_means.py with core_io.load_sibling and
 check the tercile cut, the county-clustered group mean against a
 hand-computed standard error, the majority group with its "none" class,
 and the merging of poverty bins with too few tracts.

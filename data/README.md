@@ -36,8 +36,7 @@ Downloads, kept as retrieved:
 * stage 15's OpenFEMA v2 API cache under `openfema_v2_api/`.
 
 `data/provenance.json` (not tracked) holds the acquisition record of the raw
-inputs. `scripts/nfip_v2_provenance_pull.py` and
-`scripts/raw_inputs_provenance_fetch.py` write it, and the provenance block
+inputs. `scripts/nfip_v2_provenance_pull.py` writes it, and the provenance block
 of a manifest is read from it (`core_io.provenance_block`).
 
 ## `data/processed/` (not tracked)
@@ -58,7 +57,7 @@ Intermediates, most read by a later stage (the rest are kept for inspection):
   `dyn_panel_unit_zone.parquet`;
 * 10_SQ2_threshold's per-cell files: panels, LR profiles, regime VIF tables
   and residual diagnostics. The panels and profiles are read by 10e,
-  `sq2_segmented.py`, `scripts/sq2_h2a_breadth.py` and 13; the VIF tables and
+  `sq2_segmented.py`, `src/analysis/sq2_h2a_breadth.py` and 13; the VIF tables and
   residual diagnostics are inspection files that no stage reads.
 
 10_SQ2_threshold writes to both trees (`resolve_out_dirs`): its result tables

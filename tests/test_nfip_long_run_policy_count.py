@@ -18,6 +18,7 @@ skipped when the series is not built.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import importlib.util
 import os
 import sys
@@ -46,7 +47,7 @@ def mod():
         The stage module.
     """
     spec = importlib.util.spec_from_file_location(
-        "_longrun_stage", os.path.join(_SRC, MODULE))
+        "_longrun_stage", helpers.src_file(MODULE))
     assert spec is not None and spec.loader is not None
     m = importlib.util.module_from_spec(spec)
     sys.modules["_longrun_stage"] = m
@@ -68,7 +69,7 @@ def source(mod) -> str:
     str
         The source text.
     """
-    with open(os.path.join(_SRC, MODULE), encoding="utf-8") as fh:
+    with open(helpers.src_file(MODULE), encoding="utf-8") as fh:
         return fh.read()
 
 

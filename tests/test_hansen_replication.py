@@ -1,6 +1,6 @@
 """Tests that replicate the Hansen (2000) Section 5 results.
 
-The tests check that `src/10_SQ2_threshold.py`'s threshold machinery
+The tests check that `src/analysis/10_SQ2_threshold.py`'s threshold machinery
 reproduces results Bruce Hansen published in 2000, on his own
 Durlauf-Johnson data: the threshold estimate, the sample split it induces,
 the confidence interval his LR inversion implies, and the critical value
@@ -55,7 +55,7 @@ N_BOOT_TEST: int = 1000
 pytestmark = pytest.mark.skipif(
     not os.path.exists(_REF_CSV),
     reason=("data/reference/dur_john_python.csv is absent -- build it with "
-            "`python src/sq2_build_durlauf_johnson.py` (it is rebuilt from the tracked "
+            "`python src/validation/sq2_build_durlauf_johnson.py` (it is rebuilt from the tracked "
             "hansen/dur_john.dat and anchored to Hansen's published n = 96)."))
 
 
@@ -431,7 +431,7 @@ def written(hv):
     path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_CSV)
     if not os.path.exists(path):
         pytest.skip("hansen_validation.csv absent; run "
-                    "src/sq2_validate_hansen.py --emit validation")
+                    "src/validation/sq2_validate_hansen.py --emit validation")
     return pd.read_csv(path, comment="#", float_precision="round_trip")
 
 

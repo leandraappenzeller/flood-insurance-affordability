@@ -16,6 +16,7 @@ the tests run git.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import importlib.util
 import json
 import os
@@ -36,7 +37,7 @@ import core_io  # noqa: E402 — path set above
 
 def _load(filename: str, alias: str):
     """Import a numbered stage module by path and register it."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
+    spec = importlib.util.spec_from_file_location(alias, helpers.src_file(filename))
     assert spec is not None and spec.loader is not None
     m = importlib.util.module_from_spec(spec)
     sys.modules[alias] = m
@@ -117,7 +118,7 @@ class TestEveryStageDeclaresTheStandard:
 
         With no declared inputs the guard returns [] either way.
         """
-        src = Path(os.path.join(_REPO, "src", "04_acs_data_load.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(_REPO, "src", "preprocessing", "04_acs_data_load.py")).read_text(encoding="utf-8")
         assert "core_io.assert_inputs_not_stale(_inputs, _base, force," in src
         assert "_stale: list = []" not in src
         for force in (False, True):

@@ -16,6 +16,7 @@ the H3 summary and is skipped when they are absent or when the summary's
 DII estimand is not the building deductible change.
 """
 
+import helpers  # noqa: E402
 import importlib.util
 import os
 import sys
@@ -32,7 +33,7 @@ sys.path[:0] = [SRC, ROOT]
 
 def _load(filename: str, alias: str):
     """Load a stage module from src/ under an alias."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(SRC, filename))
+    spec = importlib.util.spec_from_file_location(alias, helpers.src_file(filename))
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     sys.modules[alias] = mod

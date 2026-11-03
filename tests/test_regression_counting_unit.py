@@ -21,6 +21,7 @@ without them.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import importlib.util
 import json
 import os
@@ -64,7 +65,7 @@ def core_vintage_categories() -> tuple[str, ...]:
         09b's VINTAGE_CATEGORIES.
     """
     spec = importlib.util.spec_from_file_location(
-        "sq1_rob_regression", os.path.join(SRC_DIR, "09b_SQ1_robustness.py"))
+        "sq1_rob_regression", os.path.join(SRC_DIR, "analysis", "09b_SQ1_robustness.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)                                # type: ignore[union-attr]
     return tuple(mod.VINTAGE_CATEGORIES)
@@ -180,7 +181,7 @@ WINDOW_RECORDS_LAST_MEASURED: dict[int, int] = {2023: 5_192_648, 2024: 5_049_451
 requires_nfip = pytest.mark.skipif(
     not os.path.exists(NFIP_ANALYSIS),
     reason=("data/processed/nfip_sfh_analysis.parquet is absent — run "
-            "src/03_nfip_filters_applied.py first"))
+            "src/preprocessing/03_nfip_filters_applied.py first"))
 
 requires_baseline = pytest.mark.skipif(
     not os.path.exists(os.path.join(BASELINE_DIR, "BASELINE_MANIFEST.json")),
@@ -236,7 +237,7 @@ def load_match_module(
     try:
         spec = importlib.util.spec_from_file_location(
             f"_match_{mode}_{month_day}_{exclude_cancelled}",
-            os.path.join(SRC_DIR, "07_acs_nfip_match.py"))
+            os.path.join(SRC_DIR, "preprocessing", "07_acs_nfip_match.py"))
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)                      # type: ignore[union-attr]
     finally:
@@ -290,10 +291,10 @@ def build_isolated_root(
     str
         `root`.
     """
-    os.makedirs(os.path.join(root, "src"), exist_ok=True)
-    for name in os.listdir(SRC_DIR):
-        if name.endswith(".py"):
-            shutil.copyfile(os.path.join(SRC_DIR, name), os.path.join(root, "src", name))
+    for path in helpers.src_files():
+        rel = os.path.relpath(path, REPO_ROOT)
+        os.makedirs(os.path.join(root, os.path.dirname(rel)), exist_ok=True)
+        shutil.copyfile(path, os.path.join(root, rel))
 
     with open(os.path.join(REPO_ROOT, "config.py"), encoding="utf-8") as fh:
         config_text = fh.read()
@@ -335,7 +336,7 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
         # 09d, 09e): the temporary root is not a git checkout, and the run
         # produces no thesis artefact. Without the flag the clean-tree check
         # would still pass, because outside git the tree state is unknown.
-        cmd = [sys.executable, os.path.join("src", script)]
+        cmd = [sys.executable, os.path.relpath(helpers.src_file(script), REPO_ROOT)]
         if script.startswith(("07_", "09_", "09b_", "09d_", "09e_")):
             cmd.append("--allow-dirty")
         proc = subprocess.run(

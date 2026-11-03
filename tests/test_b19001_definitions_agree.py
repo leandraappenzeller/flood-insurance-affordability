@@ -22,6 +22,7 @@ closes it at B19001_OPEN_TOP_CLOSE and C follows that closure.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import ast
 import importlib.util
 import math
@@ -89,7 +90,7 @@ def _assigned(tree: ast.Module, name: str) -> list[ast.expr]:
 
 def _load_stage(filename: str, alias: str):
     """Load a stage module from src/ by file path."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
+    spec = importlib.util.spec_from_file_location(alias, helpers.src_file(filename))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -105,14 +106,14 @@ def _place_a():
 def _place_b_and_c():
     """Read places B and C from 07_acs_nfip_match.py."""
     match = _load_stage("07_acs_nfip_match.py", "_b19001_guard_match")
-    values = _assigned(_tree("src/07_acs_nfip_match.py"), "B19001_COLS")
+    values = _assigned(_tree("src/preprocessing/07_acs_nfip_match.py"), "B19001_COLS")
     assert len(values) == 1, "07 must define B19001_COLS exactly once"
     return list(match.B19001_COLS), match.interpolate_median_from_b19001
 
 
 def _place_d() -> list[str]:
     """Read place D, the BIN_COLS constant of 05_acs_quality_check.py."""
-    values = _assigned(_tree("src/05_acs_quality_check.py"), "BIN_COLS")
+    values = _assigned(_tree("src/preprocessing/05_acs_quality_check.py"), "BIN_COLS")
     assert len(values) == 1, "05 must define BIN_COLS exactly once"
     return list(_load_stage("05_acs_quality_check.py", "_b19001_guard_quality").BIN_COLS)
 

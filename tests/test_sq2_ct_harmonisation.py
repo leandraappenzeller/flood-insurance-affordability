@@ -50,7 +50,7 @@ needs_census = pytest.mark.skipif(
 
 def _load_threshold():
     """Load 10_SQ2_threshold.py as a module."""
-    path = os.path.join(_SRC, "10_SQ2_threshold.py")
+    path = os.path.join(_SRC, "analysis", "10_SQ2_threshold.py")
     spec = importlib.util.spec_from_file_location("_sq2_thr_ct_test", path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["_sq2_thr_ct_test"] = mod

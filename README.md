@@ -43,7 +43,7 @@ mainly in five stages: `09_SQ1_national.py` (SQ1), `10_SQ2_threshold.py` and
 | `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram), `docs/raw_inputs_provenance.md` (the provenance register of the raw inputs) and `docs/evidence/` (dated measurement records cited by the registers). |
 | `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked: together about 6 GB, all from public sources. `data/reference/` holds small tracked reference tables, among them the CPI-U annual averages for 1994 and 2009-2025 (`cpi_u_reference.csv`). `data/README.md` states what may live where. |
 | `output/tables/` | Every citable result table, tracked. Six folders: `sq1/`, `sq2/`, `sq3/`, `stability/`, `pipeline/`, `provenance/`. |
-| `output/figures/` | Rendered figures, not tracked. The code draws the 22 figures of the thesis that are not drawn by hand (Figure C2 is), plus three that are not in the thesis (two of `FIAR_mean` against income and the stability forest): `13_figures.py` (15) in `data/`, `sq1/` and `sq2/`; `11_SQ3_equity.py` (2), `11b` (1) and `11c` (2) in `sq3/`; `12_stability.py` (1) in `stability/`; `sq2_segmented.py` (1) in `sq2/`; stage 15 (2) and `scripts/stakeholder_map.py` (1) in `diagnostics/`. Section 9 maps every thesis figure to its file. |
+| `output/figures/` | Rendered figures, not tracked. The code draws the 22 figures of the thesis that are not drawn by hand (Figure C2 is), plus three that are not in the thesis (two of `FIAR_mean` against income and the stability forest): `13_figures.py` (15) in `data/`, `sq1/` and `sq2/`; `11_SQ3_equity.py` (2), `11b` (1) and `11c` (2) in `sq3/`; `12_stability.py` (1) in `stability/`; `sq2_segmented.py` (1) in `sq2/`; stage 15 (2) and `src/figures/stakeholder_map.py` (1) in `diagnostics/`. Section 9 maps every thesis figure to its file. |
 | `output/logs/` | Run logs, not tracked. |
 | `pairs/2024_2025/` | The pass tree (section 4): its own `data/processed`, `output/tables`, `output/logs` and `output/figures`; not tracked except the pass tables. |
 | `hansen/` | Bruce Hansen's R replication code for threshold estimation and the Durlauf-Johnson data set, used to validate the SQ2 estimator. |
@@ -108,7 +108,7 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 | `10d_SQ2_regime_coefficients.py` | `threshold_h3_summary.csv` and 10's inputs | `output/tables/sq2/primary/threshold_h3_regime_coefficients.csv`, `threshold_h3_control_means.csv` | 2 s |
 | `10e_SQ2_slopes.py` | 10's summary, HLS set and grid, per-cell files | `output/tables/sq2/primary/threshold_h3_slopes_*` | 186 s |
 | `sq2_segmented.py` | 10's per-cell panels and profiles, `threshold_h3_summary.csv` | `output/tables/sq2/robustness/sq2_segmented_breakpoints.csv`; figure `output/figures/sq2/sq2r_segmented_vs_hansen.png` (sha256 in its manifest) | 111 s |
-| `scripts/sq2_h2a_breadth.py` | 10's CER panel, 10b's H2 year-change table | `output/tables/sq2/diagnostics/h2a_breadth/` (Appendix E, both windows) | 1 s |
+| `src/analysis/sq2_h2a_breadth.py` | 10's CER panel, 10b's H2 year-change table | `output/tables/sq2/diagnostics/h2a_breadth/` (Appendix E, both windows) | 1 s |
 | `sq2_build_durlauf_johnson.py` | `hansen/dur_john.dat` | `data/reference/dur_john_python.csv` | |
 | `sq2_validate_hansen.py` (`--mode final`) | `data/reference/dur_john_python.csv`, `hansen/dur_john.dat` | `output/tables/sq2/diagnostics/hansen_replication/` (`--emit legacy`, the default) or `hansen_validation/` (`--emit validation`) | 3 s / 2 s |
 | `sq2_hls_mc.py` | `docs/sq2_hls_grid_bootstrap_algorithm.md` | `output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv` (archived method evidence) | 9,916 s |
@@ -177,32 +177,32 @@ stops at a prompt). Run every stage from the repository root.
   a file whose only difference is CRLF in the working copy against LF in the
   index shows as modified in `git status` without any content change, and the
   guard would otherwise stop on it.
-- *Order is the data flow.* `scripts/sq2_h2a_breadth.py` reads 10's panel and
+- *Order is the data flow.* `src/analysis/sq2_h2a_breadth.py` reads 10's panel and
   10b's table and runs after 10b. 15 reads 03's analysis file and runs after
   03.
 
 **(a) Primary run.**
 
-1. `python src/00_nfip_data_load.py`, `python src/03_nfip_filters_applied.py`
+1. `python src/preprocessing/00_nfip_data_load.py`, `python src/preprocessing/03_nfip_filters_applied.py`
    (01 and 02 print evidence only).
 2. ACS, only when the tables are to be re-pulled: 04, 04b (Census API, about
-   50 minutes together); then `python src/06_acs_filters_applied.py` (05 prints
+   50 minutes together); then `python src/preprocessing/06_acs_filters_applied.py` (05 prints
    checks only).
-3. `python src/07_acs_nfip_match.py`, `python src/08_NRI.py`.
-4. SQ1: `python src/09_SQ1_national.py --income-basis B19013`, then
-   `--income-basis B25119_owner`; `python src/09b_SQ1_robustness.py` with the
+3. `python src/preprocessing/07_acs_nfip_match.py`, `python src/preprocessing/08_NRI.py`.
+4. SQ1: `python src/analysis/09_SQ1_national.py --income-basis B19013`, then
+   `--income-basis B25119_owner`; `python src/analysis/09b_SQ1_robustness.py` with the
    same two flags.
-5. `python src/07b_tract_units.py`; then 09d (B19013 only), 09e and 09f.
-6. SQ2: `python src/10_SQ2_indicators.py`, `python src/sq2_hls.py`,
-   `python src/10_SQ2_threshold.py --mode final`, then 10b, 10d, 10e and
-   `python src/sq2_segmented.py`; then `python scripts/sq2_h2a_breadth.py`.
-7. SQ3: 11, 11b, 11c; then `python src/12_stability.py` (the stability of the
+5. `python src/preprocessing/07b_tract_units.py`; then 09d (B19013 only), 09e and 09f.
+6. SQ2: `python src/analysis/10_SQ2_indicators.py`, `python src/analysis/sq2_hls.py`,
+   `python src/analysis/10_SQ2_threshold.py --mode final`, then 10b, 10d, 10e and
+   `python src/analysis/sq2_segmented.py`; then `python src/analysis/sq2_h2a_breadth.py`.
+7. SQ3: 11, 11b, 11c; then `python src/analysis/12_stability.py` (the stability of the
    main results across counties and States; it reads the tables of 09 to 11).
-8. `python src/13_figures.py --force` (here `--force` overwrites existing
+8. `python src/figures/13_figures.py --force` (here `--force` overwrites existing
    figures).
-9. After the chain: `python src/sq2_validate_hansen.py --mode final` (and
-   `--emit validation`), `python src/15_nfip_long_run_policy_count.py --offline
-   --api-all-years` (any time after 03) and `python scripts/stakeholder_map.py`.
+9. After the chain: `python src/validation/sq2_validate_hansen.py --mode final` (and
+   `--emit validation`), `python src/analysis/15_nfip_long_run_policy_count.py --offline
+   --api-all-years` (any time after 03) and `python src/figures/stakeholder_map.py`.
    The simulations of Appendix E.6 (`sq2_hls_mc.py`, `sq2_hls_diagnostics.py`)
    take hours and are re-run only when the estimator changes.
 
@@ -219,7 +219,7 @@ its commit:
 1. 00, 03.
 2. 07b.
 3. 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold `--mode final`, 10b, 10d, 10e,
-   sq2_segmented, `scripts/sq2_h2a_breadth.py`.
+   sq2_segmented, `src/analysis/sq2_h2a_breadth.py`.
 4. 11 (H5 only).
 5. 13 `--force`.
 
@@ -403,13 +403,13 @@ are left as they are on purpose:
   from a file with `--cleanup=verbatim`.
 - Figures are not tracked. `13_figures.py` records the sha256 of every figure
   it draws in `output/tables/provenance/figures_manifest.json`; 11, 11b, 11c,
-  15, `sq2_segmented.py` and `scripts/stakeholder_map.py` record theirs in their
+  15, `sq2_segmented.py` and `src/figures/stakeholder_map.py` record theirs in their
   own manifests.
 - Figures are drawn at the text width of the thesis, 16 cm
   (`labels.print_size`; 300 dpi, the tract maps 600), so the `STYLE_*` sizes are
   the text sizes in print. The stakeholder map (Figure 1) is the exception: its
   boxes are laid out on a 13-inch canvas.
-- `src/labels.py` is the single source of labels: every axis label, legend
+- `src/lib/labels.py` is the single source of labels: every axis label, legend
   entry, title, footnote, verdict sentence and `*_label` column reads its
   wording from it; a stage never types a label of its own.
 - The change indicators are signed so that + is adverse for every one: CER
@@ -426,7 +426,7 @@ drawn by hand and has no file here.
 
 | Thesis | File | Drawn by |
 |---|---|---|
-| Figure 1 | `diagnostics/nfip_stakeholder_map.png` | `scripts/stakeholder_map.py` |
+| Figure 1 | `diagnostics/nfip_stakeholder_map.png` | `src/figures/stakeholder_map.py` |
 | Figure 2 | `diagnostics/nfip_policies_in_force_1978_2025.png` | 15 |
 | Figure 3 | `diagnostics/nfip_sfh_median_premium_2009_2025.png` | 15 |
 | Figure 4 | `sq3/sq3_map_presence_universe_2024.png` | 11b |

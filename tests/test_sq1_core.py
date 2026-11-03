@@ -48,7 +48,7 @@ def _load(filename: str, alias: str):
     Stage names start with a digit, so a plain import does not work.
     """
     import importlib.util
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
+    spec = importlib.util.spec_from_file_location(alias, helpers.src_file(filename))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -56,7 +56,7 @@ def _load(filename: str, alias: str):
 
 def _source(filename: str) -> str:
     """Return the source text of a file under src/."""
-    return open(os.path.join(_SRC, filename), encoding="utf-8").read()
+    return open(helpers.src_file(filename), encoding="utf-8").read()
 
 
 def _has_primary_outputs() -> bool:
@@ -66,7 +66,7 @@ def _has_primary_outputs() -> bool:
 
 needs_outputs = pytest.mark.skipif(
     not _has_primary_outputs(),
-    reason="requires a completed `python src/09_SQ1_national.py` run")
+    reason="requires a completed `python src/analysis/09_SQ1_national.py` run")
 
 
 # =============================================================
@@ -1579,7 +1579,7 @@ class TestProducerGuardWiring:
         monkeypatch.setattr(mod, "load_basis_year", sentinel)
         with pytest.raises(_Sentinel):
             mod.main()
-        base = os.path.dirname(os.path.dirname(os.path.abspath(mod.__file__)))
+        base = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(mod.__file__))))
         expected = mod.producer_manifests(base)
         assert [(a[0], a[1], a[2], a[3], a[4]) for a, _ in calls] == [
             (path, script, base, False, "09e_income_basis_comparison.py")

@@ -19,6 +19,7 @@ later by copying an old one.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import glob
 import importlib.util
 import os
@@ -69,7 +70,7 @@ class TestUnsetIsIdentity:
         """Check that no module holds a RUN_ROOT other than the checkout."""
         root = core_io.repo_root()
         checked = 0
-        for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
+        for path in sorted(glob.glob(os.path.join(SRC, "*", "*.py"))):
             text = Path(path).read_text(encoding="utf-8")
             if "RUN_ROOT" not in text:
                 continue
@@ -109,9 +110,9 @@ def test_no_base_dir_left_in_a_rerooted_path():
     """
     offenders = []
     pat = re.compile(r'os\.path\.join\(\s*(?:\n\s*)?BASE_DIR\s*,\s*(?:\n\s*)?' + REROOTED)
-    for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
-        if os.path.basename(path) == "core_io.py":
-            continue                       # defines the mechanism
+    for path in sorted(glob.glob(os.path.join(SRC, "*", "*.py"))):
+        if os.path.basename(path) in ("core_io.py", "stakeholder_map.py"):
+            continue    # core_io defines the mechanism; Figure 1 is primary-only
         text = Path(path).read_text(encoding="utf-8")
         for m in pat.finditer(text):
             line = text[:m.start()].count("\n") + 1
@@ -155,8 +156,8 @@ class TestPassCannotWritePrimaryTree:
     def test_shared_trees_do_not_move(self, monkeypatch):
         """Check that data/raw, data/reference and output/figures stay shared."""
         monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
-        assert core_io.repo_root() == os.path.dirname(
-            os.path.dirname(os.path.abspath(core_io.__file__)))
+        assert core_io.repo_root() == os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(core_io.__file__))))
         for tree in (("data", "raw"), ("data", "reference"),
                      ("output", "figures")):
             assert tree not in core_io.REROOTED_TREES
@@ -265,13 +266,13 @@ class TestPrimaryOnlyStages:
 
     def test_every_listed_stage_exists(self):
         for name in core_io.PRIMARY_ONLY_STAGES:
-            assert os.path.exists(os.path.join(SRC, f"{name}.py")), name
+            assert os.path.exists(helpers.src_file(f"{name}.py")), name
 
     def test_every_listed_stage_calls_the_guard(self):
         """Check that each listed stage calls the guard."""
         missing = []
         for name in core_io.PRIMARY_ONLY_STAGES:
-            text = Path(os.path.join(SRC, f"{name}.py")).read_text(encoding="utf-8")
+            text = Path(helpers.src_file(f"{name}.py")).read_text(encoding="utf-8")
             if f'core_io.require_primary_run("{name}")' not in text:
                 missing.append(name)
         assert missing == [], f"stages not calling the guard: {missing}"
@@ -397,7 +398,7 @@ ALLOW_REUSE_CALL_SITES: dict[str, str] = {
 def _load_acs_registry():
     """Load 04_acs_data_load.py, which holds the ACS vintage registry."""
     spec = importlib.util.spec_from_file_location(
-        "_acs_registry_for_test", os.path.join(SRC, "04_acs_data_load.py"))
+        "_acs_registry_for_test", os.path.join(SRC, "preprocessing", "04_acs_data_load.py"))
     mod = importlib.util.module_from_spec(spec)
     sys.modules["_acs_registry_for_test"] = mod
     spec.loader.exec_module(mod)
@@ -407,7 +408,7 @@ def _load_acs_registry():
 def test_no_call_site_requests_a_reused_vintage():
     offenders = []
     pat = re.compile(r"allow_reuse\s*=\s*True")
-    for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
+    for path in sorted(glob.glob(os.path.join(SRC, "*", "*.py"))):
         name = os.path.basename(path)
         if name == "04_acs_data_load.py":
             continue          # the definition's own signature and docstring
@@ -481,7 +482,7 @@ def test_stage_04_does_not_download_a_reuse_year():
 def _load_threshold():
     """Load 10_SQ2_threshold.py as a module."""
     spec = importlib.util.spec_from_file_location(
-        "_threshold_for_test", os.path.join(SRC, "10_SQ2_threshold.py"))
+        "_threshold_for_test", os.path.join(SRC, "analysis", "10_SQ2_threshold.py"))
     mod = importlib.util.module_from_spec(spec)
     sys.modules["_threshold_for_test"] = mod
     spec.loader.exec_module(mod)
@@ -613,7 +614,7 @@ class TestSq1PrimaryYearIsPinned:
 
     @staticmethod
     def _primary_year(path: str) -> int:
-        src = Path(os.path.join(SRC, path)).read_text(encoding="utf-8")
+        src = Path(helpers.src_file(path)).read_text(encoding="utf-8")
         m = re.search(r"^PRIMARY_YEAR: int = (\d+)$", src, re.M)
         assert m, f"{path}: PRIMARY_YEAR is not a pinned literal"
         return int(m.group(1))
@@ -622,7 +623,7 @@ class TestSq1PrimaryYearIsPinned:
                                        "09b_SQ1_robustness.py",
                                        "09d_benchmark_appendix.py"])
     def test_it_is_a_literal_not_max_years(self, stage):
-        src = Path(os.path.join(SRC, stage)).read_text(encoding="utf-8")
+        src = Path(helpers.src_file(stage)).read_text(encoding="utf-8")
         assert "PRIMARY_YEAR: int = max(YEARS)" not in src, (
             f"{stage} still derives PRIMARY_YEAR from YEARS; a [2024, 2025] "
             f"pass would re-point H1 to 2025 — a different hypothesis under the "
@@ -635,7 +636,7 @@ class TestSq1PrimaryYearIsPinned:
         Under the primary run a config change then stops the stage with a
         message instead of a silent mismatch.
         """
-        src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(SRC, "analysis", "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "_ctx.is_primary and PRIMARY_YEAR not in YEARS" in src
 
     def test_2024_is_in_the_primary_pair(self):
@@ -650,7 +651,7 @@ class TestStage03AttritionReconciles:
     """
 
     def test_the_reconciliation_assertion_exists_in_the_stage(self):
-        src = Path(os.path.join(SRC, "03_nfip_filters_applied.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(SRC, "preprocessing", "03_nfip_filters_applied.py")).read_text(encoding="utf-8")
         assert "does not reconcile with the applied filter" in src
         assert "raise AssertionError" in src
 
@@ -726,7 +727,7 @@ class TestSq1RefusesAnInvalidLevelYear:
     """
 
     def test_the_refusal_is_in_the_loader(self):
-        src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(SRC, "analysis", "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "fiar_level_valid" in src
         assert "refusing to compute a level statistic" in src
 
@@ -735,12 +736,12 @@ class TestSq1RefusesAnInvalidLevelYear:
 
         09 may load only 07 by path, so the flag travels in the file.
         """
-        src = Path(os.path.join(SRC, "09_SQ1_national.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(SRC, "analysis", "09_SQ1_national.py")).read_text(encoding="utf-8")
         assert "load_sibling(\"04_acs_data_load.py\"" not in src
         assert 'df["fiar_level_valid"]' in src
 
     def test_stage_07_writes_the_flag_that_09_reads(self):
-        src = Path(os.path.join(SRC, "07_acs_nfip_match.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(SRC, "preprocessing", "07_acs_nfip_match.py")).read_text(encoding="utf-8")
         assert 'df_matched["fiar_level_valid"]' in src
         assert '"fiar_level_valid": _acs.acs_level_is_valid(year)' in src
 
@@ -749,13 +750,13 @@ class TestSq1RefusesAnInvalidLevelYear:
 # 10. THE 2024->2025 CHANGE CHAIN WRITES UNDER RUN_ROOT
 # =============================================================
 # 00 -> 03 -> 07b -> 10_SQ2_indicators -> sq2_hls -> 10_SQ2_threshold -> 10b
-# -> 10d -> 10e -> sq2_segmented -> scripts/sq2_h2a_breadth.py -> 11 (H5) -> 13
+# -> 10d -> 10e -> sq2_segmented -> src/analysis/sq2_h2a_breadth.py -> 11 (H5) -> 13
 # run in the pass (README.md). Each check below pins a site that builds a pass
 # output or reads from RUN_ROOT. The checks read source text, like section 2.
 
 def _src(name: str) -> str:
     """Return the source text of a module under src/."""
-    return open(os.path.join(SRC, name), encoding="utf-8").read()
+    return open(helpers.src_file(name), encoding="utf-8").read()
 
 
 class TestPassChainRoots:
@@ -812,7 +813,7 @@ class TestStageNineRefusesAPass:
     def test_09_raises_before_reading(self, monkeypatch):
         monkeypatch.setenv("FIA_PAIR", "2024_2025")
         spec = importlib.util.spec_from_file_location(
-            "_sq1_national_pass_guard", os.path.join(SRC, "09_SQ1_national.py"))
+            "_sq1_national_pass_guard", os.path.join(SRC, "analysis", "09_SQ1_national.py"))
         mod = importlib.util.module_from_spec(spec)
         sys.modules["_sq1_national_pass_guard"] = mod
         spec.loader.exec_module(mod)

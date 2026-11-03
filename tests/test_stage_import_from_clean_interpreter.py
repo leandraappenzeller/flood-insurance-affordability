@@ -18,6 +18,7 @@ The second test needs config and is skipped without a personal config.py.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import os
 import subprocess
 import sys
@@ -52,7 +53,7 @@ def test_stage_imports_without_pythonpath_help(stage: str, tmp_path) -> None:
     env = {k: v for k, v in os.environ.items()
            if k not in ("PYTHONPATH", "FIA_PAIR", "FIA_UNIVERSE")}
     r = subprocess.run(
-        [sys.executable, "-I", "-c", _PROBE, os.path.join(_SRC, stage)],
+        [sys.executable, "-I", "-c", _PROBE, helpers.src_file(stage)],
         cwd=str(tmp_path), env=env, capture_output=True, text=True, timeout=300, check=False)
     assert r.returncode == 0, (
         f"{stage} cannot be imported from a clean interpreter:\n{r.stderr[-2000:]}\n"
@@ -60,7 +61,7 @@ def test_stage_imports_without_pythonpath_help(stage: str, tmp_path) -> None:
         "before its imports.")
 
 
-# Runs in the child with the repo root as cwd, as `python src\11_SQ3_equity.py`
+# Runs in the child with the repo root as cwd, as `python src/analysis/11_SQ3_equity.py`
 # is run: sys.path[0] is src/ and nothing else of the repo is on the path. It
 # stops after stage_inputs: main() is never called, so no stage executes here.
 _STAGE_INPUTS_PROBE = r"""
@@ -88,7 +89,7 @@ def test_11_gets_past_stage_inputs_from_the_repo_root() -> None:
            if k not in ("PYTHONPATH", "FIA_PAIR", "FIA_UNIVERSE")}
     r = subprocess.run(
         [sys.executable, "-I", "-c", _STAGE_INPUTS_PROBE,
-         os.path.join(_SRC, "11_SQ3_equity.py")],
+         os.path.join(_SRC, "analysis", "11_SQ3_equity.py")],
         cwd=_REPO, env=env, capture_output=True, text=True, timeout=300, check=False)
     assert r.returncode == 0 and "STAGE_INPUTS_OK" in r.stdout, (
         f"11_SQ3_equity.py did not get past stage_inputs:\n{r.stderr[-2000:]}")

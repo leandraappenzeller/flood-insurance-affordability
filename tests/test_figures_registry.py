@@ -13,6 +13,7 @@ checks that cluster_mean_ci gives the CR1 standard error and needs two
 counties for one.
 """
 
+import helpers  # noqa: E402
 import ast
 import importlib.util
 import os
@@ -26,7 +27,7 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
-FIG_PATH = os.path.join(SRC, "13_figures.py")
+FIG_PATH = os.path.join(SRC, "figures", "13_figures.py")
 sys.path[:0] = [SRC, ROOT]
 
 import core_geo  # noqa: E402
@@ -83,7 +84,7 @@ def test_every_input_is_tracked_or_has_a_producer(fig):
                                      text=True, check=True).stdout.splitlines())
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("git unavailable")
-    scripts = set(os.listdir(SRC))
+    scripts = {os.path.basename(p) for p in helpers.src_files()}
     for f in fig.FIGURES:
         assert f.inputs, f.stem
         for inp in f.inputs.values():

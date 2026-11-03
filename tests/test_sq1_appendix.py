@@ -74,14 +74,14 @@ def _run_09d(output_dir):
     artefact.
     """
     return subprocess.run(
-        [sys.executable, os.path.join(_SRC, "09d_benchmark_appendix.py"),
+        [sys.executable, os.path.join(_SRC, "analysis", "09d_benchmark_appendix.py"),
          "--allow-dirty", "--output-dir", str(output_dir)],
         cwd=_ROOT, capture_output=True, text=True, timeout=900, check=False)
 
 
 needs_appendix = pytest.mark.skipif(
     not os.path.exists(A05),
-    reason="requires a completed `python src/09d_benchmark_appendix.py` run")
+    reason="requires a completed `python src/analysis/09d_benchmark_appendix.py` run")
 
 needs_tracts = pytest.mark.skipif(
     not os.path.exists(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet")),

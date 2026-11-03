@@ -40,7 +40,7 @@ def fig():
         The loaded 13_figures module.
     """
     spec = importlib.util.spec_from_file_location(
-        "figures_benchmark_2020_probe", os.path.join(SRC, "13_figures.py"))
+        "figures_benchmark_2020_probe", os.path.join(SRC, "figures", "13_figures.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module._apply_style()

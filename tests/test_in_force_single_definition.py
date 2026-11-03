@@ -23,6 +23,7 @@ would see it only after the script had run and its results were out.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import os
 import re
 
@@ -127,13 +128,13 @@ MAY_STATE_THE_WINDOW: dict[str, str] = {
 
 def _read(rel_path: str) -> str:
     """Return the text of a file under src/."""
-    with open(os.path.join(SRC_DIR, rel_path), encoding="utf-8") as fh:
+    with open(helpers.src_file(rel_path), encoding="utf-8") as fh:
         return fh.read()
 
 
 def _src_files() -> list[str]:
-    """Return the Python files directly under src/."""
-    return sorted(f for f in os.listdir(SRC_DIR) if f.endswith(".py"))
+    """Return the names of the Python files under src/<folder>/."""
+    return sorted(os.path.basename(p) for p in helpers.src_files())
 
 
 def _hits(text: str) -> list[tuple[int, str]]:
@@ -275,7 +276,7 @@ def test_only_07_and_the_exemption_call_the_predicate_directly() -> None:
 @pytest.mark.parametrize("name", sorted(DIRECT_CALLERS_WITHOUT_A_WRAPPER))
 def test_the_direct_caller_exemption_stays_needed(name: str) -> None:
     """Check that each exempted file still calls 07's predicate directly."""
-    assert os.path.exists(os.path.join(SRC_DIR, name)), (
+    assert os.path.exists(helpers.src_file(name)), (
         f"{name} is exempted from the direct-call sweep but does not exist. "
         f"Remove the entry.")
     assert DIRECT_07_CALL.search(_read(name)), (
@@ -309,7 +310,7 @@ def test_the_allowlist_stays_minimal(name: str) -> None:
 
     An unused exemption is a licence waiting for the next query to use.
     """
-    assert os.path.exists(os.path.join(SRC_DIR, name)), (
+    assert os.path.exists(helpers.src_file(name)), (
         f"{name} is on the window allowlist but does not exist. Remove the entry.")
     assert _hits(_read(name)), (
         f"{name} no longer states the window condition, so its allowlist entry — "

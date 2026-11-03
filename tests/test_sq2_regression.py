@@ -1348,7 +1348,7 @@ RETIRED = RETIRED + _retire(
 # LABELS FROM THE GLOSSARY
 # ===============================================================
 # Text only: the labels and constant sentences of 10_SQ2_threshold and 10b
-# come from src/labels.py. No number, row or column moves.
+# come from src/lib/labels.py. No number, row or column moves.
 _D2_2026_10: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/primary/threshold_h3_summary.csv",

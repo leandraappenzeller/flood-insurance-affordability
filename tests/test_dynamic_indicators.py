@@ -34,7 +34,7 @@ from conftest import make_policy
 # =============================================================
 
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    "src", "10_SQ2_indicators.py")
+                    "src", "analysis", "10_SQ2_indicators.py")
 _spec = importlib.util.spec_from_file_location("dyn_indicators", _SRC)
 assert _spec is not None and _spec.loader is not None
 dyn = importlib.util.module_from_spec(_spec)

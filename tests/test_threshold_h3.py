@@ -25,7 +25,7 @@ import pytest
 import helpers
 
 _MODULE_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_SQ2_threshold.py"
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "analysis", "10_SQ2_threshold.py"
 )
 _spec = importlib.util.spec_from_file_location("threshold_reg_h3", _MODULE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -702,7 +702,7 @@ def _load_robustness_module(alias: str):
     import importlib.util
     import os as _os
     path = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-                         "src", "10b_SQ2_robustness.py")
+                         "src", "analysis", "10b_SQ2_robustness.py")
     spec = importlib.util.spec_from_file_location(alias, path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -808,7 +808,7 @@ class TestH2OutputSchema:
         csv = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                            "output", "tables", "sq2", "robustness", "threshold_h2_year_change.csv")
         if not os.path.exists(csv):
-            pytest.skip("H2 table not built (run: python src/10b_SQ2_robustness.py --mode smoke)")
+            pytest.skip("H2 table not built (run: python src/analysis/10b_SQ2_robustness.py --mode smoke)")
         return pd.read_csv(csv)
 
     def test_columns_present(self) -> None:

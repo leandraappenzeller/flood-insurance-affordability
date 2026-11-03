@@ -14,6 +14,7 @@ and after; reads tracked output/ tables only.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import importlib.util
 import io
 import os
@@ -44,7 +45,7 @@ def _import_figures() -> tuple[object, str, set[str], set[str]]:
         sys.path.insert(0, REPO_ROOT)
 
     spec = importlib.util.spec_from_file_location(
-        "figures_import_probe", os.path.join(SRC_DIR, FIGURES_MODULE))
+        "figures_import_probe", helpers.src_file(FIGURES_MODULE))
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
 
@@ -100,7 +101,7 @@ def test_the_module_exposes_a_main_and_guards_it() -> None:
     module, _out, _before, _after = _import_figures()
     assert callable(getattr(module, "main", None)), (
         f"src/{FIGURES_MODULE} defines no callable main().")
-    with open(os.path.join(SRC_DIR, FIGURES_MODULE), encoding="utf-8") as fh:
+    with open(helpers.src_file(FIGURES_MODULE), encoding="utf-8") as fh:
         text = fh.read()
     assert 'if __name__ == "__main__":' in text, (
         f"src/{FIGURES_MODULE} has no __main__ guard, so running it as a script "

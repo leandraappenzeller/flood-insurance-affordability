@@ -1,6 +1,6 @@
 """Tests for the owner_sfh universe definition in nfip_universes.
 
-src/nfip_universes.py defines the owner-occupied SFH sample that the
+src/lib/nfip_universes.py defines the owner-occupied SFH sample that the
 stages filter on. The tests pin that owner_sfh is the primary universe and
 moves no filter, that the defining filters and building description codes
 are present, that the rule-set record names its decision, and that the

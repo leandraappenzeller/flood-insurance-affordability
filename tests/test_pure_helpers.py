@@ -25,7 +25,7 @@ sys.path.insert(0, _SRC)
 # Importing sq2_core runs nothing.
 import sq2_core as core
 
-_MOD_PATH = os.path.join(_SRC, "10_SQ2_indicators.py")
+_MOD_PATH = os.path.join(_SRC, "analysis", "10_SQ2_indicators.py")
 _spec = importlib.util.spec_from_file_location("sq2_indicators", _MOD_PATH)
 sq2 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sq2)

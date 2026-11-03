@@ -28,7 +28,7 @@ _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 _spec = importlib.util.spec_from_file_location("nri_stage",
-                                               os.path.join(_SRC, "08_NRI.py"))
+                                               os.path.join(_SRC, "preprocessing", "08_NRI.py"))
 assert _spec is not None and _spec.loader is not None
 nri = importlib.util.module_from_spec(_spec)
 sys.modules["nri_stage"] = nri

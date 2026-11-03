@@ -17,6 +17,7 @@ Synthetic data only.
 
 from __future__ import annotations
 
+import helpers  # noqa: E402
 import contextlib
 import importlib.util
 import inspect
@@ -33,7 +34,7 @@ sys.path.insert(0, _SRC)
 
 def _load(name: str, alias: str):
     """Import a stage module from src/ by file name under an alias."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, name))
+    spec = importlib.util.spec_from_file_location(alias, helpers.src_file(name))
     mod = importlib.util.module_from_spec(spec)
     sys.modules[alias] = mod
     spec.loader.exec_module(mod)

@@ -132,7 +132,7 @@ def _load(outcome: str) -> pd.DataFrame:
     path = _panel_path(outcome)
     if not os.path.exists(path):
         pytest.skip(f"{os.path.basename(path)} not built "
-                    "(run: python src/10_SQ2_threshold.py --mode final)")
+                    "(run: python src/analysis/10_SQ2_threshold.py --mode final)")
     df = pd.read_parquet(path)
     missing = [c for c in _PINNED_COLUMNS if c not in df.columns]
     assert not missing, (

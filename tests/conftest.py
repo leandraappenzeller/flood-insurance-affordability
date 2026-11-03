@@ -60,7 +60,7 @@ def _seed_digest_session() -> None:
     import importlib.util
     src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
     spec = importlib.util.spec_from_file_location("_conftest_core_io",
-                                                  os.path.join(src, "core_io.py"))
+                                                  os.path.join(src, "lib", "core_io.py"))
     core_io = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = core_io        # its dataclasses look themselves up there
     try:

@@ -38,7 +38,7 @@ SUMMARY_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
 COEF_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_regime_coefficients.csv")
 MEANS_PATH = os.path.join(SQ2_TABLE_DIR, "threshold_h3_control_means.csv")
 MANIFEST_PATH = os.path.join(SQ2_TABLE_DIR, "sq2_regime_coefficients_manifest.json")
-STAGE_PATH = os.path.join(SRC_DIR, "10d_SQ2_regime_coefficients.py")
+STAGE_PATH = os.path.join(SRC_DIR, "analysis", "10d_SQ2_regime_coefficients.py")
 
 KEY = ["threshold_variable", "outcome", "specification"]
 

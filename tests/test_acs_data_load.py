@@ -36,7 +36,7 @@ def acs():
         The stage module.
     """
     spec = importlib.util.spec_from_file_location(
-        "_acs_data_load_under_test", os.path.join(_SRC, "04_acs_data_load.py"))
+        "_acs_data_load_under_test", os.path.join(_SRC, "preprocessing", "04_acs_data_load.py"))
     m = importlib.util.module_from_spec(spec)
     sys.modules["_acs_data_load_under_test"] = m
     spec.loader.exec_module(m)

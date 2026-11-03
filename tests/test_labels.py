@@ -1,6 +1,6 @@
-"""Tests that the glossary in src/labels.py is complete.
+"""Tests that the glossary in src/lib/labels.py is complete.
 
-src/labels.py is the one source of every human-readable label. A key
+src/lib/labels.py is the one source of every human-readable label. A key
 without a label, a unit or a definition would put an empty string on an
 axis or into a *_label column, so every key must carry all three.
 

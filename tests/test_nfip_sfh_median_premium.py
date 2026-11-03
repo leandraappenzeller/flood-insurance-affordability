@@ -46,7 +46,7 @@ def mod():
         The loaded stage module.
     """
     spec = importlib.util.spec_from_file_location(
-        "_longrun_sfh_premium", os.path.join(_SRC, "15_nfip_long_run_policy_count.py"))
+        "_longrun_sfh_premium", os.path.join(_SRC, "analysis", "15_nfip_long_run_policy_count.py"))
     m = importlib.util.module_from_spec(spec)
     sys.modules["_longrun_sfh_premium"] = m
     spec.loader.exec_module(m)
@@ -136,7 +136,7 @@ def test_a_missing_cpi_year_stops_the_stage(mod, tmp_path):
     keep = pd.read_csv(src)
     keep[keep.year.isin([2016, 2024])].to_csv(
         os.path.join(ref, "cpi_u_reference.csv"), index=False)
-    with pytest.raises(SystemExit, match="cpi_u_fetch.py"):
+    with pytest.raises(SystemExit, match="cpi_u_reference.csv"):
         mod.load_sfh_cpi(str(tmp_path), [2016, 2017, 2024])
 
 

@@ -1,6 +1,6 @@
 """Tests for the NFIP stakeholder map and its two reference tables.
 
-scripts/stakeholder_map.py draws the map from a nodes and an edges table.
+src/figures/stakeholder_map.py draws the map from a nodes and an edges table.
 The tests check the tables (every edge joins two existing nodes, every
 node is joined, every edge names its chapter section and citation) and
 the drawing: the edge colours and node fills, the caption footnote, the
@@ -12,7 +12,7 @@ Notes
 Reads data/reference/stakeholder_map_nodes.csv and
 stakeholder_map_edges.csv. The last test also reads the committed
 output/tables/provenance/stakeholder_map_manifest.json. It is skipped
-while the manifest is not committed (run scripts/stakeholder_map.py), and
+while the manifest is not committed (run src/figures/stakeholder_map.py), and
 on a platform or matplotlib version other than the one the manifest
 records, because the byte hash of a render depends on both.
 """
@@ -30,7 +30,7 @@ import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _spec = importlib.util.spec_from_file_location(
-    "stakeholder_map", os.path.join(REPO, "scripts", "stakeholder_map.py"))
+    "stakeholder_map", os.path.join(REPO, "src", "figures", "stakeholder_map.py"))
 sm = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sm)
 
@@ -251,7 +251,7 @@ def test_committed_manifest_hashes_the_current_render(tmp_path):
                              text=True, cwd=REPO, check=False).stdout.strip()
     if not tracked:
         pytest.skip("stakeholder_map_manifest.json is not committed "
-                    "(run scripts/stakeholder_map.py)")
+                    "(run src/figures/stakeholder_map.py)")
     with open(os.path.join(REPO, MANIFEST_REL), encoding="utf-8") as fh:
         m = json.load(fh)
     env = m.get("environment", {})

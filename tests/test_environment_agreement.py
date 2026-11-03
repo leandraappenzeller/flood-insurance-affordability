@@ -108,7 +108,7 @@ def _naming_scripts(manifest_path: str) -> list[str]:
     # The whole file name, not a tail of a longer one.
     pattern = re.compile(rf"(?<![\w.-]){re.escape(name)}")
     hits = {rel for rel, text in texts.items() if pattern.search(text)}
-    core = "src/core_io.py"
+    core = "src/lib/core_io.py"
     if core in hits:
         consts = re.findall(rf'^(\w+)\s*(?::[^=\n]*)?=\s*"{re.escape(name)}"',
                             texts[core], re.M)

@@ -15,6 +15,7 @@ module imports them with `import helpers`.
 from __future__ import annotations
 
 import importlib.util
+import glob
 import json
 import os
 from collections.abc import Iterable
@@ -25,11 +26,24 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "src")
 
 
+def src_file(name: str) -> str:
+    """Return the path of a file under src/<folder>/ by its file name."""
+    hits = glob.glob(os.path.join(SRC, "*", name))
+    if len(hits) != 1:
+        raise FileNotFoundError(f"{name}: {len(hits)} matches under {SRC}/*/")
+    return hits[0]
+
+
+def src_files() -> list[str]:
+    """Return every .py file under src/<folder>/, sorted."""
+    return sorted(glob.glob(os.path.join(SRC, "*", "*.py")))
+
+
 # =============================================================
 # STAGE LOADER
 # =============================================================
 
-def load_stage(filename: str, alias: str, directory: str = SRC):
+def load_stage(filename: str, alias: str, directory: str | None = None):
     """Import a module by file path.
 
     Numbered src/ modules need this because their names start with a digit.
@@ -40,15 +54,17 @@ def load_stage(filename: str, alias: str, directory: str = SRC):
         File name of the module, e.g. "09b_SQ1_robustness.py".
     alias : str
         Module name to import it under.
-    directory : str, default SRC
-        Directory that holds the file, e.g. scripts/.
+    directory : str or None, optional
+        Directory that holds the file, e.g. scripts/; None finds the file
+        in its src/ folder.
 
     Returns
     -------
     module
         The executed module.
     """
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(directory, filename))
+    path = src_file(filename) if directory is None else os.path.join(directory, filename)
+    spec = importlib.util.spec_from_file_location(alias, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
