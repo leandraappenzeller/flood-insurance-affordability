@@ -105,7 +105,7 @@ def _fake_estimate(calls: list):
               "DII_combined": 5.0}
 
     def estimate(tr_, df, outcome_col, q_col, mrf, n_boot, seed, fixed_tau=None,
-                 control_cols=None, legacy_trim=None):
+                 control_cols=None, legacy_trim=None, cer_floor=None):
         calls.append(outcome_col)
         v = values[outcome_col] + (0.5 if fixed_tau is not None else 0.0)
         return {
@@ -143,6 +143,20 @@ def battery(monkeypatch):
 
 
 class TestRobustnessBattery:
+
+    def test_cer_no_floor_variant_runs_cer_only_on_its_own_frame(self, monkeypatch) -> None:
+        seen: list = []
+        fake = _fake_estimate([])
+
+        def estimate(*args, **kwargs):
+            seen.append((args[2], kwargs.get("cer_floor")))
+            return fake(*args, **kwargs)
+        monkeypatch.setattr(rob, "_variant_estimate", estimate)
+        frame = rob.run_robustness(tr, pd.DataFrame(), n_boot=9, seed=1,
+                                   df_no_floor=pd.DataFrame())
+        rows = frame[frame["variant"] == rob.CER_NO_FLOOR_VARIANT]
+        assert list(rows["outcome"]) == ["CER"]
+        assert ("CER", tr.CER_NO_FLOOR) in seen
 
     def test_combined_deductible_is_dii_only(self, battery) -> None:
         frame, _ = battery
@@ -222,6 +236,23 @@ class TestH2CombinedRow:
         h2 = rob.h2_year_change(self._tr_stub(), self._panel(), "q", 99, 3, "final")
         assert list(h2["outcome"]) == ["CER", "CDI", "DII", "CTU", "DII_combined"]
         assert list(h2["role"]) == ["confirmatory"] * 3 + ["descriptive", "robustness"]
+
+    def test_the_cer_no_floor_row_is_a_labelled_robustness_row(self) -> None:
+        # Decision 2026-11-03: the sensitivity row reads CER from its own
+        # frame under its own label, so the confirmatory CER row stays unique.
+        stub = self._tr_stub()
+        floors: list = []
+
+        def prepare(df, outcome, q_col, cer_floor=None):
+            floors.append(cer_floor)
+            return df[np.isfinite(df[outcome].to_numpy(dtype=float))].copy(), {}
+        stub.prepare_outcome_sample = prepare
+        stub.CER_NO_FLOOR = 1
+        h2 = rob.h2_year_change(stub, self._panel(), "q", 99, 3, "final", self._panel())
+        assert list(h2["outcome"]).count("CER") == 1
+        row = h2[h2["outcome"] == rob.H2_CER_NO_FLOOR].iloc[0]
+        assert row["role"] == "robustness"
+        assert floors[-1] == 1
 
     def test_the_robustness_row_takes_a_verdict_by_the_same_rule(self) -> None:
         h2 = rob.h2_year_change(self._tr_stub(), self._panel(), "q", 99, 3, "final")

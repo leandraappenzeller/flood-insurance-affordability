@@ -583,18 +583,27 @@ class TestOutcomeBaseFilters:
         out = tr.apply_outcome_base_filters(df, "CER", log)
         assert len(out) == len(df)
         assert (out["n_policies_y1"] == 0).sum() == 1      # the full exit survives
-        assert log == []                                   # no filter applied, none logged
+        assert [row[0] for row in log] == ["H3-CER-S0"]
+        assert log[0][2] == 0                              # every baseline count is 200
 
-    def test_cer_is_exempt_from_the_baseline_leg_too(self):
-        # CER is exempt from both legs (docs/preregistration_sq2.md, entry 2):
-        # its extensive margin is the tracts that lost policies, and a
-        # baseline floor would remove exactly the thin tracts it is about.
+    def test_cer_floor_is_on_the_baseline_year_only(self):
+        # Decision 2026-11-03 (docs/preregistration_sq2.md §2): CER enters on
+        # its baseline count alone. Row 5 (9 -> 250) would have stayed under
+        # 07b's either-year rule; it leaves now, and the later-year count
+        # never removes a row.
         df = self._panel_thin_baseline()
         log = []
         out = tr.apply_outcome_base_filters(df, "CER", log)
+        assert list(out["n_policies"]) == [200.0] * 4
+        assert (out["n_policies_y1"] == 0).sum() == 1      # the full exit survives
+        assert log[0][0] == "H3-CER-S0" and log[0][2] == 2
+
+    def test_cer_no_floor_keeps_every_unit_with_a_baseline_policy(self):
+        df = self._panel_thin_baseline()
+        out = tr.apply_outcome_base_filters(df, "CER", [], tr.CER_NO_FLOOR)
         assert len(out) == len(df)
-        assert (out["n_policies"] < tr.MIN_POLICIES_BOTH_YEARS).sum() == 2
-        assert log == []
+        assert tr.CER_BASELINE_FLOOR == tr.MIN_POLICIES_PER_TRACT
+        assert tr.CER_NO_FLOOR == 1
 
     def test_intensive_outcomes_drop_below_the_floor(self):
         for outcome in ("CDI", "DII", "CDI_building", "DII_combined"):

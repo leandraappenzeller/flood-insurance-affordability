@@ -933,18 +933,22 @@ def require_clean_working_tree(
     allow_dirty: bool,
     script_label: str,
 ) -> dict[str, object]:
-    """Refuse to start on a dirty git working tree unless allowed.
+    """Record the git working-tree state for the manifest; never refuse.
 
     Outputs of a dirty tree correspond to the recorded commit plus unknown
-    edits, so they cannot support a reproducibility claim; a warning would
-    not outlive the console.
+    edits, so they cannot support a reproducibility claim. Until 2026-11-03
+    the guard refused such a run; it now prints a warning and the manifest
+    records the commit, the dirty flag and the dirty entries, which is what
+    a reader needs to judge an output (decision 2026-11-03, after the code
+    review: an analysis should not depend on the state of the repository).
 
     Parameters
     ----------
     base_dir : str
         Repository root.
     allow_dirty : bool
-        Proceed although the tree is dirty.
+        Kept for the stages' --allow-dirty flag; it only marks the run as
+        deliberately dirty in the manifest.
     script_label : str
         Script name for the error message.
 
@@ -954,10 +958,6 @@ def require_clean_working_tree(
         The `git_state` record plus allow_dirty_flag and a readable
         reproducibility_status, for the manifest.
 
-    Raises
-    ------
-    RuntimeError
-        If the tree is dirty and `allow_dirty` is False.
     """
     state = dict(git_state(base_dir))
     dirty = state.get("working_tree_dirty")
@@ -981,13 +981,12 @@ def require_clean_working_tree(
             "as reproducible from that commit")
         return state
 
-    raise RuntimeError(
-        f"[{script_label}] refusing to run: the git working tree is dirty.\n"
-        f"    Outputs produced now would correspond to commit "
-        f"{state.get('commit') or 'unknown'} plus uncommitted changes, and nothing "
-        f"in the artefact would say so.\n"
-        f"    Commit or stash the changes, or pass --allow-dirty to proceed "
-        f"deliberately (the manifest will record that the tree was dirty).")
+    state["reproducibility_status"] = (
+        "DIRTY working tree: the outputs correspond to the recorded commit plus "
+        "uncommitted changes and must not be cited as reproducible from that commit")
+    print(f"[{script_label}] WARNING: the git working tree is dirty; the manifest records "
+          f"commit {state.get('commit') or 'unknown'} and the dirty entries.")
+    return state
 
 
 # =============================================================

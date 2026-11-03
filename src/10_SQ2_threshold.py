@@ -301,6 +301,21 @@ REGEOCODE_OFFSET_RATIO: float = 0.50
 # apply_outcome_base_filters).
 MIN_POLICIES_BOTH_YEARS: int = MIN_POLICIES_PER_TRACT
 
+# CER baseline floor (decision 2026-11-03; docs/preregistration_sq2.md §2: CER
+# "stays on the baseline year"). A unit enters the CER sample on its
+# baseline-year count alone. 07b's in_fiar_panel admits a unit that clears the
+# floor in EITHER year, so without this filter a thin unit stayed in only when
+# it grew, which selects on the outcome. CER_NO_FLOOR is 10b's sensitivity:
+# every unit with at least one baseline policy (PANEL_ANY_BASELINE).
+CER_BASELINE_FLOOR: int = MIN_POLICIES_PER_TRACT
+CER_NO_FLOOR: int = 1
+
+# The two universes build_base_panel can return: 07b's in_fiar_panel (every
+# primary cell) and every unit with a finite FIAR and a baseline policy (the
+# CER sensitivity of 10b).
+PANEL_FIAR: str = "in_fiar_panel"
+PANEL_ANY_BASELINE: str = "any_baseline_policy"
+
 CONTROL_COLS: list[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "prefirm_share"]
 
 #   "CBO"  -> FIAR_median = median_premium / median_hh_income (CBO 2017
@@ -340,10 +355,13 @@ apply_filter = core_io.apply_filter
 
 # --- ANALYSIS-UNIVERSE PANEL ---
 
-def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
+def build_base_panel(proc_dir: str, universe: str = PANEL_FIAR,
+                     ) -> tuple[pd.DataFrame, AttritionLog]:
     """Build the analysis universe of the threshold regression.
 
-    The universe is 07b's unit panel restricted to in_fiar_panel, with
+    The universe is 07b's unit panel restricted to in_fiar_panel
+    (PANEL_FIAR), or, for 10b's CER sensitivity, to every unit with a
+    finite FIAR and at least one baseline policy (PANEL_ANY_BASELINE), with
     national coverage. It supplies q = FIAR_median, the baseline
     n_policies, the pooled outcome inputs of both snapshots, the baseline
     censoring shares, the B19001 brackets and the ACS counts behind the
@@ -353,6 +371,8 @@ def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
     ----------
     proc_dir : str
         The run's data/processed directory.
+    universe : str, default PANEL_FIAR
+        PANEL_FIAR or PANEL_ANY_BASELINE.
 
     Returns
     -------
@@ -365,7 +385,14 @@ def build_base_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
     """
     y0, y1 = OUTCOME_YEARS
     _tu, up = _UNITS.read_unit_files(proc_dir, (y0, y1))
-    up = up[up["in_fiar_panel"].astype(bool)].copy()
+    if universe == PANEL_FIAR:
+        up = up[up["in_fiar_panel"].astype(bool)].copy()
+    elif universe == PANEL_ANY_BASELINE:
+        keep = (np.isfinite(up["FIAR_median"].astype(float))
+                & (up["n_policies_y0"] >= CER_NO_FLOOR))
+        up = up[keep].copy()
+    else:
+        raise ValueError(f"unknown universe {universe!r}")
     rename = {f"{c}_y0": c for c in _UNIT_Y0_COLUMNS}
     rename.update({f"{c}_y0": f"{c}_{y0}" for c in _UNIT_CENSORING_COLUMNS})
     up = up.rename(columns=rename)
@@ -895,11 +922,13 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str,
 
 def apply_outcome_base_filters(
     df: pd.DataFrame, outcome: str, attrition_log: AttritionLog,
+    cer_floor: int = CER_BASELINE_FLOOR,
 ) -> pd.DataFrame:
     """Apply the outcome-sample rule that precedes the control filter.
 
-    CER, the extensive margin, keeps every row, including full-exit tracts
-    with CER = 1. Every other outcome is an intensive-margin ratio of
+    CER, the extensive margin, keeps every unit with at least `cer_floor`
+    baseline-year policies (S0), including full-exit units with CER = 1; it
+    sets no condition on the later year. Every other outcome is an intensive-margin ratio of
     per-policy means and needs a later-year policy (S1), at least
     MIN_POLICIES_BOTH_YEARS of them (S2) and as many in the baseline year
     (S3, docs/preregistration_sq2.md §2), so neither mean rests on a thin
@@ -914,11 +943,13 @@ def apply_outcome_base_filters(
         intensive-margin, which covers the variants 10b passes.
     attrition_log : core_io.AttritionLog
         Log extended in place, one entry per leg.
+    cer_floor : int, default CER_BASELINE_FLOOR
+        CER's baseline-year floor; 10b's sensitivity passes CER_NO_FLOOR.
 
     Returns
     -------
     pandas.DataFrame
-        Every row for CER; otherwise the rows passing S1 to S3.
+        For CER the rows passing S0; otherwise the rows passing S1 to S3.
 
     Notes
     -----
@@ -927,7 +958,10 @@ def apply_outcome_base_filters(
     battery describe the same samples.
     """
     if outcome == "CER":
-        return df
+        return apply_filter(
+            df, df["n_policies"] >= cer_floor, "H3-CER-S0",
+            f"fewer than {cer_floor} in-force policies in {OUTCOME_YEARS[0]} "
+            f"(CER baseline floor)", attrition_log)
     base = apply_filter(
         df, df["intensive_margin_sample"], f"H3-{outcome}-S1",
         f"no in-force policy in {OUTCOME_YEARS[1]} (intensive-margin selection)",
@@ -966,6 +1000,7 @@ def _print_floor_weight(
 
 def prepare_outcome_sample(
     df: pd.DataFrame, outcome: str, q_col: str,
+    cer_floor: int = CER_BASELINE_FLOOR,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """Build the outcome-specific sample of the bivariate model.
 
@@ -982,6 +1017,8 @@ def prepare_outcome_sample(
         Outcome column.
     q_col : str
         Threshold variable column.
+    cer_floor : int, default CER_BASELINE_FLOOR
+        Passed to `apply_outcome_base_filters`.
 
     Returns
     -------
@@ -993,7 +1030,7 @@ def prepare_outcome_sample(
         in `sub` (0 for CDI and DII by construction).
     """
     log: AttritionLog = []
-    base = apply_outcome_base_filters(df, outcome, log).copy()
+    base = apply_outcome_base_filters(df, outcome, log, cer_floor).copy()
     n_before = len(base)
     sub = drop_incomplete(base, [outcome, q_col], f"H3-{outcome}", log)
     n_full_exit_retained = int((~sub["intensive_margin_sample"].to_numpy(dtype=bool)).sum())
@@ -1077,7 +1114,8 @@ def prepare_cell_sample(
 
 
 def build_analysis_frame(proc_dir: str, nfip_path: str,
-                         announce: bool = True) -> pd.DataFrame:
+                         announce: bool = True,
+                         universe: str = PANEL_FIAR) -> pd.DataFrame:
     """Build the national frame every H3 cell is sampled from.
 
     main() and 10e_SQ2_slopes.py share this one definition, because 10e
@@ -1091,6 +1129,9 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
         Path of the NFIP analysis file.
     announce : bool, default True
         Print a banner before each of the three steps; 10e passes False.
+    universe : str, default PANEL_FIAR
+        Passed to `build_base_panel`; 10b's CER sensitivity passes
+        PANEL_ANY_BASELINE.
 
     Returns
     -------
@@ -1105,7 +1146,7 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
         con.execute("SET threads=2")
         if announce:
             print(f"\n{'=' * 70}\nBase panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
-        df_base, _ = build_base_panel(proc_dir)
+        df_base, _ = build_base_panel(proc_dir, universe=universe)
         if announce:
             print(f"\n{'=' * 70}\nOutcomes (CER/CDI/DII)\n{'=' * 70}")
         df, _ = assemble_outcomes(df_base, con, nfip_path)

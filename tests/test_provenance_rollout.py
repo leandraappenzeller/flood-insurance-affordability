@@ -165,14 +165,16 @@ class TestCleanTreeGuard:
         state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
         assert state["working_tree_dirty"] is False
 
-    def test_refuses_on_a_dirty_tree(self, fixture_repo) -> None:
+    def test_a_dirty_tree_is_recorded_not_refused(self, fixture_repo) -> None:
+        # Decision 2026-11-03: the guard warns and records; it never refuses.
         with open(os.path.join(fixture_repo, "tracked.txt"), "a",
                   encoding="utf-8") as fh:
             fh.write("two\n")
-        # RuntimeError, not SystemExit: the guard raises so a caller that
-        # imports the stage sees a real exception rather than a process exit.
-        with pytest.raises(RuntimeError, match="working tree is dirty"):
-            core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        assert state["working_tree_dirty"] is True
+        assert state["allow_dirty_flag"] is False
+        assert state["reproducibility_status"].startswith("DIRTY")
+        assert state["dirty_entries"]
 
     def test_allow_dirty_lets_it_through_and_records_the_fact(self, fixture_repo) -> None:
         """--allow-dirty passes and the state records that it was used."""

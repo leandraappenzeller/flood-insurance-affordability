@@ -125,7 +125,8 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 
 
 def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
-                    controls: list[str] | None = None) -> pd.DataFrame:
+                    controls: list[str] | None = None,
+                    cer_floor: int | None = None) -> pd.DataFrame:
     """Return the estimation sample of one outcome for every variant.
 
     Every variant takes its sample from here, so no two variants describe
@@ -133,8 +134,9 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
 
     Notes
     -----
-    The rule is 10_SQ2_threshold's, not a copy: CER keeps the full-exit
-    tracts, and every intensive-margin outcome takes the
+    The rule is 10_SQ2_threshold's, not a copy: CER takes the baseline-year
+    floor (cer_floor; None means tr.CER_BASELINE_FLOOR) and keeps the
+    full-exit tracts, and every intensive-margin outcome takes the
     MIN_POLICIES_BOTH_YEARS floor in both years (docs/preregistration_sq2.md,
     entry 2). As in 10_SQ2_threshold.prepare_outcome_sample, a tract is
     dropped only for a missing value of a column the variant uses, so each
@@ -142,7 +144,8 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
     """
     log: list[Any] = []
     cols = [outcome_col, q_col] + list(controls or [])
-    base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
+    floor = tr.CER_BASELINE_FLOOR if cer_floor is None else cer_floor
+    base = tr.apply_outcome_base_filters(df, outcome_col, log, floor).copy()
     return tr.drop_incomplete(base, cols, "ROB", log)
 
 
@@ -165,6 +168,7 @@ def _variant_estimate(
     fixed_tau: float | None = None,
     control_cols: list[str] | None = None,
     legacy_trim: float | None = None,
+    cer_floor: int | None = None,
 ) -> dict[str, Any]:
     """Estimate one outcome under one variant.
 
@@ -174,7 +178,7 @@ def _variant_estimate(
     on Hansen's fully switching model, the only one 10 implements.
     """
     controls: list[str] = list(control_cols or [])
-    sub = _variant_sample(tr, df, outcome_col, q_col, controls)
+    sub = _variant_sample(tr, df, outcome_col, q_col, controls, cer_floor)
     y = sub[outcome_col].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
     X = sub[controls].to_numpy(dtype=float) if controls else np.empty((len(sub), 0))
@@ -434,7 +438,12 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
 # 3  THE BATTERY AND ITS REPORT
 # #####################################################################
 
-def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
+#: The CER sensitivity without a baseline floor (decision 2026-11-03).
+CER_NO_FLOOR_VARIANT: str = "cer_no_baseline_floor"
+
+
+def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int,
+                   df_no_floor: pd.DataFrame | None = None) -> pd.DataFrame:
     """Run every variant and compare each verdict with the primary's.
 
     Parameters
@@ -447,6 +456,9 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
         Bootstrap draws of each existence test.
     seed : int
         Seed of each existence test.
+    df_no_floor : pandas.DataFrame or None, optional
+        The frame of build_analysis_frame(universe=tr.PANEL_ANY_BASELINE);
+        when given, CER is also estimated without a baseline floor.
 
     Returns
     -------
@@ -469,6 +481,9 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
       row is the primary's, copied.
     - combined_deductible: DII only, DII_combined (building plus contents
       deductible).
+    - cer_no_baseline_floor: CER only, on every unit with at least one
+      baseline policy instead of at least CER_BASELINE_FLOOR (needs
+      `df_no_floor`).
     """
     cbo = tr.FIAR_DEFINITION_COLS["CBO"]
     choi = tr.FIAR_DEFINITION_COLS["Choi"]
@@ -575,6 +590,23 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame
                              f"deductible); copied, not re-estimated")})
         if label == "primary":
             primary_rows = {row["reported_outcome"]: row for row in rows}
+        all_rows.extend(rows)
+        verdict_by_variant[label] = {row["reported_outcome"]: row["verdict"] for row in rows}
+
+    if df_no_floor is not None:
+        label = CER_NO_FLOOR_VARIANT
+        print(f"\n  [{label}] CER on every unit with >= {tr.CER_NO_FLOOR} baseline policy")
+        r_nf = _variant_estimate(tr, df_no_floor, "CER", cbo, tr.MIN_REGIME_FRAC, n_boot, seed,
+                                 control_cols=_primary_controls(tr, "CER"),
+                                 cer_floor=tr.CER_NO_FLOOR)
+        r_nf["reported_outcome"] = "CER"
+        rows = _finalize_variant(tr, label, {"CER": r_nf})
+        for row in rows:
+            row["spec"] = tr.MODEL_SPECIFICATION
+            row["variant_description"] = (
+                f"{GL.label('CER', False)} without a baseline floor: every unit with at "
+                f"least {tr.CER_NO_FLOOR} policy in the baseline year instead of "
+                f"{tr.CER_BASELINE_FLOOR}")
         all_rows.extend(rows)
         verdict_by_variant[label] = {row["reported_outcome"]: row["verdict"] for row in rows}
 
@@ -703,6 +735,9 @@ H2_DESCRIPTIVE: list[str] = ["CTU"]
 # deductible runs beside it as a robustness row with a verdict by the same
 # rule that confirms nothing.
 H2_ROBUSTNESS: list[str] = ["DII_combined"]
+# CER without a baseline floor (decision 2026-11-03): a sensitivity row with a
+# verdict by the same rule, which confirms nothing.
+H2_CER_NO_FLOOR: str = "CER_no_baseline_floor"
 
 H2_VERDICT_SUPPORTED: str = "supported"
 H2_VERDICT_CONTRADICTED: str = "contradicted"
@@ -784,6 +819,7 @@ def _h2_cluster_bootstrap(
 
 def h2_year_change(
     tr, df: pd.DataFrame, q_col: str, n_boot: int, seed: int, mode: str,
+    df_no_floor: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Test per outcome whether the policy-weighted year change is zero.
 
@@ -821,14 +857,26 @@ def h2_year_change(
     rows: list[dict[str, Any]] = []
     raw_two: dict[str, float] = {}
 
-    for outcome in H2_FAMILY + H2_DESCRIPTIVE + H2_ROBUSTNESS:
+    # (row label, column, frame, CER floor); the sensitivity row reads CER
+    # from the no-floor frame and is labelled so that no reader of the
+    # outcome column mistakes it for the confirmatory CER row.
+    jobs = [(o, o, df, None) for o in H2_FAMILY + H2_DESCRIPTIVE + H2_ROBUSTNESS]
+    if df_no_floor is not None:
+        jobs.append((H2_CER_NO_FLOOR, "CER", df_no_floor, tr.CER_NO_FLOOR))
+    for outcome, column, frame_o, cer_floor in jobs:
         confirmatory = outcome in H2_FAMILY
         role = ("confirmatory" if confirmatory
-                else "robustness" if outcome in H2_ROBUSTNESS else "descriptive")
-        if outcome not in df.columns:
-            print(f"  H2: column {outcome} absent from the panel -- skipped.")
+                else "robustness" if outcome in H2_ROBUSTNESS + [H2_CER_NO_FLOOR]
+                else "descriptive")
+        if column not in frame_o.columns:
+            print(f"  H2: column {column} absent from the panel -- skipped.")
             continue
-        sub, _meta = tr.prepare_outcome_sample(df, outcome, q_col)
+        if cer_floor is None:
+            sub, _meta = tr.prepare_outcome_sample(frame_o, column, q_col)
+        else:
+            sub, _meta = tr.prepare_outcome_sample(frame_o, column, q_col, cer_floor)
+        sub = sub.copy()
+        sub[outcome] = sub[column]
         v = sub[outcome].to_numpy(dtype=float)
         w = sub["weight"].to_numpy(dtype=float)
         clu = sub["cluster"].to_numpy()
@@ -973,8 +1021,11 @@ def main(mode: str = "final", n_boot: int | None = None,
     print(f"10b robustness started (mode={mode}, n_boot={n_boot}).")
     print(f"\n{'=' * 70}\nSteps A-C -- panel (national, baseline {tr.BASELINE_YEAR})\n{'=' * 70}")
     df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
+    print(f"\n  CER sensitivity frame: every unit with >= {tr.CER_NO_FLOOR} baseline policy")
+    df_no_floor = tr.build_analysis_frame(proc_dir, nfip_path, announce=False,
+                                          universe=tr.PANEL_ANY_BASELINE)
 
-    frame = run_robustness(tr, df, n_boot, tr.RANDOM_SEED)
+    frame = run_robustness(tr, df, n_boot, tr.RANDOM_SEED, df_no_floor)
     path = os.path.join(results_dir, ROBUSTNESS_FILENAME)
     frame.to_csv(path, index=False, lineterminator="\n")
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
@@ -983,7 +1034,7 @@ def main(mode: str = "final", n_boot: int | None = None,
     # H2 shares the stage's draw count and seed: one per run, recorded in the
     # CSV.
     h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"], n_boot,
-                        tr.RANDOM_SEED, mode)
+                        tr.RANDOM_SEED, mode, df_no_floor)
     h2_path = os.path.join(results_dir, H2_FILENAME)
     h2.to_csv(h2_path, index=False, lineterminator="\n")
     print(f"\nSaved {H2_FILENAME} ({len(h2)} rows) to {os.path.relpath(h2_path, BASE_DIR)}")

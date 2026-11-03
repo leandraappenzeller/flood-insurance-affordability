@@ -171,7 +171,8 @@ def test_the_analysis_frame_carries_the_weight_h2_reads(monkeypatch):
     """
     tr = _load("10_SQ2_threshold.py", "_tr_for_frame_columns")
     panel = pd.DataFrame({"n_policies": [3, 7], "county5": ["01001", "01003"]})
-    monkeypatch.setattr(tr, "build_base_panel", lambda proc_dir: (panel.copy(), None))
+    monkeypatch.setattr(tr, "build_base_panel",
+                        lambda proc_dir, universe=None: (panel.copy(), None))
     monkeypatch.setattr(tr, "assemble_outcomes", lambda df, con, nfip: (df, None))
     monkeypatch.setattr(tr, "build_controls", lambda df: df)
     df = tr.build_analysis_frame("proc", "nfip", announce=False)
