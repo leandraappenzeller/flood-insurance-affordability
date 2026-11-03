@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-10-30T07:02:37+00:00",
-  "runtime_seconds": 2.443,
+  "executed_utc": "2026-11-03T15:27:03+00:00",
+  "runtime_seconds": 3.307,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,18 +19,49 @@
     }
   },
   "git": {
-    "commit": "85ab6d6f137303e3934f525c5da680d90621b5f8",
+    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/sq2/diagnostics/hansen_validation/hansen_validation.csv"
+      " M config_template.py",
+      " M data/reference/dur_john_python.csv",
+      " M data/reference/dur_john_python.manifest.json",
+      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
+      " M output/tables/pipeline/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/provenance/tract_units_manifest.json",
+      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
+      " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
+      " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+      " M output/tables/sq1/primary/04_h1_summary_2024.csv",
+      " M output/tables/sq1/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
+      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
+      " M output/tables/sq3/primary/sq3_group_means_manifest.json",
+      " M output/tables/sq3/primary/sq3_manifest.json",
+      " M output/tables/stability/stability_manifest.json"
     ],
     "untracked_artefacts_ignored": 0
   },
   "inputs": [
     {
       "path": "data/reference/dur_john_python.csv",
-      "sha256": "eb755d4a698bb45bc93f099e754fb77cb63ca63e6c134ac591c17c968509e65c"
+      "sha256": "62c0795991da43c5775c1697d7183c3efbe864d48e3eed9fbe18d6d82ea93f99"
     },
     {
       "path": "hansen/dur_john.dat",
@@ -41,9 +72,9 @@
     "inputs": [
       {
         "path": "data/reference/dur_john_python.csv",
-        "sha256": "eb755d4a698bb45bc93f099e754fb77cb63ca63e6c134ac591c17c968509e65c",
-        "size_bytes": 15391,
-        "modified_utc": "2026-07-29T15:10:06+00:00",
+        "sha256": "62c0795991da43c5775c1697d7183c3efbe864d48e3eed9fbe18d6d82ea93f99",
+        "size_bytes": 15294,
+        "modified_utc": "2026-11-03T15:26:54+00:00",
         "status": "read"
       },
       {

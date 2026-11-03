@@ -115,4 +115,4 @@ MIN_POLICIES_PER_TRACT = 10
 # a pass (core_io.PRIMARY_ONLY_STAGES; PASS-1 in docs/decisions_sq1.md).
 #
 #   Windows:  set FIA_PAIR=2024_2025   ...   set FIA_PAIR=
-#   POSIX:    FIA_PAIR=2024_2025 python src/10_SQ2_indicators.py
+#   POSIX:    FIA_PAIR=2024_2025 python src/analysis/10_SQ2_indicators.py

@@ -51,11 +51,42 @@
     "matches_published_n": true
   },
   "git": {
-    "commit": "b69df63825b231fc64b90fe7955eb394ce49ba47",
-    "branch": "h3-threshold-leveljump",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
-    "untracked_artefacts_ignored": 1
+    "commit": "fc692f29cdb2bbe443147b88d55a5d43a5b18a97",
+    "branch": "sq-analysis",
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      " M config_template.py",
+      " M data/reference/dur_john_python.csv",
+      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
+      " M output/tables/pipeline/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/provenance/tract_units_manifest.json",
+      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
+      " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/primary/04_h1_summary_2024.csv",
+      " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+      " M output/tables/sq1/primary/04_h1_summary_2024.csv",
+      " M output/tables/sq1/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
+      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
+      " M output/tables/sq3/primary/sq3_group_means_manifest.json",
+      " M output/tables/sq3/primary/sq3_manifest.json",
+      " M output/tables/stability/stability_manifest.json"
+    ],
+    "untracked_artefacts_ignored": 0
   },
   "environment": {
     "python_version": "3.12.13",
@@ -72,5 +103,5 @@
   "outputs": [
     "data/reference/dur_john_python.csv"
   ],
-  "note": "Agent-produced and provisional, like every artefact in this repository not produced by the author in her own environment. The 96-row count is an EXTERNAL anchor (Hansen's published n), not a tuned parameter."
+  "note": "Produced under python 3.12.13; citability is governed by docs/decisions_sq1.md D9 \u2014 an artefact is provisional unless it was produced in the author's own environment, and the environment block in this manifest is what decides that. The 96-row count is an external anchor (Hansen's published n), not a tuned parameter."
 }

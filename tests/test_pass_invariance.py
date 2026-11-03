@@ -148,9 +148,9 @@ PINS: dict[str, _Pin] = {
     "output/tables/sq1/primary/04_h1_summary_2024.csv": _Pin(
         key=('research_question',), n_rows=1, n_keys=1, n_columns=20,
         columns_sha256="91bfbd84b1142d74f0717f27f31aea5cb03febbc4e0d6b9b1a67618fc5c655cf",
-        values_sha256="bf924bc5d1c161c9a3915031dbf7774668ae1ed9f80aa4d806e810af35385349",
-        file_sha256_at_capture="2884ab88a38654e06a44ad2b8210139b9958cef400333b83af7bb37947d822b5",
-        mtime_at_capture="2026-10-29 12:00:17"),
+        values_sha256="659f87a648552033d96ed941fbf5ce7d10f1d5339a2aaedf9f43264d92c6be7b",
+        file_sha256_at_capture="31ce98acd088e658ef3afaf1953d9e8450b2e216feffe49a1b5a69503728a263",
+        mtime_at_capture="2026-11-03 14:06:25"),   # re-pinned after the restructure (fc692f2): supplementary_appendix names src/analysis/
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
         columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
