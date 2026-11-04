@@ -294,6 +294,20 @@ def test_records_are_paired_by_path_not_position(tmp_path) -> None:
         "/inputs[1]/path", "/inputs[1]/content_sha256"}
 
 
+def test_a_manifest_read_as_an_input_is_compared_by_path_only(tmp_path) -> None:
+    """New bytes of a manifest input report nothing; a data input's still do."""
+    m_old = {"path": "output/tables/sq1/primary/sq1_primary_manifest.json",
+             "sha256": "a", "size_bytes": 1}
+    m_new = dict(m_old, sha256="b", size_bytes=2)
+    d_old = {"path": "data/raw/x.csv", "sha256": "c", "size_bytes": 3}
+    d_new = dict(d_old, sha256="d")
+    a = _write_json(tmp_path, "a.json",
+                    {"inputs": [m_old, d_old], "provenance": {"inputs": [m_old, d_old]}})
+    b = _write_json(tmp_path, "b.json",
+                    {"inputs": [m_new, d_new], "provenance": {"inputs": [m_new, d_new]}})
+    assert diff_json(a, b) == {"/inputs[1]/sha256", "/provenance/inputs[1]/sha256"}
+
+
 def test_an_index_wildcard_licence_covers_that_key_at_every_index() -> None:
     lic = {"/inputs[*]/content_sha256"}
     assert is_licensed("/inputs[0]/content_sha256", lic)

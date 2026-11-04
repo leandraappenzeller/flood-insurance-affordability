@@ -340,9 +340,9 @@ MODELS: tuple[tuple[str, str, str, tuple[str, ...], str, str, bool], ...] = (
      "observed", True),
     ("H7a", GL.label("crs_discount_share", False), "crs_discount_share", ("poverty",),
      "fractional", "observed", True),
-    ("H7b", GL.label("crs_class_depth", False), "crs_depth", ("poverty",), "ols",
+    ("H7b", GL.label("crs_class_depth", False), "crs_class_mean", ("poverty",), "ols",
      "observed_crs", True),
-    ("H7b-5", GL.label("crs_class_depth", False), "crs_depth", ("poverty",), "ols",
+    ("H7b-5", GL.label("crs_class_depth", False), "crs_class_mean", ("poverty",), "ols",
      "observed_crs5", True),
     ("H5a", GL.label("CER", False),                 "CER",               ("poverty",), "ols",
      "cer",      True),
@@ -391,8 +391,8 @@ ROLE: dict[str, str] = {
 #: hypothesis -> its registration status, written into the coefficient,
 #: diagnostic, AME and verdict rows (column registration; empty for every
 #: other model).
-H7_REGISTRATION: str = ("preregistered as SQ4 H9 (D-SPEC, D-M1, A2); estimated by "
-                         "author decision 2026-10-09")
+H7_REGISTRATION: str = ("thesis H7; preregistered as H9 in docs/preregistration_sq4.md; "
+                         "estimated by author decision 2026-10-09")
 EXIT_REGISTRATION: str = "not preregistered (author decision 2026-10-09)"
 REGISTRATION: dict[str, str] = {
     **{h: H7_REGISTRATION for h in ("H7a", "H7b", "H7b-5")},
@@ -622,7 +622,7 @@ def add_crs(t: pd.DataFrame, policy_counts: pd.DataFrame) -> pd.DataFrame:
     -------
     pandas.DataFrame
         A copy with the CRS_COUNTS columns, crs_discount_share (class 1-9
-        policies over policies in force) and crs_depth (policy-weighted
+        policies over policies in force) and crs_class_mean (policy-weighted
         mean class among class 1-9 policies; NaN where the tract has none).
 
     Raises
@@ -641,7 +641,7 @@ def add_crs(t: pd.DataFrame, policy_counts: pd.DataFrame) -> pd.DataFrame:
     for col in CRS_COUNTS:
         t[col] = t["fips11"].map(c[col])
     t["crs_discount_share"] = safe_div(t["n_crs_discount"], t["fips11"].map(c["n_policies"]))
-    t["crs_depth"] = pd.to_numeric(t["crs_class_mean_discount"], errors="coerce")
+    t["crs_class_mean"] = pd.to_numeric(t["crs_class_mean_discount"], errors="coerce")
     return t
 
 
@@ -1465,7 +1465,7 @@ PANEL_UNITS: dict[str, tuple[str, float, str]] = {
                           GL.UNIT["deductible_building"]),
     "crs_discount_share": (GL.label("crs_discount_share", False), 100.0,
                            GL.UNIT["crs_discount_share"]),
-    "crs_depth":         (GL.label("crs_class_depth", False), 1.0,
+    "crs_class_mean":         (GL.label("crs_class_depth", False), 1.0,
                           GL.UNIT["crs_class_depth"]),
 }
 Z95: float = 1.96     # every whisker is a 95 % confidence interval

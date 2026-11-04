@@ -66,7 +66,7 @@ def _frame() -> pd.DataFrame:
                 "n_tracts": 25_000 - i * 100,
                 "existence_p_raw": 0.03 + i * 0.01,
                 "existence_p_holm": 0.06 + i * 0.01,
-                "slope_p_one_sided": 0.10 + i * 0.05,
+                "delta_beta_p_one_sided": 0.10 + i * 0.05,
                 "slope_p_one_sided_holm": 0.20 + i * 0.05,
                 "weak_identification_flag": (i == 2),
                 "weak_identification_hard": (i == 2),
@@ -91,7 +91,7 @@ def _h2_frame() -> pd.DataFrame:
         rows.append({
             "outcome": o, "role": "confirmatory",
             "n_tracts": 23_000 + i, "n_counties": 1_950 + i,
-            "mean_change_pp": 0.1 * i, "ci_low_pp": -0.2, "ci_high_pp": 0.3,
+            "mean_change_x100": 0.1 * i, "ci_low_x100": -0.2, "ci_high_x100": 0.3,
             "p_two_raw": 0.4, "verdict": "H2 not supported",
             "weighting": "policy (w = baseline in-force policies)",
             "weight_variable": "n_policies (baseline in-force policies)",

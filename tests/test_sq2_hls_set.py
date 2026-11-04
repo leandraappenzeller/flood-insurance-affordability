@@ -197,8 +197,8 @@ class TestTables:
         out, _, tau = _run()
         return {"threshold_variable": "FIAR", "outcome": "CDI",
                 "specification": "bivariate", "tau_hat": tau, "_hls": out,
-                "tau_ci_low": 1.0, "tau_ci_high": 2.0,
-                "tau_ci_n_components": 1, "tau_ci_failure_reason": ""}
+                "hansen_lr_set_low": 1.0, "hansen_lr_set_high": 2.0,
+                "hansen_lr_set_n_components": 1, "hansen_lr_set_failure_reason": ""}
 
     def test_set_table_has_the_agreed_columns_and_no_cv_columns(self):
         t = TR.build_hls_set_table([self._row()])
@@ -240,8 +240,8 @@ class TestTables:
                         "bandwidth_a": float("nan"), "xi_hat": float("nan"),
                         "gamma_tilde": float("nan"), "G": 0, "B": 399,
                         "grid_rows": [], **H._empty_set_fields()},
-               "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
-               "tau_ci_n_components": 0, "tau_ci_failure_reason": "eta failed"}
+               "hansen_lr_set_low": float("nan"), "hansen_lr_set_high": float("nan"),
+               "hansen_lr_set_n_components": 0, "hansen_lr_set_failure_reason": "eta failed"}
         t = TR.build_hls_set_table([row])
         assert bool(t["hls_ok"].iloc[0]) is False
         assert np.isnan(t["hls_set_low"].iloc[0])

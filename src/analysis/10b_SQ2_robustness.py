@@ -227,40 +227,42 @@ def _variant_estimate(
         # was not estimated here, and CER's interval beside CDI/DII's imposed
         # tau would attribute CER's uncertainty to a number handed to them.
         if fixed_tau is not None or sse_seq is None:
-            stage2 = {"tau_ci_method": tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED
-                                       if fixed_tau is not None else tr.TAU_CI_METHOD,
-                      "tau_ci_ok": False,
-                      "tau_ci_failure_reason": ("threshold imposed, not estimated"
+            stage2 = {"hansen_lr_set_method": tr.HANSEN_LR_SET_METHOD_NOT_APPLICABLE_IMPOSED
+                                       if fixed_tau is not None else tr.HANSEN_LR_SET_METHOD,
+                      "hansen_lr_set_ok": False,
+                      "hansen_lr_set_failure_reason": ("threshold imposed, not estimated"
                                                 if fixed_tau is not None
                                                 else "no SSE profile"),
                       "eta_hat_sq": float("nan"),
-                      "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
-                      "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
-                      "tau_ci_disconnected": False,
-                      "tau_ci_covers_full_support": False}
+                      "hansen_lr_set_low": float("nan"), "hansen_lr_set_high": float("nan"),
+                      "hansen_lr_set_n_accepted": 0, "hansen_lr_set_n_components": 0,
+                      "hansen_lr_set_disconnected": False,
+                      "hansen_lr_set_covers_full_support": False}
         else:
             _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
             if not _eta["ok"]:
                 # A Stage-2b failure changes no verdict: the H3 verdict reads no
-                # tau_ci_* field.
-                stage2 = {"tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": False,
-                          "tau_ci_failure_reason": _eta["failure_reason"],
+                # hansen_lr_set_* field.
+                stage2 = {"hansen_lr_set_method": tr.HANSEN_LR_SET_METHOD,
+                          "hansen_lr_set_ok": False,
+                          "hansen_lr_set_failure_reason": _eta["failure_reason"],
                           "eta_hat_sq": float("nan"),
-                          "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
-                          "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
-                          "tau_ci_disconnected": False,
-                          "tau_ci_covers_full_support": False}
+                          "hansen_lr_set_low": float("nan"), "hansen_lr_set_high": float("nan"),
+                          "hansen_lr_set_n_accepted": 0, "hansen_lr_set_n_components": 0,
+                          "hansen_lr_set_disconnected": False,
+                          "hansen_lr_set_covers_full_support": False}
             else:
                 _lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(y),
                                             _eta["eta_hat_sq"])
-                stage2 = {"tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": True,
-                          "tau_ci_failure_reason": "",
+                stage2 = {"hansen_lr_set_method": tr.HANSEN_LR_SET_METHOD, "hansen_lr_set_ok": True,
+                          "hansen_lr_set_failure_reason": "",
                           "eta_hat_sq": _eta["eta_hat_sq"],
-                          "tau_ci_low": _lr["tau_ci_low"], "tau_ci_high": _lr["tau_ci_high"],
-                          "tau_ci_n_accepted": _lr["n_accepted_robust"],
-                          "tau_ci_n_components": _lr["n_components_robust"],
-                          "tau_ci_disconnected": _lr["disconnected_robust"],
-                          "tau_ci_covers_full_support": _lr["covers_full_support_robust"]}
+                          "hansen_lr_set_low": _lr["hansen_lr_set_low"],
+                          "hansen_lr_set_high": _lr["hansen_lr_set_high"],
+                          "hansen_lr_set_n_accepted": _lr["n_accepted_robust"],
+                          "hansen_lr_set_n_components": _lr["n_components_robust"],
+                          "hansen_lr_set_disconnected": _lr["disconnected_robust"],
+                          "hansen_lr_set_covers_full_support": _lr["covers_full_support_robust"]}
 
         # Weak identification, by the primary's function on the same inputs,
         # so a variant cannot report "H3 supported" on a threshold at the
@@ -278,7 +280,7 @@ def _variant_estimate(
             "alpha_below": rel["alpha_below"], "beta_below": rel["beta_below"],
             "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
             "delta_beta": rel["delta_beta"], "delta_beta_se": rel["delta_beta_se"],
-            "slope_p_one_sided": rel["slope_p_one_sided"],
+            "delta_beta_p_one_sided": rel["delta_beta_p_one_sided"],
             # The second component of the intersection-union test, as in the
             # primary, so a verdict differs only through what the variant varies.
             "beta_above_se": rel["beta_above_se"],
@@ -304,7 +306,7 @@ def _variant_estimate(
                     "alpha_below": float("nan"), "beta_below": float("nan"),
                     "alpha_above": float("nan"), "beta_above": float("nan"),
                     "delta_beta": float("nan"), "delta_beta_se": float("nan"),
-                    "slope_p_one_sided": float("nan"),
+                    "delta_beta_p_one_sided": float("nan"),
                     "fitted_below_at_tau": float("nan"),
                     "fitted_above_at_tau": float("nan"),
                     "estimated_level_discontinuity": float("nan"),
@@ -312,12 +314,12 @@ def _variant_estimate(
                     # worked; otherwise a failed imposed-tau outcome would be
                     # treated as one that ran its own existence test.
                     "imposed_tau": fixed_tau is not None,
-                    "tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": False,
-                    "tau_ci_failure_reason": "estimation failed before Stage 2b",
+                    "hansen_lr_set_method": tr.HANSEN_LR_SET_METHOD, "hansen_lr_set_ok": False,
+                    "hansen_lr_set_failure_reason": "estimation failed before Stage 2b",
                     "eta_hat_sq": float("nan"),
-                    "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
-                    "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
-                    "tau_ci_disconnected": False, "tau_ci_covers_full_support": False,
+                    "hansen_lr_set_low": float("nan"), "hansen_lr_set_high": float("nan"),
+                    "hansen_lr_set_n_accepted": 0, "hansen_lr_set_n_components": 0,
+                    "hansen_lr_set_disconnected": False, "hansen_lr_set_covers_full_support": False,
                     **{k: k in ("weak_identification_flag", "weak_identification_hard")
                        for k in WEAK_ID_BOOL_COLUMNS},
                     "weak_identification_reason": f"estimation failed ({type(exc).__name__})"})
@@ -363,15 +365,16 @@ def _imposed_tau_unavailable(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
             "alpha_below": nan, "beta_below": nan,
             "alpha_above": nan, "beta_above": nan,
             "delta_beta": nan, "delta_beta_se": nan,
-            "slope_p_one_sided": nan,
+            "delta_beta_p_one_sided": nan,
             "fitted_below_at_tau": nan, "fitted_above_at_tau": nan,
             "estimated_level_discontinuity": nan,
             "imposed_tau": True,
-            "tau_ci_method": tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED, "tau_ci_ok": False,
-            "tau_ci_failure_reason": "no CER threshold to impose",
-            "eta_hat_sq": nan, "tau_ci_low": nan, "tau_ci_high": nan,
-            "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
-            "tau_ci_disconnected": False, "tau_ci_covers_full_support": False,
+            "hansen_lr_set_method": tr.HANSEN_LR_SET_METHOD_NOT_APPLICABLE_IMPOSED,
+            "hansen_lr_set_ok": False,
+            "hansen_lr_set_failure_reason": "no CER threshold to impose",
+            "eta_hat_sq": nan, "hansen_lr_set_low": nan, "hansen_lr_set_high": nan,
+            "hansen_lr_set_n_accepted": 0, "hansen_lr_set_n_components": 0,
+            "hansen_lr_set_disconnected": False, "hansen_lr_set_covers_full_support": False,
             **{k: k in ("weak_identification_flag", "weak_identification_hard")
                for k in WEAK_ID_BOOL_COLUMNS},
             "weak_identification_reason": "estimation failed (no CER threshold to impose)"}
@@ -419,9 +422,9 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
     for _o, r in per_outcome.items():
         r["slope_hypothesis"] = tr.SLOPE_HYPOTHESIS
         r["multiplicity_correction"] = tr.MULTIPLICITY_CORRECTION
-        r["slope_increase_supported"] = bool(r["estimation_ok"]
-                                             and np.isfinite(r["slope_p_one_sided"])
-                                             and r["slope_p_one_sided"] < tr.H3_ALPHA)
+        r["delta_beta_supported"] = bool(r["estimation_ok"]
+                                             and np.isfinite(r["delta_beta_p_one_sided"])
+                                             and r["delta_beta_p_one_sided"] < tr.H3_ALPHA)
         # Second component of the intersection-union test, as in the primary.
         r["beta_above_supported"] = bool(
             r["estimation_ok"]
@@ -438,7 +441,7 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
             identification_ok=not bool(r.get("weak_identification_hard", False)),
             existence_supported=_threshold_is_supported(r),
             beta_above_supported=r.get("beta_above_supported", False),
-            slope_increase_supported=r["slope_increase_supported"])
+            delta_beta_supported=r["delta_beta_supported"])
         rows.append({"variant": variant, **r})
     return rows
 
@@ -632,18 +635,18 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int,
         "estimated_column": r["outcome"], "n_tracts": r["n_tracts"], "n_counties": r["n_counties"],
         "n_controls": r.get("n_controls", 0), "control_set": r.get("control_set", ""),
         "tau_hat": r["tau_hat"], "tau_hat_pct": tr.fiar_ratio_to_pct(r["tau_hat"]),
-        "tau_ci_method": r.get("tau_ci_method", tr.TAU_CI_METHOD),
-        "tau_ci_confidence_level": tr.TAU_CI_CONFIDENCE_LEVEL,
-        "tau_ci_ok": r.get("tau_ci_ok", False),
-        "tau_ci_failure_reason": r.get("tau_ci_failure_reason", ""),
-        "tau_ci_low": r.get("tau_ci_low", float("nan")),
-        "tau_ci_high": r.get("tau_ci_high", float("nan")),
-        "tau_ci_low_pct": tr.fiar_ratio_to_pct(r.get("tau_ci_low", float("nan"))),
-        "tau_ci_high_pct": tr.fiar_ratio_to_pct(r.get("tau_ci_high", float("nan"))),
-        "tau_ci_n_accepted": r.get("tau_ci_n_accepted", 0),
-        "tau_ci_n_components": r.get("tau_ci_n_components", 0),
-        "tau_ci_disconnected": r.get("tau_ci_disconnected", False),
-        "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
+        "hansen_lr_set_method": r.get("hansen_lr_set_method", tr.HANSEN_LR_SET_METHOD),
+        "hansen_lr_set_confidence_level": tr.HANSEN_LR_SET_CONFIDENCE_LEVEL,
+        "hansen_lr_set_ok": r.get("hansen_lr_set_ok", False),
+        "hansen_lr_set_failure_reason": r.get("hansen_lr_set_failure_reason", ""),
+        "hansen_lr_set_low": r.get("hansen_lr_set_low", float("nan")),
+        "hansen_lr_set_high": r.get("hansen_lr_set_high", float("nan")),
+        "hansen_lr_set_low_pct": tr.fiar_ratio_to_pct(r.get("hansen_lr_set_low", float("nan"))),
+        "hansen_lr_set_high_pct": tr.fiar_ratio_to_pct(r.get("hansen_lr_set_high", float("nan"))),
+        "hansen_lr_set_n_accepted": r.get("hansen_lr_set_n_accepted", 0),
+        "hansen_lr_set_n_components": r.get("hansen_lr_set_n_components", 0),
+        "hansen_lr_set_disconnected": r.get("hansen_lr_set_disconnected", False),
+        "hansen_lr_set_covers_full_support": r.get("hansen_lr_set_covers_full_support", False),
         "eta_hat_sq": r.get("eta_hat_sq", float("nan")),
         "lr_critical_value": tr.LR_CRITICAL_VALUE,
         "existence_p_raw": r["existence_p_raw"],
@@ -658,12 +661,14 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int,
         "slope_hypothesis": r.get("slope_hypothesis", tr.SLOPE_HYPOTHESIS),
         "delta_beta": r["delta_beta"],
         "delta_beta_se": r["delta_beta_se"],
-        "slope_p_one_sided": r["slope_p_one_sided"],
-        "slope_increase_supported": r.get("slope_increase_supported", False),
+        "delta_beta_p_one_sided": r["delta_beta_p_one_sided"],
+        "delta_beta_supported": r.get("delta_beta_supported", False),
         "beta_above_se": r.get("beta_above_se", float("nan")),
         "beta_above_z": r.get("beta_above_z", float("nan")),
         "beta_above_p_one_sided": r.get("beta_above_p_one_sided", float("nan")),
         "beta_above_supported": r.get("beta_above_supported", False),
+        "iut_p_one_sided": tr.iut_p_one_sided(
+            r.get("beta_above_p_one_sided", float("nan")), r["delta_beta_p_one_sided"]),
         "level_jump_se_jumpspec": r.get("level_jump_se_jumpspec", float("nan")),
         "level_jump_z_jumpspec": r.get("level_jump_z_jumpspec", float("nan")),
         "level_jump_p_one_sided_jumpspec": r.get(
@@ -689,13 +694,14 @@ def _print_robustness(frame: pd.DataFrame) -> None:
     """Print the robustness table and the verdict changes."""
     print(f"\n{'=' * 78}\nSQ2 / H3 ROBUSTNESS -- does the substantive verdict change?\n{'=' * 78}")
     print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist p':>12} "
-          f"{'slope p':>12} {'weak?':>6} {'changed?':>9}  Verdict")
+          f"{'dbeta p':>12} {'weak?':>6} {'changed?':>9}  Verdict")
     print("  " + "-" * 103)
     for _, r in frame.iterrows():
         changed = "CHANGED" if r["verdict_changed_vs_primary"] else ""
         tau = f"{r['tau_hat_pct']:.2f}" if np.isfinite(r["tau_hat_pct"]) else " n/a"
         eph = f"{r['existence_p_raw']:.4f}" if np.isfinite(r["existence_p_raw"]) else "  n/a"
-        sph = f"{r['slope_p_one_sided']:.4f}" if np.isfinite(r["slope_p_one_sided"]) else "  n/a"
+        sph = (f"{r['delta_beta_p_one_sided']:.4f}"
+               if np.isfinite(r["delta_beta_p_one_sided"]) else "  n/a")
         weak = "HARD" if r["weak_identification_hard"] else ("soft"
                                                              if r["weak_identification_flag"]
                                                              else "")
@@ -747,6 +753,12 @@ H2_ROBUSTNESS: list[str] = ["DII_combined"]
 # CER without a baseline floor (decision 2026-11-03): a sensitivity row with a
 # verdict by the same rule, which confirms nothing.
 H2_CER_NO_FLOOR: str = "CER_no_baseline_floor"
+
+# mean_change_x100 and its interval are 100 x the mean change. The net policy
+# loss, coverage and deductible change rates are relative changes, so 100 x is
+# percent; the contents take-up change is a difference of two shares, so
+# 100 x is percentage points. The column unit says which.
+H2_UNIT_PP_OUTCOMES: frozenset[str] = frozenset({"CTU"})
 
 H2_VERDICT_SUPPORTED: str = "supported"
 H2_VERDICT_CONTRADICTED: str = "contradicted"
@@ -909,9 +921,10 @@ def h2_year_change(
             "n_counties": int(len(np.unique(clu))),
             "total_weight": float(w.sum()),
             "mean_change": point,
-            "mean_change_pp": tr.outcome_ratio_to_pp(point),
-            "ci_low_pp": tr.outcome_ratio_to_pp(ci_lo),
-            "ci_high_pp": tr.outcome_ratio_to_pp(ci_hi),
+            "mean_change_x100": tr.outcome_ratio_to_pp(point),
+            "ci_low_x100": tr.outcome_ratio_to_pp(ci_lo),
+            "ci_high_x100": tr.outcome_ratio_to_pp(ci_hi),
+            "unit": "pp" if outcome in H2_UNIT_PP_OUTCOMES else "%",
             "p_two_raw": p_two,
             "p_one_adverse": p_one,
             "verdict": H2_VERDICT_DESCRIPTIVE,
@@ -960,9 +973,9 @@ def _print_h2(frame: pd.DataFrame) -> None:
           f"{'95% CI (pp)':>22} {'p 2-sided':>10}  verdict")
     print(f"  {'-' * 94}")
     for _, r in frame.iterrows():
-        ci = f"[{r['ci_low_pp']:.4f}, {r['ci_high_pp']:.4f}]"
+        ci = f"[{r['ci_low_x100']:.4f}, {r['ci_high_x100']:.4f}]"
         print(f"  {r['outcome']:<8} {r['role']:<13} {r['n_tracts']:>7,} "
-              f"{r['mean_change_pp']:>12.4f} {ci:>22} {r['p_two_raw']:>10.4f}  {r['verdict']}")
+              f"{r['mean_change_x100']:>12.4f} {ci:>22} {r['p_two_raw']:>10.4f}  {r['verdict']}")
     print(f"  {'-' * 94}")
     # Resolution floor: the plus-one estimator cannot return a two-sided p
     # below 2/(1+n_boot). When that floor is >= alpha, no outcome can be

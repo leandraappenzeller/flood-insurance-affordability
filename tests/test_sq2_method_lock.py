@@ -143,20 +143,20 @@ class TestComponentWiseH3:
 
 class TestConfidenceSetIsNotCollapsed:
     def test_the_readout_calls_a_disconnected_set_a_SET(self):
-        r = dict(estimation_ok=True, tau_ci_ok=True, tau_ci_n_accepted=8091,
-                 tau_ci_n_candidates=17794, tau_ci_n_components=14,
-                 tau_ci_low=0.009183, tau_ci_high=0.016598,
-                 tau_ci_disconnected=True, tau_ci_covers_full_support=False)
+        r = dict(estimation_ok=True, hansen_lr_set_ok=True, hansen_lr_set_n_accepted=8091,
+                 hansen_lr_set_n_candidates=17794, hansen_lr_set_n_components=14,
+                 hansen_lr_set_low=0.009183, hansen_lr_set_high=0.016598,
+                 hansen_lr_set_disconnected=True, hansen_lr_set_covers_full_support=False)
         out = tr._describe_tau_ci(r)
         assert "confidence set" in out and "disconnected" in out
         assert "outer envelope" in out and "rejected" in out
         assert "confidence interval" not in out
 
     def test_full_support_is_stated_as_a_result_not_a_failure(self):
-        r = dict(estimation_ok=True, tau_ci_ok=True, tau_ci_n_accepted=16367,
-                 tau_ci_n_candidates=16367, tau_ci_n_components=1,
-                 tau_ci_low=0.0055, tau_ci_high=0.0167,
-                 tau_ci_disconnected=False, tau_ci_covers_full_support=True)
+        r = dict(estimation_ok=True, hansen_lr_set_ok=True, hansen_lr_set_n_accepted=16367,
+                 hansen_lr_set_n_candidates=16367, hansen_lr_set_n_components=1,
+                 hansen_lr_set_low=0.0055, hansen_lr_set_high=0.0167,
+                 hansen_lr_set_disconnected=False, hansen_lr_set_covers_full_support=True)
         out = tr._describe_tau_ci(r)
         assert "spans the full admissible threshold support" in out
         assert "not localised" in out
@@ -164,10 +164,10 @@ class TestConfidenceSetIsNotCollapsed:
             assert banned not in out.lower()
 
     def test_a_connected_set_is_still_called_a_set(self):
-        r = dict(estimation_ok=True, tau_ci_ok=True, tau_ci_n_accepted=100,
-                 tau_ci_n_candidates=1000, tau_ci_n_components=1,
-                 tau_ci_low=0.01, tau_ci_high=0.012,
-                 tau_ci_disconnected=False, tau_ci_covers_full_support=False)
+        r = dict(estimation_ok=True, hansen_lr_set_ok=True, hansen_lr_set_n_accepted=100,
+                 hansen_lr_set_n_candidates=1000, hansen_lr_set_n_components=1,
+                 hansen_lr_set_low=0.01, hansen_lr_set_high=0.012,
+                 hansen_lr_set_disconnected=False, hansen_lr_set_covers_full_support=False)
         out = tr._describe_tau_ci(r)
         assert "confidence set" in out and "confidence interval" not in out
 
@@ -204,7 +204,7 @@ class TestLevelShiftCanNeverBecomeInferential:
                             estimation_ok=est_ok, identification_ok=ident_ok,
                             existence_supported=exist,
                             beta_above_supported=babv,
-                            slope_increase_supported=False)
+                            delta_beta_supported=False)
                         assert v != tr.H3_VERDICT_SUPPORTED, (
                             "a supported verdict was reached without slope evidence")
 

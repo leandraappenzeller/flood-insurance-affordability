@@ -25,7 +25,7 @@ five stages: (1) existence, a heteroskedasticity-robust sup-LM test with a
 wild bootstrap on the full admissible grid; (2a) location, tau_hat =
 argmin SSE(gamma); (2b) uncertainty, the HLS (2019) grid-bootstrap set
 (docs/sq2_hls_grid_bootstrap_algorithm.md, the algorithm document), kept
-as a set, with Hansen's heteroskedastic LR set (nonpar=1) in the tau_ci_*
+as a set, with Hansen's heteroskedastic LR set (nonpar=1) in the hansen_lr_set_*
 columns for comparison; (3) fully switching OLS regimes with HC0
 covariance, treating units as independent; (4A) an intersection-union
 test of beta_above > 0 and delta_beta > 0 and (4B) a descriptive level
@@ -1699,7 +1699,7 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
         # Stage 4A (confirmatory) -- the intersection-union pair
         "delta_beta": delta_beta, "delta_beta_se": se_delta_beta,
         "delta_beta_z": float(z) if np.isfinite(z) else float("nan"),
-        "slope_p_one_sided": p_one_sided,
+        "delta_beta_p_one_sided": p_one_sided,
         "beta_above_se": se_beta_above,
         "beta_above_z": float(z_beta_above) if np.isfinite(z_beta_above) else float("nan"),
         "beta_above_p_one_sided": p_beta_above,
@@ -2161,8 +2161,8 @@ def lr_sequence_and_ci(
     dict
         Both LR profiles, the per-candidate acceptance flags, the
         connected components and their counts, n_candidates, the
-        covers_full_support flags, the outer bounds tau_ci_low and
-        tau_ci_high, and disconnected_robust.
+        covers_full_support flags, the outer bounds hansen_lr_set_low and
+        hansen_lr_set_high, and disconnected_robust.
 
     Notes
     -----
@@ -2201,9 +2201,9 @@ def lr_sequence_and_ci(
         # Hansen-style outer bounds of the accepted candidates. When the set
         # is disconnected, some gamma between them was rejected; the
         # per-candidate `accepted_robust` flag remains the set itself.
-        "tau_ci_low": (float(grid[accepted_robust].min())
+        "hansen_lr_set_low": (float(grid[accepted_robust].min())
                        if accepted_robust.any() else float("nan")),
-        "tau_ci_high": (float(grid[accepted_robust].max())
+        "hansen_lr_set_high": (float(grid[accepted_robust].max())
                         if accepted_robust.any() else float("nan")),
         "disconnected_robust": bool(len(comps_r) > 1),
     }
@@ -2323,11 +2323,11 @@ MULTIPLICITY_CORRECTION: str = GL.label("multiplicity_none")
 # "Heteroskedastic" refers only to the eta_hat_sq scaling that replaces
 # sighat in the LR statistic; the set is not cluster-robust, and its critical
 # value assumes independent tracts (DEPENDENCE_ASSUMPTION).
-TAU_CI_METHOD: str = ("Hansen heteroskedastic LR confidence set, "
+HANSEN_LR_SET_METHOD: str = ("Hansen heteroskedastic LR confidence set, "
                       "quadratic-regression nuisance-scale estimator (nonpar=1)")
 
-TAU_CI_CONFIDENCE_LEVEL: float = LR_CONF_LEVEL
-TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED: str = (
+HANSEN_LR_SET_CONFIDENCE_LEVEL: float = LR_CONF_LEVEL
+HANSEN_LR_SET_METHOD_NOT_APPLICABLE_IMPOSED: str = (
     f"not applicable - threshold imposed from the {GL.label('CER', False)}")
 
 WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
@@ -2374,8 +2374,32 @@ def outcome_ratio_to_pp(x: float) -> float:
     return x * OUTCOME_RATIO_TO_PP
 
 
+def iut_p_one_sided(beta_above_p: float, delta_beta_p: float) -> float:
+    """Return the p-value of the intersection-union test of H3b and H3c.
+
+    H3 holds only when both one-sided tests reject (beta_above > 0 and
+    delta_beta > 0), so the joint test rejects at alpha exactly when the
+    larger of the two p-values is below alpha.
+
+    Parameters
+    ----------
+    beta_above_p : float
+        One-sided p-value of H0: beta_above <= 0.
+    delta_beta_p : float
+        One-sided p-value of H0: delta_beta <= 0.
+
+    Returns
+    -------
+    float
+        The larger p-value; NaN when either is missing.
+    """
+    if not (np.isfinite(beta_above_p) and np.isfinite(delta_beta_p)):
+        return float("nan")
+    return float(max(beta_above_p, delta_beta_p))
+
+
 def slope_per_tenth_pp(beta: float) -> float:
-    """Express a slope as the outcome change per 0.1 pp of FIAR.
+    """Express a slope as the outcome change per 0.1 pp of the threshold variable.
 
     Parameters
     ----------
@@ -2386,7 +2410,7 @@ def slope_per_tenth_pp(beta: float) -> float:
     -------
     float
         Outcome change in percentage points for a 0.1-percentage-point
-        rise in FIAR, beta * 0.1.
+        rise in the threshold variable (FIAR or the poverty share), beta * 0.1.
     """
     return beta * FIAR_TENTH_PP_IN_RATIO * OUTCOME_RATIO_TO_PP
 
@@ -2462,7 +2486,7 @@ H3_LEVEL_SHIFT_NEGLIGIBLE: float = 1e-4
 
 
 def describe_level_shift(level_shift: float,
-                        slope_increase_supported: bool) -> str:
+                        delta_beta_supported: bool) -> str:
     """Return the thesis sentence about the fitted level shift.
 
     This is the only place the fitted discontinuity becomes prose, so the
@@ -2472,7 +2496,7 @@ def describe_level_shift(level_shift: float,
     ----------
     level_shift : float
         Fitted-value difference at tau_hat, in ratio units.
-    slope_increase_supported : bool
+    delta_beta_supported : bool
         Stage 4A result.
 
     Returns
@@ -2493,11 +2517,11 @@ def describe_level_shift(level_shift: float,
     direction = ("positive" if level_shift > H3_LEVEL_SHIFT_NEGLIGIBLE else (
         "negative" if level_shift < -H3_LEVEL_SHIFT_NEGLIGIBLE else "negligible"))
     slope_clause = ("Formal evidence of post-threshold slope steepening is "
-                    "detected." if slope_increase_supported else
+                    "detected." if delta_beta_supported else
                     "No formal evidence of post-threshold slope steepening is "
                     "detected.")
     nevertheless = ("nevertheless "
-                    if direction == "positive" and not slope_increase_supported else "")
+                    if direction == "positive" and not delta_beta_supported else "")
     return (f"{slope_clause} The fitted model "
             f"{nevertheless}displays a "
             f"{direction} level shift of approximately {abs(pp):.2f} percentage "
@@ -2506,7 +2530,7 @@ def describe_level_shift(level_shift: float,
 
 
 def describe_threshold_pattern(level_shift: float,
-                               slope_increase_supported: bool) -> str:
+                               delta_beta_supported: bool) -> str:
     """Return the descriptive label of the fitted threshold pattern.
 
     Parameters
@@ -2515,7 +2539,7 @@ def describe_threshold_pattern(level_shift: float,
         Fitted-value difference at tau_hat; only its sign and size are
         used. Adverse means positive, because every outcome is oriented so
         that positive is erosion.
-    slope_increase_supported : bool
+    delta_beta_supported : bool
         Stage 4A result.
 
     Returns
@@ -2524,11 +2548,11 @@ def describe_threshold_pattern(level_shift: float,
         One of the four H3_PATTERN_* labels.
     """
     if not np.isfinite(level_shift):
-        return H3_PATTERN_NEITHER if not slope_increase_supported else H3_PATTERN_SLOPE_ONLY
+        return H3_PATTERN_NEITHER if not delta_beta_supported else H3_PATTERN_SLOPE_ONLY
     adverse_level = level_shift > H3_LEVEL_SHIFT_NEGLIGIBLE
-    if adverse_level and slope_increase_supported:
+    if adverse_level and delta_beta_supported:
         return H3_PATTERN_LEVEL_AND_SLOPE
-    if slope_increase_supported:
+    if delta_beta_supported:
         return H3_PATTERN_SLOPE_ONLY
     if adverse_level:
         return H3_PATTERN_LEVEL_ONLY
@@ -2673,7 +2697,7 @@ def compute_weak_id_flags(
 def assign_h3_verdict(
     estimation_ok: bool, identification_ok: bool,
     existence_supported: bool, beta_above_supported: bool,
-    slope_increase_supported: bool,
+    delta_beta_supported: bool,
 ) -> str:
     """Assign one of the five exclusive H3 verdicts (stage 5).
 
@@ -2694,7 +2718,7 @@ def assign_h3_verdict(
         Stage 1 rejects at H3_ALPHA.
     beta_above_supported : bool
         Stage 4A rejects beta_above <= 0.
-    slope_increase_supported : bool
+    delta_beta_supported : bool
         Stage 4A rejects delta_beta <= 0.
 
     Returns
@@ -2708,9 +2732,9 @@ def assign_h3_verdict(
         return H3_VERDICT_NO_THRESHOLD
     # Order matters: the slope-up-but-not-adverse case must be named before
     # the generic no-slope-increase verdict.
-    if slope_increase_supported and not beta_above_supported:
+    if delta_beta_supported and not beta_above_supported:
         return H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE
-    if not slope_increase_supported:
+    if not delta_beta_supported:
         return H3_VERDICT_NO_SLOPE_INCREASE
     return H3_VERDICT_SUPPORTED
 
@@ -2880,7 +2904,7 @@ HLS_SET_HEADER_COMMENT: str = (
     "95 % confidence set for the threshold, one row per cell.\n"
     "# Definitions:\n"
     "#   hls_set_low / hls_set_high  outer hull: min and max of the accepted "
-    "gamma, the Hansen LR convention already used by tau_ci_low/high. When "
+    "gamma, the Hansen LR convention already used by hansen_lr_set_low/high. When "
     "hls_n_components > 1 some gamma between them was rejected.\n"
     "#   hls_set_width               measure of the accepted region, in the "
     "units of the threshold variable (a ratio; x 100 for pp): the sum "
@@ -3113,7 +3137,7 @@ def estimate_outcome_h3(
 
     The function sequences the parts listed in _CELL_ESTIMATOR_PARTS. It
     neither writes nor prints. A stage 2b failure is not an estimation
-    failure: tau_ci_ok goes False with a reason and the other stages run.
+    failure: hansen_lr_set_ok goes False with a reason and the other stages run.
 
     Parameters
     ----------
@@ -3287,7 +3311,7 @@ def _stage1_and_location_keys(stages: dict[str, Any]) -> dict[str, Any]:
         # --- Stage 2b primary: the HLS set, carried for the set table ---
         "_hls": hls,
         # Only the status of the HLS set reaches the summary, so a reader
-        # sees when the primary set failed while the tau_ci_* comparison
+        # sees when the primary set failed while the hansen_lr_set_* comparison
         # columns still show bounds.
         "hls_ok": bool(hls.get("ok", False)),
         "hls_failure_reason": hls.get("failure_reason", ""),
@@ -3300,29 +3324,29 @@ def _hansen_lr_keys(stages: dict[str, Any], y: np.ndarray, n: int) -> dict[str, 
     return {
         "eta_hat_sq": eta_sq,
         "lr_critical_value": LR_CRITICAL_VALUE,
-        "tau_ci_method": TAU_CI_METHOD,
-        "tau_ci_confidence_level": TAU_CI_CONFIDENCE_LEVEL,
-        "tau_ci_ok": bool(eta["ok"]),
-        "tau_ci_failure_reason": eta["failure_reason"],
+        "hansen_lr_set_method": HANSEN_LR_SET_METHOD,
+        "hansen_lr_set_confidence_level": HANSEN_LR_SET_CONFIDENCE_LEVEL,
+        "hansen_lr_set_ok": bool(eta["ok"]),
+        "hansen_lr_set_failure_reason": eta["failure_reason"],
         # Hansen-style outer bounds and the structure they hide; the set
         # itself is accepted_robust in the LR-profile parquet. The project's
         # confidence set is the HLS set; these columns are the comparison
         # (algorithm document, A.9).
-        "tau_ci_low": lr["tau_ci_low"] if lr else float("nan"),
-        "tau_ci_high": lr["tau_ci_high"] if lr else float("nan"),
-        "tau_ci_n_candidates": lr["n_candidates"] if lr else int(len(grid)),
-        "tau_ci_n_accepted": lr["n_accepted_robust"] if lr else 0,
-        "tau_ci_n_components": lr["n_components_robust"] if lr else 0,
-        "tau_ci_components": _format_components(lr["components_robust"]) if lr else "",
-        "tau_ci_disconnected": lr["disconnected_robust"] if lr else False,
-        "tau_ci_covers_full_support": lr["covers_full_support_robust"] if lr else False,
+        "hansen_lr_set_low": lr["hansen_lr_set_low"] if lr else float("nan"),
+        "hansen_lr_set_high": lr["hansen_lr_set_high"] if lr else float("nan"),
+        "hansen_lr_set_n_candidates": lr["n_candidates"] if lr else int(len(grid)),
+        "hansen_lr_set_n_accepted": lr["n_accepted_robust"] if lr else 0,
+        "hansen_lr_set_n_components": lr["n_components_robust"] if lr else 0,
+        "hansen_lr_set_components": _format_components(lr["components_robust"]) if lr else "",
+        "hansen_lr_set_disconnected": lr["disconnected_robust"] if lr else False,
+        "hansen_lr_set_covers_full_support": lr["covers_full_support_robust"] if lr else False,
         # The set reaches either end of the grid, so the grid rather than
         # the data may close it; computed on the outer bounds.
-        "tau_ci_touches_grid_bound": bool(
+        "hansen_lr_set_touches_grid_bound": bool(
             lr is not None
             and len(grid)
-            and (np.isclose(lr["tau_ci_low"], float(grid[0]))
-                 or np.isclose(lr["tau_ci_high"], float(grid[-1])))),
+            and (np.isclose(lr["hansen_lr_set_low"], float(grid[0]))
+                 or np.isclose(lr["hansen_lr_set_high"], float(grid[-1])))),
         # The outcome's dispersion, against which the jump can be read.
         "outcome_sd": float(np.std(y, ddof=1)) if n > 1 else float("nan"),
     }
@@ -3350,7 +3374,7 @@ def _regime_and_slope_keys(stages: dict[str, Any]) -> dict[str, Any]:
         "delta_beta": rel["delta_beta"],
         "delta_beta_se": rel["delta_beta_se"],
         "delta_beta_z": rel["delta_beta_z"],
-        "slope_p_one_sided": rel["slope_p_one_sided"],
+        "delta_beta_p_one_sided": rel["delta_beta_p_one_sided"],
         #     Second component of the intersection-union test.
         "beta_above_se": rel["beta_above_se"],
         "beta_above_z": rel["beta_above_z"],
@@ -3381,11 +3405,11 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
     return {
         # The panel carries the fitted value and the regime line each tract
         # sits on, so 13_figures can draw the two fitted equations directly
-        # rather than re-deriving them from coefficients. Here and in the
-        # *_per_0p1pp_fiar columns, "fiar" names the threshold variable q,
-        # which is poverty_rate in the poverty cells.
+        # rather than re-deriving them from coefficients. Column q is the
+        # threshold variable: FIAR in the FIAR cells, the poverty share in the
+        # poverty cells, as in the *_per_0p1pp_q columns of the summary.
         "_panel": pd.DataFrame({
-            "unit_id": sub["unit_id"].to_numpy(), "fiar": q, "outcome_value": y,
+            "unit_id": sub["unit_id"].to_numpy(), "q": q, "outcome_value": y,
             "fitted": fit["fitted"], "regime_below": below.astype(int),
         }),
         # Residual diagnostics in their own frame, so the panel keeps the
@@ -3393,7 +3417,7 @@ def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
         "_residual_diagnostics": pd.DataFrame({
             "unit_id": sub["unit_id"].to_numpy(),
             "county5": c,
-            "fiar": q, "outcome_value": y,
+            "q": q, "outcome_value": y,
             "fitted": fit["fitted"], "resid": fit["resid"],
             **{k_: v_ for k_, v_ in resid_diag.items()
                if k_ in ("leverage", "std_resid", "cooks_d", "regime_below")},
@@ -3434,23 +3458,24 @@ def _cell_failure_keys(exc: Exception) -> dict[str, Any]:
         "weak_identification_reason": f"estimation failed ({type(exc).__name__})",
         "weak_identification_hard": True,
     }
-    for k in ("tau_hat", "existence_p_raw", "eta_hat_sq", "tau_ci_low", "tau_ci_high",
+    for k in ("tau_hat", "existence_p_raw", "eta_hat_sq", "hansen_lr_set_low", "hansen_lr_set_high",
               "alpha_below", "beta_below", "alpha_above", "beta_above",
-              "delta_beta", "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
+              "delta_beta", "delta_beta_se", "delta_beta_z", "delta_beta_p_one_sided",
               "fitted_below_at_tau", "fitted_above_at_tau",
               "estimated_level_discontinuity"):
         keys[k] = float("nan")
     for k in ("n_below", "n_above", "n_grid_candidates", "n_grid_candidates_existence",
-              "tau_ci_n_candidates", "tau_ci_n_accepted", "tau_ci_n_components"):
+              "hansen_lr_set_n_candidates", "hansen_lr_set_n_accepted",
+              "hansen_lr_set_n_components"):
         keys[k] = 0
     keys["lr_critical_value"] = LR_CRITICAL_VALUE
-    keys["tau_ci_method"] = TAU_CI_METHOD
-    keys["tau_ci_confidence_level"] = TAU_CI_CONFIDENCE_LEVEL
-    keys["tau_ci_ok"] = False
-    keys["tau_ci_failure_reason"] = "estimation failed before Stage 2b"
-    keys["tau_ci_components"] = ""
-    keys["tau_ci_disconnected"] = False
-    keys["tau_ci_covers_full_support"] = False
+    keys["hansen_lr_set_method"] = HANSEN_LR_SET_METHOD
+    keys["hansen_lr_set_confidence_level"] = HANSEN_LR_SET_CONFIDENCE_LEVEL
+    keys["hansen_lr_set_ok"] = False
+    keys["hansen_lr_set_failure_reason"] = "estimation failed before Stage 2b"
+    keys["hansen_lr_set_components"] = ""
+    keys["hansen_lr_set_disconnected"] = False
+    keys["hansen_lr_set_covers_full_support"] = False
     return keys
 
 
@@ -3537,7 +3562,7 @@ def run_h3_analysis(
                     print(f"      n={r['n_tracts']:,} counties={r['n_counties']:,} "
                           f"tau={fiar_ratio_to_pct(r['tau_hat']):.2f}%  "
                           f"existence p={r['existence_p_raw']:.4f}  "
-                          f"d.beta p={r['slope_p_one_sided']:.4f}  "
+                          f"d.beta p={r['delta_beta_p_one_sided']:.4f}  "
                           f"b_above p={r.get('beta_above_p_one_sided', float('nan')):.4f}")
                 else:
                     print(f"      SKIPPED: {r['estimation_error']}")
@@ -3561,9 +3586,9 @@ def run_h3_analysis(
         r["threshold_supported"] = bool(r["estimation_ok"]
                                         and np.isfinite(r["existence_p_raw"])
                                         and r["existence_p_raw"] < H3_ALPHA)
-        r["slope_increase_supported"] = bool(r["estimation_ok"]
-                                             and np.isfinite(r["slope_p_one_sided"])
-                                             and r["slope_p_one_sided"] < H3_ALPHA)
+        r["delta_beta_supported"] = bool(r["estimation_ok"]
+                                             and np.isfinite(r["delta_beta_p_one_sided"])
+                                             and r["delta_beta_p_one_sided"] < H3_ALPHA)
         # Second component of the intersection-union test, at the same alpha.
         r["beta_above_supported"] = bool(
             r["estimation_ok"]
@@ -3579,11 +3604,11 @@ def run_h3_analysis(
         # so that it does not suggest the level shift is part of the decision.
         r["fitted_pattern_descriptive"] = (
             describe_threshold_pattern(r.get("estimated_level_discontinuity", float("nan")),
-                                       bool(r["slope_increase_supported"]))
+                                       bool(r["delta_beta_supported"]))
             if r["estimation_ok"] else "n/a")
         r["level_shift_descriptive_note"] = (
             describe_level_shift(r.get("estimated_level_discontinuity", float("nan")),
-                                 bool(r["slope_increase_supported"]))
+                                 bool(r["delta_beta_supported"]))
             if r["estimation_ok"] else "n/a")
         # No input of the verdict derives from level_jump_*
         # (tests/test_sq2_method_lock.py checks this through assign_h3_verdict's
@@ -3593,7 +3618,7 @@ def run_h3_analysis(
             identification_ok=not r.get("weak_identification_hard", False),
             existence_supported=r["threshold_supported"],
             beta_above_supported=r["beta_above_supported"],
-            slope_increase_supported=r["slope_increase_supported"])
+            delta_beta_supported=r["delta_beta_supported"])
 
         # The jump test is reported for bivariate rows only. With controls the
         # fitted value at tau_hat depends on where the controls are evaluated,
@@ -3644,9 +3669,9 @@ def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
         lr_df["spec"] = MODEL_SPECIFICATION
         for k, v in cell.items():
             lr_df[k] = v
-        for col in ("tau_hat", "eta_hat_sq", "lr_critical_value", "tau_ci_ok",
-                    "tau_ci_n_accepted", "tau_ci_n_components",
-                    "tau_ci_covers_full_support"):
+        for col in ("tau_hat", "eta_hat_sq", "lr_critical_value", "hansen_lr_set_ok",
+                    "hansen_lr_set_n_accepted", "hansen_lr_set_n_components",
+                    "hansen_lr_set_covers_full_support"):
             lr_df[col] = r[col]
         lr_df.to_parquet(
             os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(stem=stem)),
@@ -3735,19 +3760,19 @@ def _describe_tau_ci(r: dict[str, Any]) -> str:
     count and calls the outer bounds an envelope; a connected set is still
     described as a set.
     """
-    if not r.get("estimation_ok", False) or not r.get("tau_ci_ok", True):
+    if not r.get("estimation_ok", False) or not r.get("hansen_lr_set_ok", True):
         return ("95% Hansen LR confidence set not available: "
-                + str(r.get("tau_ci_failure_reason", "Stage 2b did not complete")))
-    n_acc = int(r.get("tau_ci_n_accepted", 0) or 0)
-    n_cand = int(r.get("tau_ci_n_candidates", 0) or 0)
-    n_comp = int(r.get("tau_ci_n_components", 0) or 0)
-    lo, hi = r.get("tau_ci_low", float("nan")), r.get("tau_ci_high", float("nan"))
-    if r.get("tau_ci_covers_full_support", False):
+                + str(r.get("hansen_lr_set_failure_reason", "Stage 2b did not complete")))
+    n_acc = int(r.get("hansen_lr_set_n_accepted", 0) or 0)
+    n_cand = int(r.get("hansen_lr_set_n_candidates", 0) or 0)
+    n_comp = int(r.get("hansen_lr_set_n_components", 0) or 0)
+    lo, hi = r.get("hansen_lr_set_low", float("nan")), r.get("hansen_lr_set_high", float("nan"))
+    if r.get("hansen_lr_set_covers_full_support", False):
         return ("The Hansen LR confidence set spans the full admissible threshold "
                 f"support ({n_acc:,} of {n_cand:,} candidates accepted); the "
                 "threshold location is therefore not localised by this "
                 "confidence-set procedure.")
-    if r.get("tau_ci_disconnected", False):
+    if r.get("hansen_lr_set_disconnected", False):
         return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
                 f"accepted in {n_comp} disconnected components. "
                 f"[{lo:.6f}, {hi:.6f}] is an outer envelope for convenience only "
@@ -3841,10 +3866,10 @@ def build_hls_set_table(all_rows: list[dict[str, Any]]) -> pd.DataFrame:
             "mandatory_points_coincident": h.get("mandatory_points_coincident", 0),
             # The Hansen comparison (algorithm document, A.9), nonpar=1 only;
             # NaN and a reason where it failed.
-            "hansen_set_low": r.get("tau_ci_low", float("nan")),
-            "hansen_set_high": r.get("tau_ci_high", float("nan")),
-            "hansen_set_n_components": r.get("tau_ci_n_components", 0),
-            "hansen_set_failure_reason": r.get("tau_ci_failure_reason", ""),
+            "hansen_set_low": r.get("hansen_lr_set_low", float("nan")),
+            "hansen_set_high": r.get("hansen_lr_set_high", float("nan")),
+            "hansen_set_n_components": r.get("hansen_lr_set_n_components", 0),
+            "hansen_set_failure_reason": r.get("hansen_lr_set_failure_reason", ""),
             "hls_ok": bool(h.get("ok", False)),
             "hls_failure_reason": h.get("failure_reason", ""),
             "seed": h.get("seed", 0),
@@ -3903,7 +3928,7 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
     The fitted-value discontinuity gets no p-value, standard error,
     interval or significance flag; adding one would be a change of method.
     Full-precision values come with readable companions in percent,
-    percentage points and per 0.1 pp of FIAR.
+    percentage points and per 0.1 pp of the threshold variable.
 
     Parameters
     ----------
@@ -3961,24 +3986,25 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             # --- STAGE 2: threshold location ------------------------------
             "tau_hat": r.get("tau_hat", nan),
             "tau_hat_pct": fiar_ratio_to_pct(r.get("tau_hat", nan)),
-            "tau_ci_method": r.get("tau_ci_method", TAU_CI_METHOD),
-            "tau_ci_confidence_level": r.get("tau_ci_confidence_level", TAU_CI_CONFIDENCE_LEVEL),
-            "tau_ci_ok": r.get("tau_ci_ok", False),
-            "tau_ci_failure_reason": r.get("tau_ci_failure_reason", ""),
-            # Outer bounds; when tau_ci_disconnected is True some gamma between
+            "hansen_lr_set_method": r.get("hansen_lr_set_method", HANSEN_LR_SET_METHOD),
+            "hansen_lr_set_confidence_level": r.get("hansen_lr_set_confidence_level",
+                                                    HANSEN_LR_SET_CONFIDENCE_LEVEL),
+            "hansen_lr_set_ok": r.get("hansen_lr_set_ok", False),
+            "hansen_lr_set_failure_reason": r.get("hansen_lr_set_failure_reason", ""),
+            # Outer bounds; when hansen_lr_set_disconnected is True some gamma between
             # them was rejected.
-            "tau_ci_low": r.get("tau_ci_low", nan),
-            "tau_ci_high": r.get("tau_ci_high", nan),
-            "tau_ci_low_pct": fiar_ratio_to_pct(r.get("tau_ci_low", nan)),
-            "tau_ci_high_pct": fiar_ratio_to_pct(r.get("tau_ci_high", nan)),
-            "tau_ci_n_candidates": r.get("tau_ci_n_candidates", 0),
-            "tau_ci_n_accepted": r.get("tau_ci_n_accepted", 0),
-            "tau_ci_n_components": r.get("tau_ci_n_components", 0),
-            "tau_ci_components": r.get("tau_ci_components", ""),
-            "tau_ci_disconnected": r.get("tau_ci_disconnected", False),
+            "hansen_lr_set_low": r.get("hansen_lr_set_low", nan),
+            "hansen_lr_set_high": r.get("hansen_lr_set_high", nan),
+            "hansen_lr_set_low_pct": fiar_ratio_to_pct(r.get("hansen_lr_set_low", nan)),
+            "hansen_lr_set_high_pct": fiar_ratio_to_pct(r.get("hansen_lr_set_high", nan)),
+            "hansen_lr_set_n_candidates": r.get("hansen_lr_set_n_candidates", 0),
+            "hansen_lr_set_n_accepted": r.get("hansen_lr_set_n_accepted", 0),
+            "hansen_lr_set_n_components": r.get("hansen_lr_set_n_components", 0),
+            "hansen_lr_set_components": r.get("hansen_lr_set_components", ""),
+            "hansen_lr_set_disconnected": r.get("hansen_lr_set_disconnected", False),
             # True when every candidate was accepted, so the threshold is not
             # localised.
-            "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
+            "hansen_lr_set_covers_full_support": r.get("hansen_lr_set_covers_full_support", False),
             "eta_hat_sq": r.get("eta_hat_sq", nan),
             "lr_critical_value": r.get("lr_critical_value", LR_CRITICAL_VALUE),
             # Hansen's nonpar=2 kernel bandwidth: degenerate in the bivariate
@@ -3988,6 +4014,13 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             # Whether the primary stage 2b set exists for this cell.
             "hls_ok": bool(r.get("hls_ok", False)),
             "hls_failure_reason": r.get("hls_failure_reason", ""),
+            # The thesis confidence set for tau_hat (Table 10): the outer hull
+            # of the HLS grid-bootstrap set, in percent of the threshold
+            # variable; its components are in threshold_h3_hls_set.csv.
+            "hls_set_low_pct": fiar_ratio_to_pct(
+                (r.get("_hls") or {}).get("set_low", nan)),
+            "hls_set_high_pct": fiar_ratio_to_pct(
+                (r.get("_hls") or {}).get("set_high", nan)),
             # --- STAGE 3: the two fitted regime equations -----------------
             "alpha_below": r.get("alpha_below", nan),
             "beta_below": r.get("beta_below", nan),
@@ -3998,8 +4031,8 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             "delta_beta": r.get("delta_beta", nan),
             "delta_beta_se": r.get("delta_beta_se", nan),
             "delta_beta_z": r.get("delta_beta_z", nan),
-            "slope_p_one_sided": r.get("slope_p_one_sided", nan),
-            "slope_increase_supported": r.get("slope_increase_supported", False),
+            "delta_beta_p_one_sided": r.get("delta_beta_p_one_sided", nan),
+            "delta_beta_supported": r.get("delta_beta_supported", False),
             # --- Stage 4B: descriptive fitted-value discontinuity ---------
             #     It reaches no verdict; the conditional jump test of D-D
             #     (bivariate rows) is in the level_jump_*_jumpspec columns.
@@ -4014,8 +4047,8 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             "level_shift_descriptive_note": r.get("level_shift_descriptive_note", "n/a"),
             "level_shift_inferential_status": LEVEL_SHIFT_INFERENTIAL_STATUS,
             # The Hansen set, described as a set.
-            "tau_ci_is_set_not_interval": True,
-            "tau_ci_readout": _describe_tau_ci(r),
+            "hansen_lr_set_is_set_not_interval": True,
+            "hansen_lr_set_readout": _describe_tau_ci(r),
             # --- support / identification diagnostics ---------------------
             "n_below": r.get("n_below", 0),
             "n_above": r.get("n_above", 0),
@@ -4028,11 +4061,11 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             "weak_identification_flag": r.get("weak_identification_flag", False),
             "weak_identification_reason": r.get("weak_identification_reason", ""),
             # --- human-readable companions --------------------------------
-            "beta_below_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_below", nan)),
-            "beta_above_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_above", nan)),
-            "delta_beta_per_0p1pp_fiar": slope_per_tenth_pp(r.get("delta_beta", nan)),
-            "fitted_below_at_tau_pp": outcome_ratio_to_pp(r.get("fitted_below_at_tau", nan)),
-            "fitted_above_at_tau_pp": outcome_ratio_to_pp(r.get("fitted_above_at_tau", nan)),
+            "beta_below_per_0p1pp_q": slope_per_tenth_pp(r.get("beta_below", nan)),
+            "beta_above_per_0p1pp_q": slope_per_tenth_pp(r.get("beta_above", nan)),
+            "delta_beta_per_0p1pp_q": slope_per_tenth_pp(r.get("delta_beta", nan)),
+            "fitted_below_at_tau_pct": outcome_ratio_to_pp(r.get("fitted_below_at_tau", nan)),
+            "fitted_above_at_tau_pct": outcome_ratio_to_pp(r.get("fitted_above_at_tau", nan)),
             "estimated_level_discontinuity_pp": outcome_ratio_to_pp(
                 r.get("estimated_level_discontinuity", nan)),
             # --- provenance ------------------------------------------------
@@ -4041,6 +4074,10 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             "beta_above_z": r.get("beta_above_z", nan),
             "beta_above_p_one_sided": r.get("beta_above_p_one_sided", nan),
             "beta_above_supported": r.get("beta_above_supported", False),
+            # H3b and H3c together (intersection-union test): H3 needs both
+            # one-sided tests to reject, so the larger p-value decides.
+            "iut_p_one_sided": iut_p_one_sided(
+                r.get("beta_above_p_one_sided", nan), r.get("delta_beta_p_one_sided", nan)),
             "slope_hypothesis_components": r.get("slope_hypothesis_components", ""),
             # --- STAGE 4B: the jump test and its caveat ------------------
             "level_jump_se_jumpspec": r.get("level_jump_se_jumpspec", nan),
@@ -4057,7 +4094,7 @@ def build_h3_summary(all_rows: list[dict[str, Any]], mode: str, n_boot: int,
             "threshold_at_grid_boundary": r.get("threshold_at_grid_boundary", False),
             "objective_profile_flat": r.get("objective_profile_flat", False),
             "insufficient_common_support": r.get("insufficient_common_support", False),
-            "tau_ci_touches_grid_bound": r.get("tau_ci_touches_grid_bound", False),
+            "hansen_lr_set_touches_grid_bound": r.get("hansen_lr_set_touches_grid_bound", False),
             # --- provenance ------------------------------------------------
             "model_specification": r["model_specification"],
             "fiar_definition": r["fiar_definition"],
@@ -4136,7 +4173,7 @@ def print_cell_matrix(summary: pd.DataFrame) -> None:
         print(f"{star}{r['threshold_variable']:<8} {r['outcome']:<5} "
               f"{r['specification']:<19} {int(r['n_tracts']):>7,} {tau:>8} "
               f"{_p('existence_p_raw'):>9} {_p('beta_above_p_one_sided'):>9} "
-              f"{_p('slope_p_one_sided'):>9}  {r['outcome_h3_verdict']}")
+              f"{_p('delta_beta_p_one_sided'):>9}  {r['outcome_h3_verdict']}")
     print("  " + "-" * 96)
     print("  * = the cell the thesis reports as primary for that outcome "
           "(FIAR candidate, PRIMARY_SPECIFICATION).")
@@ -4170,7 +4207,7 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str) 
     """Print the primary H3 console report in stage order.
 
     The report reads stored statistics and recomputes nothing. Stage 2
-    prints the Hansen LR comparison (tau_ci_*); `_report_hls_sets` prints
+    prints the Hansen LR comparison (hansen_lr_set_*); `_report_hls_sets` prints
     the HLS set. Stage 4A prints the delta_beta test only; the beta_above
     test reaches the reader through the summary table and the verdict.
 
@@ -4243,8 +4280,8 @@ def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
     print("   2a  point estimate: tau_hat = argmin SSE(gamma) over the admissible "
           "observed-value grid")
     print("   2b  primary set    : HLS grid-bootstrap set (printed above, one line per cell)")
-    print(f"   2b  comparison set : {TAU_CI_METHOD}")
-    print(f"       confidence level {TAU_CI_CONFIDENCE_LEVEL:.2f}, "
+    print(f"   2b  comparison set : {HANSEN_LR_SET_METHOD}")
+    print(f"       confidence level {HANSEN_LR_SET_CONFIDENCE_LEVEL:.2f}, "
           f"critical value c = {LR_CRITICAL_VALUE:.6f}")
     for o in H3_OUTCOMES:
         r = results[o]
@@ -4254,31 +4291,33 @@ def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
             continue
         print(f"      tau_hat: {pct(r['tau_hat'])}   "
               f"({r.get('n_below', 0):,} tracts below / {r.get('n_above', 0):,} above)")
-        if not r.get("tau_ci_ok", False):
+        if not r.get("hansen_lr_set_ok", False):
             # Only stage 2b failed; everything else about this outcome stands.
             print(f"      95% Hansen LR comparison set: not available "
-                  f"({r.get('tau_ci_failure_reason', 'unknown')})")
+                  f"({r.get('hansen_lr_set_failure_reason', 'unknown')})")
             print( "      tau_hat, the existence test and the slope test are unaffected.")
             continue
-        n_acc = r.get("tau_ci_n_accepted", 0)
-        n_cand = r.get("tau_ci_n_candidates", 0)
-        n_comp = r.get("tau_ci_n_components", 0)
-        if r.get("tau_ci_covers_full_support", False):
+        n_acc = r.get("hansen_lr_set_n_accepted", 0)
+        n_cand = r.get("hansen_lr_set_n_candidates", 0)
+        n_comp = r.get("hansen_lr_set_n_components", 0)
+        if r.get("hansen_lr_set_covers_full_support", False):
             print( "      95% Hansen LR comparison set covers the full admissible "
                    "threshold support;")
             print(f"      threshold location is not localised by the LR criterion "
                   f"({n_acc:,}/{n_cand:,} candidates accepted).")
-            print(f"      outer bounds [{pct(r['tau_ci_low'])}, {pct(r['tau_ci_high'])}] "
+            print(f"      outer bounds [{pct(r['hansen_lr_set_low'])}, "
+                  f"{pct(r['hansen_lr_set_high'])}] "
                   f"are the support itself, not a precise interval.")
-        elif r.get("tau_ci_disconnected", False):
+        elif r.get("hansen_lr_set_disconnected", False):
             print(f"      95% Hansen LR comparison set has {n_comp} connected components "
                   f"({n_acc:,}/{n_cand:,} candidates accepted)")
-            print(f"      outer bounds: [{pct(r['tau_ci_low'])}, {pct(r['tau_ci_high'])}]  "
+            print(f"      outer bounds: [{pct(r['hansen_lr_set_low'])}, "
+                  f"{pct(r['hansen_lr_set_high'])}]  "
                   f"-- some values in between were rejected;")
             print( "      see the LR profile for the exact accepted regions.")
         else:
             print(f"      95% Hansen heteroskedastic LR comparison set: "
-                  f"[{pct(r['tau_ci_low'])}, {pct(r['tau_ci_high'])}]")
+                  f"[{pct(r['hansen_lr_set_low'])}, {pct(r['hansen_lr_set_high'])}]")
             print(f"      quadratic nuisance scale (nonpar=1), "
                   f"{n_acc:,}/{n_cand:,} candidates accepted, 1 component")
         if r.get("weak_identification_reason"):
@@ -4313,8 +4352,8 @@ def _report_h3_stage4a(results: dict[str, dict[str, Any]]) -> None:
             print(f"   {o:<8} {'n/a':>11}")
             continue
         print(f"   {o:<8} {r['delta_beta']:>+11.5f} {r['delta_beta_se']:>10.5f} "
-              f"{r['delta_beta_z']:>7.2f} {r['slope_p_one_sided']:>8.4f}  "
-              f"{'supported' if r.get('slope_increase_supported') else 'not supported'}")
+              f"{r['delta_beta_z']:>7.2f} {r['delta_beta_p_one_sided']:>8.4f}  "
+              f"{'supported' if r.get('delta_beta_supported') else 'not supported'}")
 
 
 def _report_h3_stage4b(results: dict[str, dict[str, Any]]) -> None:

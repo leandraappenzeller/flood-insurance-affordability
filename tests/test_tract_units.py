@@ -240,3 +240,15 @@ def test_a_missing_value_in_an_int_or_bool_column_raises():
         U.with_written_dtypes(pd.DataFrame({"n_states": [1.0, np.nan]}))
     with pytest.raises(ValueError, match="cross_state"):
         U.with_written_dtypes(pd.DataFrame({"cross_state": [True, None]}))
+
+
+def test_the_unit_sums_run_on_one_duckdb_thread():
+    """Check that 07b adds its float sums in one fixed order.
+
+    On several threads DuckDB's partial sums depend on the partitioning, and
+    ratio_sum differed in the last bit between two runs of the pass on
+    identical inputs (decision DUCKDB-THREADS, 2026-11-04). The synthetic
+    test above is too small to show it, so this one reads the source.
+    """
+    import inspect
+    assert 'con.execute("SET threads TO 1")' in inspect.getsource(U.build_unit_sums)

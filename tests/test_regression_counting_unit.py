@@ -718,7 +718,7 @@ class TestCountingUnitSelfDescription:
             assert df["comparison_target"].notna().all()
             audits = df[df["row_kind"] == "audit"]
             assert len(audits) >= 1, "ROB4 must appear as an audit row"
-            assert audits["primary_estimate"].isna().all()
+            assert audits["reference_estimate"].isna().all()
             assert audits["robustness_estimate"].isna().all()
             assert audits["audit_value"].notna().all()
             assert set(df["robustness_id"]) >= {"ROB1", "ROB2a", "ROB2b", "ROB4"}

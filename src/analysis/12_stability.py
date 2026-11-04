@@ -806,8 +806,8 @@ def sq2_samples(base_dir: str, run_root: str) -> tuple[list[Sample], list[Result
                       "published": float(row["mean_change"]),
                       "source": f"{PUB_H2}: mean_change [{outcome}]",
                       "n_published": int(row["n_tracts"])})
-        meta[sid] = {"se": se_from_ci(float(row["ci_low_pp"]), float(row["ci_high_pp"])) / pp,
-                     "se_source": f"{PUB_H2}: (ci_high_pp - ci_low_pp) / 3.92 / 100",
+        meta[sid] = {"se": se_from_ci(float(row["ci_low_x100"]), float(row["ci_high_x100"])) / pp,
+                     "se_source": f"{PUB_H2}: (ci_high_x100 - ci_low_x100) / 3.92 / 100",
                      "verdict": str(row["verdict"])}
     for outcome in H3_OUTCOMES:
         controls = E10B._primary_controls(TR, outcome)

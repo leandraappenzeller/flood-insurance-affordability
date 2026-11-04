@@ -99,8 +99,8 @@ def test_share_counts_null_and_class_10_as_no_discount():
 
 def test_depth_is_the_mean_class_and_missing_without_a_discount_class():
     t = SQ3.add_crs(pd.DataFrame({"fips11": ["a", "b"]}), _counts())
-    assert t.loc[0, "crs_depth"] == pytest.approx(6.5)
-    assert np.isnan(t.loc[1, "crs_depth"])
+    assert t.loc[0, "crs_class_mean"] == pytest.approx(6.5)
+    assert np.isnan(t.loc[1, "crs_class_mean"])
 
 
 def test_a_class_outside_1_to_10_stops_the_run():
@@ -167,7 +167,7 @@ def test_exit_runs_in_the_pass_and_h7_does_not():
 def test_every_h7_and_exit_model_states_its_registration():
     for h in BY:
         if h.startswith("H7"):
-            assert SQ3.REGISTRATION[h].startswith("preregistered as SQ4 H9")
+            assert SQ3.REGISTRATION[h].startswith("thesis H7; preregistered as H9")
         elif h.startswith("EXIT"):
             assert SQ3.REGISTRATION[h] == "not preregistered (author decision 2026-10-09)"
         else:
@@ -218,7 +218,7 @@ def test_11c_reports_h7_terciles_on_11s_samples():
     t = pd.DataFrame({"county": ["1", "2", "3"], "state_fips": ["1", "1", "1"],
                       "poverty": [.1, .2, .3], "log_owner_occ": [5.0, 5.0, 5.0],
                       "flood_eal": [9.0, 9.0, 9.0], "in_fiar_sample": [True] * 3,
-                      "n_crs_discount": [0, 2, 3], "crs_depth": [np.nan, 6.0, 7.0]})
+                      "n_crs_discount": [0, 2, 3], "crs_class_mean": [np.nan, 6.0, 7.0]})
     assert GM.estimation_sample(t, "H7b").index.tolist() == [1, 2]
 
 

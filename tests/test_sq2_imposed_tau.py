@@ -103,7 +103,7 @@ class TestTheImposedThresholdIsUsedVerbatim:
         assert got["estimation_ok"], got.get("estimation_error")
         assert got["tau_hat"] == IMPOSED_TAU
         for key in ("alpha_below", "beta_below", "alpha_above", "beta_above",
-                    "delta_beta", "delta_beta_se", "slope_p_one_sided",
+                    "delta_beta", "delta_beta_se", "delta_beta_p_one_sided",
                     "fitted_below_at_tau", "fitted_above_at_tau",
                     "estimated_level_discontinuity"):
             assert got[key] == pytest.approx(direct[key], rel=0, abs=1e-12), key
@@ -135,7 +135,7 @@ class TestImposedPathIsDeterministic:
         b = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.MIN_REGIME_FRAC,
                                   n_boot=999, seed=12345, fixed_tau=IMPOSED_TAU)
         for key in ("tau_hat", "beta_below", "beta_above", "delta_beta",
-                    "delta_beta_se", "slope_p_one_sided",
+                    "delta_beta_se", "delta_beta_p_one_sided",
                     "estimated_level_discontinuity"):
             assert a[key] == b[key], f"{key} moved with the seed / draw count"
 
@@ -232,15 +232,15 @@ class TestStage2bIsTheSameProcedureInBothFiles:
                                     fixed_tau=None)
         assert got["estimation_ok"], got.get("estimation_error")
         assert got["tau_hat"] == pytest.approx(tau_hat, rel=0, abs=0)
-        assert got["tau_ci_ok"] is True, got.get("tau_ci_failure_reason")
-        assert got["tau_ci_method"] == tr.TAU_CI_METHOD
+        assert got["hansen_lr_set_ok"] is True, got.get("hansen_lr_set_failure_reason")
+        assert got["hansen_lr_set_method"] == tr.HANSEN_LR_SET_METHOD
         assert got["eta_hat_sq"] == pytest.approx(eta["eta_hat_sq"], rel=0, abs=0)
-        assert got["tau_ci_low"] == pytest.approx(lr["tau_ci_low"], rel=0, abs=0)
-        assert got["tau_ci_high"] == pytest.approx(lr["tau_ci_high"], rel=0, abs=0)
-        assert got["tau_ci_n_accepted"] == lr["n_accepted_robust"]
-        assert got["tau_ci_n_components"] == lr["n_components_robust"]
-        assert got["tau_ci_disconnected"] == lr["disconnected_robust"]
-        assert got["tau_ci_covers_full_support"] == lr["covers_full_support_robust"]
+        assert got["hansen_lr_set_low"] == pytest.approx(lr["hansen_lr_set_low"], rel=0, abs=0)
+        assert got["hansen_lr_set_high"] == pytest.approx(lr["hansen_lr_set_high"], rel=0, abs=0)
+        assert got["hansen_lr_set_n_accepted"] == lr["n_accepted_robust"]
+        assert got["hansen_lr_set_n_components"] == lr["n_components_robust"]
+        assert got["hansen_lr_set_disconnected"] == lr["disconnected_robust"]
+        assert got["hansen_lr_set_covers_full_support"] == lr["covers_full_support_robust"]
 
 
     def test_an_imposed_variant_gets_no_location_interval(self) -> None:
@@ -254,13 +254,13 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
                                     tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
                                     fixed_tau=IMPOSED_TAU)
-        assert got["tau_ci_ok"] is False
-        assert got["tau_ci_method"] == tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED
-        assert "imposed" in got["tau_ci_failure_reason"]
-        assert not np.isfinite(got["tau_ci_low"])
-        assert not np.isfinite(got["tau_ci_high"])
-        assert got["tau_ci_n_components"] == 0
-        assert got["tau_ci_covers_full_support"] is False
+        assert got["hansen_lr_set_ok"] is False
+        assert got["hansen_lr_set_method"] == tr.HANSEN_LR_SET_METHOD_NOT_APPLICABLE_IMPOSED
+        assert "imposed" in got["hansen_lr_set_failure_reason"]
+        assert not np.isfinite(got["hansen_lr_set_low"])
+        assert not np.isfinite(got["hansen_lr_set_high"])
+        assert got["hansen_lr_set_n_components"] == 0
+        assert got["hansen_lr_set_covers_full_support"] is False
 
     def test_a_stage_2b_failure_does_not_fail_the_variant(self, monkeypatch) -> None:
         """Check that a free variant whose Stage 2b fails still returns a full row.
@@ -278,12 +278,12 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
                                     tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
                                     fixed_tau=None)
-        assert got["tau_ci_ok"] is False
-        assert got["tau_ci_method"] == tr.TAU_CI_METHOD
-        assert got["tau_ci_failure_reason"] == "forced failure"
+        assert got["hansen_lr_set_ok"] is False
+        assert got["hansen_lr_set_method"] == tr.HANSEN_LR_SET_METHOD
+        assert got["hansen_lr_set_failure_reason"] == "forced failure"
         assert got["estimation_ok"] is True
         for key in ("tau_hat", "beta_below", "beta_above", "delta_beta",
-                    "delta_beta_se", "slope_p_one_sided",
+                    "delta_beta_se", "delta_beta_p_one_sided",
                     "fitted_below_at_tau", "fitted_above_at_tau",
                     "estimated_level_discontinuity"):
             assert np.isfinite(got[key]), key

@@ -2081,7 +2081,7 @@ def build_percentiles_by_year(df_fiar_by_year: dict[int, pd.DataFrame]) -> pd.Da
 
         rec: dict[str, object] = {"year": year}
         for q in core.DISTRIBUTION_PERCENTILES:
-            rec[f"P{q}"] = core_stats.weighted_quantiles(cbo_vals, w, [q])[0]
+            rec[f"P{q}_policy_weighted"] = core_stats.weighted_quantiles(cbo_vals, w, [q])[0]
         rec["FIAR_cbo_ew_median"]  = _equal_weighted_median(cbo_vals)
         rec["n_tracts"]            = int(len(df))
         rec["n_policies_total"]    = int(w.sum())

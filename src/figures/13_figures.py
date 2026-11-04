@@ -432,11 +432,11 @@ _SQ2T_FIG_SPEC = "bivariate"
 #: The summary columns sq2t_fig2_cer_regime_level_shift reads.
 SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
-    "delta_beta_per_0p1pp_fiar",
-    "fitted_below_at_tau_pp", "fitted_above_at_tau_pp",
+    "delta_beta_per_0p1pp_q",
+    "fitted_below_at_tau_pct", "fitted_above_at_tau_pct",
     "estimated_level_discontinuity_pp",
     "beta_above_p_one_sided", "beta_above_supported",
-    "slope_p_one_sided", "slope_increase_supported",
+    "delta_beta_p_one_sided", "delta_beta_supported",
     "level_jump_p_one_sided_jumpspec", "n_tracts",
 )
 
@@ -1333,7 +1333,7 @@ def draw_h2_per_policy(inputs: dict, out_path: str) -> None:
 # #####################################################################
 # FIAR on the x-axis in percent of household income, outcomes in percentage
 # points; a slope printed per 0.1 pp of FIAR comes from the summary's
-# *_per_0p1pp_fiar columns.
+# *_per_0p1pp_q columns.
 
 def _sq2t_stem(outcome: str) -> str:
     """Return the stem of the drawn cell, from the producer's own naming."""
@@ -1433,14 +1433,14 @@ def sq2t_fig2_text_box(row, alpha: float) -> str:
         supported = str(row.get(flag_col, "")).strip().lower() == "true"
         return f"  {label}: {_format_p(p)}  ({'supported' if supported else 'not supported'})"
 
-    dbeta = float(row.get("delta_beta_per_0p1pp_fiar", float("nan")))
+    dbeta = float(row.get("delta_beta_per_0p1pp_q", float("nan")))
     jump_p = float(row.get("level_jump_p_one_sided_jumpspec", float("nan")))
     return "\n".join([
         f"H3 test: intersection–union, each one-sided at α = {alpha:g}, no adjustment",
         component("deterioration rises above τ̂, H₀ β_above ≤ 0",
                   "beta_above_p_one_sided", "beta_above_supported"),
-        component("slope steepens, H₀ Δβ ≤ 0", "slope_p_one_sided",
-                  "slope_increase_supported"),
+        component("slope steepens, H₀ Δβ ≤ 0", "delta_beta_p_one_sided",
+                  "delta_beta_supported"),
         (f"  Δβ = {dbeta:+.3f} {GL.PP} per 0.1 {GL.PP} {GL.abbr('FIAR')}"
          if np.isfinite(dbeta) else "  Δβ = n/a"),
         f"verdict: {row.get('outcome_h3_verdict', 'n/a')}",
@@ -1453,7 +1453,7 @@ def sq2t_fig2_text_box(row, alpha: float) -> str:
 
 def _control_contribution(panel: pd.DataFrame) -> np.ndarray:
     """Return each unit's control contribution to its fitted value."""
-    fiar = panel["fiar"].to_numpy(dtype=float)
+    fiar = panel["q"].to_numpy(dtype=float)
     fitted = panel["fitted"].to_numpy(dtype=float)
     a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
     b1, b2 = float(panel["beta_below"].iloc[0]), float(panel["beta_above"].iloc[0])
@@ -1511,7 +1511,7 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
 
     tau = float(panel["tau_hat"].iloc[0]) * 100.0
     line_lo, line_hi, (_a1, _a2, b1, b2) = _sq2t_regime_lines(panel)
-    x = 100.0 * panel["fiar"].to_numpy(dtype=float)
+    x = 100.0 * panel["q"].to_numpy(dtype=float)
     y = adjusted_outcome_pp(panel)                 # unchanged: no controls
     bins = raw_bins(x, y, county.to_numpy())
     x_lo, x_hi = np.percentile(x, [1, 99])
@@ -1529,8 +1529,8 @@ def draw_cer_regime_fit(inputs: dict, out_path: str) -> None:
                label=f"{GL.TAU_HAT} = {tau:.2f} {GL.PCT} (point estimate)")
 
     # Descriptive: the two fitted values and their difference.
-    y_lo = float(r2.get("fitted_below_at_tau_pp", line_lo(tau)))
-    y_hi = float(r2.get("fitted_above_at_tau_pp", line_hi(tau)))
+    y_lo = float(r2.get("fitted_below_at_tau_pct", line_lo(tau)))
+    y_hi = float(r2.get("fitted_above_at_tau_pct", line_hi(tau)))
     _assert_drawn("sq2t_fig2_cer_regime_level_shift", "fitted below tau_hat (pp)",
                   float(line_lo(tau)), y_lo, tol=1e-6)
     _assert_drawn("sq2t_fig2_cer_regime_level_shift", "fitted above tau_hat (pp)",
@@ -1648,7 +1648,7 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         county = panel["unit_id"].astype(str).map(units["county"])
         if county.isna().any():
             raise ValueError(f"{o}: {int(county.isna().sum())} units have no county")
-        x = 100.0 * panel["fiar"].to_numpy(dtype=float)
+        x = 100.0 * panel["q"].to_numpy(dtype=float)
         y = adjusted_outcome_pp(panel)
         tau = 100.0 * float(panel["tau_hat"].iloc[0])
         _assert_drawn("sq2t_regime_fits_primary", f"{o} tau_hat (%)", tau,
@@ -2063,7 +2063,7 @@ def _raw_cell(inputs: dict, o: str, variable: str, units: pd.DataFrame) -> dict:
     path = inputs[f"panel_{o}"]
     _check_cell_file(path, core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(
         stem=f"{o}_{variable}_bivariate"))
-    p = pd.read_parquet(path, columns=["unit_id", "fiar", "outcome_value",
+    p = pd.read_parquet(path, columns=["unit_id", "q", "outcome_value",
                                        "threshold_variable"])
     # the column is named fiar in every cell; it holds the cell's variable
     found = set(p["threshold_variable"].astype(str))
@@ -2078,7 +2078,7 @@ def _raw_cell(inputs: dict, o: str, variable: str, units: pd.DataFrame) -> dict:
     if p["county"].isna().any():
         raise ValueError(f"{o}: {int(p['county'].isna().sum())} units have no county "
                          "in the unit map")
-    x = 100.0 * p["fiar"].to_numpy(dtype=float)
+    x = 100.0 * p["q"].to_numpy(dtype=float)
     y = 100.0 * p["outcome_value"].to_numpy(dtype=float)
     ok = np.isfinite(x) & np.isfinite(y)
     return {"x": x[ok], "y": y[ok], "county": p["county"].to_numpy()[ok],
@@ -2478,7 +2478,7 @@ FIGURES: tuple[Figure, ...] = (
     *(Figure(f"sq2_raw_by_{v.lower()}", "sq2",
              {**{f"panel_{o}": Input(
                      _PANEL_PATH_TMPL.format(stem=f"{o}_{v}_bivariate"),
-                     ("unit_id", "fiar", "outcome_value", "threshold_variable"), _P10T)
+                     ("unit_id", "q", "outcome_value", "threshold_variable"), _P10T)
                  for o in _SQ2T_OUTCOMES},
               "summary": _cols(_SUMMARY, "outcome", "threshold_variable", "specification",
                                "sample_definition", "tau_hat"),
@@ -2490,17 +2490,17 @@ FIGURES: tuple[Figure, ...] = (
     Figure("sq2_raw_zoom_by_fiar", "sq2",
            {**{f"panel_{o}": Input(
                    _PANEL_PATH_TMPL.format(stem=f"{o}_FIAR_bivariate"),
-                   ("unit_id", "fiar", "outcome_value", "threshold_variable"), _P10T)
+                   ("unit_id", "q", "outcome_value", "threshold_variable"), _P10T)
                for o in _SQ2T_OUTCOMES},
             "units": _cols(_UNITS, "unit_id", "county", "is_merged")},
            functools.partial(draw_raw_relationship_zoom, variable="FIAR")),
     # Section 4.2 and Appendix E: the fitted threshold model and the confidence sets.
     Figure("sq2t_regime_fits_primary", "sq2",
            {"summary": _cols(_SUMMARY, "intermediates_stem", "is_thesis_primary_cell",
-                             "tau_hat_pct", "beta_below_per_0p1pp_fiar",
-                             "beta_above_per_0p1pp_fiar"),
+                             "tau_hat_pct", "beta_below_per_0p1pp_q",
+                             "beta_above_per_0p1pp_q"),
             **{f"panel_{o}": Input(_PANEL_PATH_TMPL.format(stem=_sq2t_primary_stem(o)),
-                                   ("unit_id", "fiar", "fitted", "outcome_value",
+                                   ("unit_id", "q", "fitted", "outcome_value",
                                     "regime_below", "alpha_below", "alpha_above",
                                     "beta_below", "beta_above", "tau_hat"), _P10T)
                for o in _SQ2T_OUTCOMES},
@@ -2508,7 +2508,7 @@ FIGURES: tuple[Figure, ...] = (
            draw_regime_fits_primary),
     Figure("sq2t_fig2_cer_regime_level_shift", "sq2",
            {"summary": _cols(_SUMMARY, *SQ2T_FIG2_SUMMARY_COLUMNS),
-            "panel_CER": _cols(_PANEL_CER, "unit_id", "fiar", "fitted", "outcome_value",
+            "panel_CER": _cols(_PANEL_CER, "unit_id", "q", "fitted", "outcome_value",
                                "regime_below", "alpha_below", "alpha_above", "beta_below",
                                "beta_above", "tau_hat"),
             "units": _UNITS},

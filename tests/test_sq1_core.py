@@ -722,7 +722,7 @@ class TestModuleHygiene:
         assert "overall_h1_verdict" not in r6.columns
         assert "h1_verdict_this_benchmark" not in r6.columns
         # Every row needs a benchmark reading.
-        assert {"benchmark_reading_primary", "benchmark_reading_robust",
+        assert {"benchmark_reading_reference", "benchmark_reading_robust",
                 "reading_unchanged"} <= set(r6.columns)
 
     def test_the_robustness_file_writes_only_to_the_robustness_directory(self):
@@ -819,7 +819,9 @@ class TestDownstreamCompatibility:
         reads its columns, so the test pins the published schema.
         """
         pct = pd.read_csv(os.path.join(PRIMARY_DIR, "06_fiar_percentiles_by_year.csv"))
-        for col in ("year", "P50", "P75", "P90", "P95", "n_tracts", "n_policies_total"):
+        for col in ("year", "P50_policy_weighted", "P75_policy_weighted",
+                    "P90_policy_weighted", "P95_policy_weighted", "n_tracts",
+                    "n_policies_total"):
             assert col in pct.columns, f"06_fiar_percentiles_by_year lost column {col}"
         assert set(pct["year"]) >= {2023, 2024}
 
@@ -1120,9 +1122,9 @@ class TestRobustnessOutputContract:
         s = pd.read_csv(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv"))
         for col in ("robustness_id", "robustness_label", "assumption_changed",
                     "assumptions_held_constant", "year", "benchmark_or_statistic",
-                    "primary_estimate", "robustness_estimate", "absolute_difference",
-                    "relative_difference", "primary_sample_tracts",
-                    "robustness_sample_tracts", "primary_sample_policies",
+                    "reference_estimate", "robustness_estimate", "absolute_difference",
+                    "relative_difference", "reference_sample_tracts",
+                    "robustness_sample_tracts", "reference_sample_policies",
                     "robustness_sample_policies", "conclusion_stable",
                     "interpretation", "limitation"):
             assert col in s.columns, f"r06 missing {col}"

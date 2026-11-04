@@ -179,7 +179,7 @@ def reproduce_h2(sample: pd.DataFrame, h2_row: pd.Series, rob) -> None:
     sample : pandas.DataFrame
         H2a sample from `load_cer_sample`.
     h2_row : pandas.Series
-        CER row of 10b's H2 table, with mean_change, ci_low_pp, ci_high_pp,
+        CER row of 10b's H2 table, with mean_change, ci_low_x100, ci_high_x100,
         bootstrap_draws and seed.
     rob : module
         The loaded 10b_SQ2_robustness module, whose bootstrap is used.
@@ -195,7 +195,7 @@ def reproduce_h2(sample: pd.DataFrame, h2_row: pd.Series, rob) -> None:
     boot = rob._h2_cluster_bootstrap(v, w, sample["county"].to_numpy(),
                                      int(h2_row["bootstrap_draws"]), int(h2_row["seed"]))
     ours = (point, np.percentile(boot, 2.5), np.percentile(boot, 97.5))
-    theirs = (h2_row["mean_change"], h2_row["ci_low_pp"] / 100, h2_row["ci_high_pp"] / 100)
+    theirs = (h2_row["mean_change"], h2_row["ci_low_x100"] / 100, h2_row["ci_high_x100"] / 100)
     for label, a, b in zip(("mean", "CI low", "CI high"), ours, theirs, strict=True):
         if abs(a - b) > REPRODUCTION_TOL:
             raise AssertionError(f"H2 {OUTCOME} {label} not reproduced: {a!r} vs 10b {b!r}")

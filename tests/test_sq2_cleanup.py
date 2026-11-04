@@ -89,9 +89,9 @@ def test_alpha_comparison_uses_the_raw_p(tr):
         expected = bool(raw < tr.H3_ALPHA)
         assert bool(d.loc[outcome, "threshold_supported"]) == expected, (
             f"{outcome}: threshold_supported disagrees with existence_p_raw < alpha")
-        sraw = float(d.loc[outcome, "slope_p_one_sided"])
-        assert bool(d.loc[outcome, "slope_increase_supported"]) == bool(sraw < tr.H3_ALPHA), (
-            f"{outcome}: slope_increase_supported disagrees with slope_p < alpha")
+        sraw = float(d.loc[outcome, "delta_beta_p_one_sided"])
+        assert bool(d.loc[outcome, "delta_beta_supported"]) == bool(sraw < tr.H3_ALPHA), (
+            f"{outcome}: delta_beta_supported disagrees with slope_p < alpha")
 
 
 # =============================================================
@@ -126,7 +126,7 @@ def test_the_floor_binds_on_the_real_samples(tr):
                          "threshold_h3_panel_CDI_FIAR_bivariate.parquet")
     if not os.path.exists(panel):
         pytest.skip("frozen CDI panel absent")
-    q = pd.read_parquet(panel)["fiar"].to_numpy(dtype=float)
+    q = pd.read_parquet(panel)["q"].to_numpy(dtype=float)
     floored = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
     unfloored = tr.build_threshold_grid(q, None, 0.0)
     assert 0 < len(floored) < len(unfloored)

@@ -112,7 +112,7 @@ def _fake_estimate(calls: list):
         return {
             "outcome": outcome_col, "estimation_ok": True, "imposed_tau": fixed_tau is not None,
             "n_tracts": 100, "n_counties": 10, "tau_hat": 0.01 * v,
-            "existence_p_raw": 0.01, "slope_p_one_sided": 0.2,
+            "existence_p_raw": 0.01, "delta_beta_p_one_sided": 0.2,
             "beta_above_p_one_sided": 0.3, "beta_below": -v, "beta_above": v,
             "alpha_below": 0.0, "alpha_above": 0.1, "delta_beta": 2 * v,
             "delta_beta_se": 1.0, "fitted_below_at_tau": 0.0, "fitted_above_at_tau": 0.1,

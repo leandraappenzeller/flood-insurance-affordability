@@ -284,7 +284,7 @@ def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Ser
     ValueError
         If the panel holds a non-finite FIAR or outcome value.
     """
-    x = panel["fiar"].to_numpy(dtype=float)
+    x = panel["q"].to_numpy(dtype=float)
     y = panel["outcome_value"].to_numpy(dtype=float)
     if not (np.isfinite(x).all() and np.isfinite(y).all()):
         raise ValueError(f"{summary_row['intermediates_stem']}: the panel holds "
@@ -293,9 +293,9 @@ def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Ser
     low, high = search_range(x)
     fit = fit_cell(x, y, tau, seed)
 
-    lr_ok = bool(summary_row["tau_ci_ok"])
-    lr_low = float(summary_row["tau_ci_low"]) if lr_ok else float("nan")
-    lr_high = float(summary_row["tau_ci_high"]) if lr_ok else float("nan")
+    lr_ok = bool(summary_row["hansen_lr_set_ok"])
+    lr_low = float(summary_row["hansen_lr_set_low"]) if lr_ok else float("nan")
+    lr_high = float(summary_row["hansen_lr_set_high"]) if lr_ok else float("nan")
     bp = fit["breakpoint"]
     in_set: Any = None
     if lr_ok and fit["converged"]:
@@ -311,7 +311,7 @@ def analyse_cell(panel: pd.DataFrame, profile: pd.DataFrame, summary_row: pd.Ser
         **{k: v for k, v in fit.items() if not k.startswith("_")},
         "hansen_tau_hat": tau, "hansen_lr_set_ok": lr_ok,
         "hansen_lr_set_low": lr_low, "hansen_lr_set_high": lr_high,
-        "hansen_lr_set_n_components": int(summary_row["tau_ci_n_components"]),
+        "hansen_lr_set_n_components": int(summary_row["hansen_lr_set_n_components"]),
         "search_low": low, "search_high": high,
         "tau_hat_in_search_range": bool(low < tau < high),
         "tau_hat_in_breakpoint_ci": _within(tau, fit["breakpoint_ci_low"],
@@ -371,7 +371,7 @@ def build_table(proc_dir: str, summary: pd.DataFrame, seed: int,
                                   core_io.THRESHOLD_H3_PANEL_FILENAME_TMPL.format(stem=stem))
         profile_path = os.path.join(
             proc_dir, core_io.THRESHOLD_H3_LR_PROFILE_FILENAME_TMPL.format(stem=stem))
-        panel = pd.read_parquet(panel_path, columns=["fiar", "outcome_value"])
+        panel = pd.read_parquet(panel_path, columns=["q", "outcome_value"])
         profile = pd.read_parquet(profile_path, columns=["gamma", "accepted_robust"])
         inputs += [panel_path, profile_path]
         row, fit = analyse_cell(panel, profile, summary_row, seed)
@@ -404,16 +404,16 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
     for ax, outcome in zip(axes, OUTCOMES, strict=False):
         d = figure_data[outcome]
         panel, fit, row = d["panel"], d["fit"], d["row"]
-        bins = pd.qcut(panel["fiar"], N_BINS, duplicates="drop")
-        means = panel.groupby(bins, observed=True)[["fiar", "outcome_value"]].mean()
+        bins = pd.qcut(panel["q"], N_BINS, duplicates="drop")
+        means = panel.groupby(bins, observed=True)[["q", "outcome_value"]].mean()
         ax.axhline(0.0, color="0.6", lw=0.8, zorder=1)
-        ax.scatter(100 * means["fiar"], 100 * means["outcome_value"], s=24, color="0.25",
+        ax.scatter(100 * means["q"], 100 * means["outcome_value"], s=24, color="0.25",
                    label=f"mean of {N_BINS} equal-count {GL.abbr('FIAR')} bins", zorder=4)
         if row["converged"]:
             ax.axvspan(100 * row["breakpoint_ci_low"], 100 * row["breakpoint_ci_high"],
                        color="tab:blue", alpha=0.12, lw=0, zorder=0,
                        label="95 % CI of the breakpoint")
-            xs = np.linspace(means["fiar"].min(), means["fiar"].max(), 200)
+            xs = np.linspace(means["q"].min(), means["q"].max(), 200)
             ax.plot(100 * xs, 100 * np.asarray(fit["_fit"].predict(xs)), color="tab:blue",
                     lw=2.0, zorder=5, label="segmented regression (continuous breakpoint)")
             ax.axvline(100 * row["breakpoint"], color="tab:blue", ls=":", lw=1.4, zorder=3,

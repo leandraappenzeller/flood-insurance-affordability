@@ -284,7 +284,7 @@ class TestEmptyControlDesign:
         assert vcov.shape == (4, 4)
         rel = tr.regime_relationship(fit, vcov, tau)
         assert np.isfinite(rel["delta_beta"])
-        assert np.isfinite(rel["slope_p_one_sided"])
+        assert np.isfinite(rel["delta_beta_p_one_sided"])
         assert np.isfinite(rel["estimated_level_discontinuity"])
         assert np.isfinite(tr.existence_test(y, q, X, grid, 10, 42)["existence_p"])
 
@@ -346,7 +346,7 @@ class TestStage2bHansenLrConfidenceSet:
     def test_D_critical_value(self) -> None:
         assert tr.LR_CRITICAL_VALUE == pytest.approx(
             -2.0 * math.log(1.0 - math.sqrt(0.95)), rel=0, abs=1e-12)
-        assert tr.TAU_CI_CONFIDENCE_LEVEL == 0.95
+        assert tr.HANSEN_LR_SET_CONFIDENCE_LEVEL == 0.95
 
     # --- E: tau_hat is always accepted (LR* at tau_hat is 0) ---------------
     def test_E_tau_hat_is_in_its_own_accepted_set(self) -> None:
@@ -372,8 +372,8 @@ class TestStage2bHansenLrConfidenceSet:
                                      nonpar=tr.ETA_NONPAR_QUADRATIC)["eta_hat_sq"]
         out = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(q), eta)
         acc = grid[out["accepted_robust"]]
-        assert out["tau_ci_low"] == pytest.approx(float(acc.min()))
-        assert out["tau_ci_high"] == pytest.approx(float(acc.max()))
+        assert out["hansen_lr_set_low"] == pytest.approx(float(acc.min()))
+        assert out["hansen_lr_set_high"] == pytest.approx(float(acc.max()))
 
     # --- G: a disconnected set keeps its components ------------------------
     def test_G_disconnected_set_is_flagged_and_preserved(self) -> None:
@@ -384,7 +384,7 @@ class TestStage2bHansenLrConfidenceSet:
         assert out["n_components_robust"] == 2
         assert out["disconnected_robust"] is True
         assert out["n_accepted_robust"] == 50          # not 60, which the hull implies
-        assert out["tau_ci_low"] == 0.0 and out["tau_ci_high"] == 59.0
+        assert out["hansen_lr_set_low"] == 0.0 and out["hansen_lr_set_high"] == 59.0
 
     # --- H: full support is flagged, never called precise ------------------
     def test_H_full_support_flag(self) -> None:
@@ -412,7 +412,7 @@ class TestStage2bHansenLrConfidenceSet:
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         rel = tr.regime_relationship(fit, vcov, tau)
         assert np.isfinite(tau)
-        assert np.isfinite(rel["delta_beta"]) and np.isfinite(rel["slope_p_one_sided"])
+        assert np.isfinite(rel["delta_beta"]) and np.isfinite(rel["delta_beta_p_one_sided"])
 
 
 class TestHC0MatchesHansensWhiteSandwich:
@@ -708,7 +708,7 @@ class TestSlopeInference:
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         result = tr.regime_relationship(fit, vcov, tau_hat)
-        assert result["slope_p_one_sided"] < 0.05
+        assert result["delta_beta_p_one_sided"] < 0.05
 
 
 # =============================================================

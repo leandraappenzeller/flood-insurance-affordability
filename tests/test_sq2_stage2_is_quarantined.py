@@ -46,7 +46,7 @@ class TestVerdictIgnoresTheSetByConstruction:
         params = inspect.signature(tr.assign_h3_verdict).parameters
         assert list(params) == [
             "estimation_ok", "identification_ok", "existence_supported",
-            "beta_above_supported", "slope_increase_supported"]
+            "beta_above_supported", "delta_beta_supported"]
 
 
 class TestStage4AUsesOnlyThePointEstimate:
@@ -85,7 +85,7 @@ class TestStage4AUsesOnlyThePointEstimate:
         a, b = run(1e4), run(1e1)
         assert a["lr"]["n_accepted_robust"] != b["lr"]["n_accepted_robust"], \
             "the LR set did not move; the test cannot demonstrate independence"
-        assert a["rel"]["slope_p_one_sided"] == b["rel"]["slope_p_one_sided"]
+        assert a["rel"]["delta_beta_p_one_sided"] == b["rel"]["delta_beta_p_one_sided"]
         assert a["rel"]["delta_beta"] == b["rel"]["delta_beta"]
 
 
@@ -129,7 +129,7 @@ class TestBoundsAreExportedWithWhatQualifiesThem:
     def test_summary_carries_the_bounds_and_every_qualifier(self) -> None:
         """Check that the summary carries the bounds with their qualifiers.
 
-        tau_ci_low and tau_ci_high are Hansen-style outer bounds. The
+        hansen_lr_set_low and hansen_lr_set_high are Hansen-style outer bounds. The
         component count and the two flags say when the bounds are not an
         interval and when they span the whole admissible support.
         """
@@ -139,11 +139,11 @@ class TestBoundsAreExportedWithWhatQualifiesThem:
             fiar_definition="CBO", outcome_h3_verdict=tr.H3_VERDICT_NO_THRESHOLD,
         ) for o in tr.H3_OUTCOMES}
         cols = set(tr.build_h3_summary(list(results.values()), "smoke", 100, 42).columns)
-        required = {"tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
-                    "tau_ci_failure_reason", "tau_ci_low", "tau_ci_high",
-                    "tau_ci_n_accepted", "tau_ci_n_components",
-                    "tau_ci_disconnected", "tau_ci_covers_full_support",
-                    # tau_ci_* qualifies the Hansen comparison set. The
+        required = {"hansen_lr_set_method", "hansen_lr_set_confidence_level", "hansen_lr_set_ok",
+                    "hansen_lr_set_failure_reason", "hansen_lr_set_low", "hansen_lr_set_high",
+                    "hansen_lr_set_n_accepted", "hansen_lr_set_n_components",
+                    "hansen_lr_set_disconnected", "hansen_lr_set_covers_full_support",
+                    # hansen_lr_set_* qualifies the Hansen comparison set. The
                     # primary set is the HLS grid bootstrap, so its status
                     # travels in the same row.
                     "hls_ok", "hls_failure_reason"}
@@ -163,7 +163,7 @@ class TestBoundsAreExportedWithWhatQualifiesThem:
         out = tr.lr_sequence_and_ci(np.array([10.0, 10.0, 60.0, 10.0, 10.0]),
                                     np.arange(5, dtype=float), 10.0, 1000, 1.0)
         # The bounds span the gap, and the flags say the gap is there.
-        assert (out["tau_ci_low"], out["tau_ci_high"]) == (0.0, 4.0)
+        assert (out["hansen_lr_set_low"], out["hansen_lr_set_high"]) == (0.0, 4.0)
         assert out["n_components_robust"] == 2
         assert out["disconnected_robust"] is True
         assert out["n_accepted_robust"] == 4        # the bounds imply 5

@@ -154,7 +154,7 @@ def test_raw_relationship_draws_bins_clipping_and_tau(fig, tmp_path):
         y[:5] = 3.0                                   # far outliers
         ys[o] = y
         path = tmp_path / f"threshold_h3_panel_{o}_FIAR_bivariate.parquet"
-        pd.DataFrame({"unit_id": uid, "fiar": x, "outcome_value": y,
+        pd.DataFrame({"unit_id": uid, "q": x, "outcome_value": y,
                       "threshold_variable": "FIAR"}).to_parquet(path, index=False)
         inputs[f"panel_{o}"] = str(path)
     summary = pd.DataFrame([

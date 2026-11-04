@@ -50,7 +50,7 @@ def test_the_table_has_the_declared_columns_for_every_cell(tmp_path):
     for outcome in S.OUTCOMES:
         stem = stem_of(outcome, S.CANDIDATE, S.SPECIFICATION)
         x, y = _kink(500, 0.4, rng)
-        pd.DataFrame({"fiar": x, "outcome_value": y}).to_parquet(
+        pd.DataFrame({"q": x, "outcome_value": y}).to_parquet(
             tmp_path / f"threshold_h3_panel_{stem}.parquet")
         gamma = np.sort(x)[25:475]
         pd.DataFrame({"gamma": gamma,
@@ -59,8 +59,8 @@ def test_the_table_has_the_declared_columns_for_every_cell(tmp_path):
         rows.append({"outcome": outcome, "outcome_label": f"{outcome} label",
                      "threshold_variable": S.CANDIDATE, "specification": S.SPECIFICATION,
                      "intermediates_stem": stem, "is_thesis_primary_cell": outcome == "CER",
-                     "tau_hat": 0.41, "tau_ci_ok": True, "tau_ci_low": 0.35,
-                     "tau_ci_high": 0.45, "tau_ci_n_components": 1})
+                     "tau_hat": 0.41, "hansen_lr_set_ok": True, "hansen_lr_set_low": 0.35,
+                     "hansen_lr_set_high": 0.45, "hansen_lr_set_n_components": 1})
     frame, _, inputs = S.build_table(str(tmp_path), pd.DataFrame(rows), SEED, stem_of)
     assert list(frame.columns) == list(S.COLUMNS)
     assert list(frame["outcome"]) == list(S.OUTCOMES)

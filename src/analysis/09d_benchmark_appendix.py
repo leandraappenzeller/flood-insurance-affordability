@@ -1212,14 +1212,14 @@ def _a04_check_row(
         "assumptions_held_constant": held,
         "year": PRIMARY_YEAR,
         "reference": reference_label,
-        "primary_estimate": p_est,
+        "reference_estimate": p_est,
         "robustness_estimate": r_est,
-        "primary_estimate_percent": 100.0 * p_est,
+        "reference_estimate_percent": 100.0 * p_est,
         "robustness_estimate_percent": 100.0 * r_est,
         "absolute_difference": abs_d,
         "difference_percentage_points": 100.0 * abs_d,
         "relative_difference_percent": rel_d,
-        "primary_above_1pct": p_above,
+        "reference_above_1pct": p_above,
         "robustness_above_1pct": r_above,
         "qualitative_reading_changed": reading_changed,
         # 09b writes the counts as n_tracts_robust (r03) or n_tracts (r02).
@@ -1244,14 +1244,14 @@ def _a04_rob1_row(rows: list[dict[str, object]]) -> None:
         "assumptions_held_constant": "not applicable — check not included",
         "year": PRIMARY_YEAR,
         "reference": "",
-        "primary_estimate": float("nan"),
+        "reference_estimate": float("nan"),
         "robustness_estimate": float("nan"),
-        "primary_estimate_percent": float("nan"),
+        "reference_estimate_percent": float("nan"),
         "robustness_estimate_percent": float("nan"),
         "absolute_difference": float("nan"),
         "difference_percentage_points": float("nan"),
         "relative_difference_percent": float("nan"),
-        "primary_above_1pct": None,
+        "reference_above_1pct": None,
         "robustness_above_1pct": None,
         "qualitative_reading_changed": None,
         "n_tracts": -1,
@@ -1540,8 +1540,8 @@ def build_appendix_summary(df_bench: pd.DataFrame,
         "exact_replication": EXACT_REPLICATION,
         "inferential_role": INFERENTIAL_ROLE,
         "primary_year": PRIMARY_YEAR,
-        "primary_estimate": float(r["estimate"]),
-        "primary_estimate_percent": float(r["estimate_percent"]),
+        "choi_analog_estimate": float(r["estimate"]),
+        "choi_analog_estimate_percent": float(r["estimate_percent"]),
         "ci_low": float(r["ci_low"]),
         "ci_high": float(r["ci_high"]),
         "difference_percentage_points": float(r["difference_percentage_points"]),
@@ -1672,7 +1672,7 @@ def _report_robustness(df_rob: pd.DataFrame, conclusion: dict[str, object]) -> N
             continue
         verdict = "changed" if bool(r["qualitative_reading_changed"]) else "held"
         print(f"   {labels[rid]}: {verdict:<7} "
-              f"({float(r['primary_estimate_percent']):.2f}% -> "
+              f"({float(r['reference_estimate_percent']):.2f}% -> "
               f"{float(r['robustness_estimate_percent']):.2f}%, "
               f"{float(r['relative_difference_percent']):+.1f}%)")
     print(f"   Reading: {conclusion['robustness_reading']}.")

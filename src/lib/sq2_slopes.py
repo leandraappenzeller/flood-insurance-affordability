@@ -354,7 +354,7 @@ def _cross_check_grid_view(g_sub: pd.DataFrame,
 #: this list.
 PIN_COLUMNS: tuple[str, ...] = (
     "beta_below", "beta_above", "delta_beta",
-    "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
+    "delta_beta_se", "delta_beta_z", "delta_beta_p_one_sided",
     "beta_above_se", "beta_above_z", "beta_above_p_one_sided",
 )
 PIN_TOLERANCE: float = 1e-10
@@ -424,7 +424,7 @@ def assert_matches_committed_panel(design: dict[str, Any], summary_row: Any,
     stem = intermediates_stem(summary_row)
     panel = pd.read_parquet(
         os.path.join(proc_dir, PANEL_TMPL.format(stem=stem)),
-        columns=["unit_id", "outcome_value", "fiar"])
+        columns=["unit_id", "outcome_value", "q"])
     sub = design["sub"]
     key = cell_key(summary_row)
 
@@ -447,7 +447,7 @@ def assert_matches_committed_panel(design: dict[str, Any], summary_row: Any,
             % (key, n_diff))
     for label, got, want in (
         ("outcome_value", design["y"], panel["outcome_value"].to_numpy(dtype=float)),
-        ("q", design["q"], panel["fiar"].to_numpy(dtype=float)),
+        ("q", design["q"], panel["q"].to_numpy(dtype=float)),
     ):
         if not np.array_equal(got, want):
             d = float(np.max(np.abs(got - want)))
@@ -601,7 +601,7 @@ def summarise_cell(over_set: pd.DataFrame, set_row: Any, summary_row: Any,
     sign_ok = (over_set["beta_above"] > 0) & (over_set["delta_beta"] > 0)
     p05_ok = (sign_ok
               & (over_set["beta_above_p_one_sided"] < 0.05)
-              & (over_set["slope_p_one_sided"] < 0.05))
+              & (over_set["delta_beta_p_one_sided"] < 0.05))
     n_acc = int(len(over_set))
 
     out: dict[str, Any] = {

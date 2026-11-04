@@ -747,6 +747,12 @@ def build_unit_sums(nfip_path: str, rel: pd.DataFrame, years, caps: dict[str, fl
     rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(rel["GEOID_TRACT_20"], xw, ctrel)
     rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].to_numpy()
     con = duckdb.connect()
+    # One thread. With several, DuckDB adds the per-unit float sums (ratio_sum
+    # and the mean coverage ratio built from it) in an order that depends on
+    # its thread partitioning, and two runs of the pass on identical inputs
+    # wrote sums that differed in the last bit (decision DUCKDB-THREADS,
+    # docs/decisions_sq1.md). With one thread the order is the file order.
+    con.execute("SET threads TO 1")
     try:
         cc = code_counts(con, nfip_path, (y0, y1))
         cc["code"], ct_report = core_geo.harmonize_ct_tracts(cc["nfip_code"], xw, ctrel)

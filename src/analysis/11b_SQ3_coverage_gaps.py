@@ -161,6 +161,21 @@ LOGIT_X: tuple[str, ...] = ("poverty_rate", "log_income", "black_nh_share",
                             "hispanic_share", "log1p_eal_per_owner_unit",
                             "owner_share", "log_occupied_units")
 
+# The scale of each average marginal effect in column ame: the change in the
+# probability (0-1) that a tract holds no policy, per one-unit change of the
+# regressor. A share runs from 0 to 1, so one unit is 100 percentage points; a
+# logged regressor changes by one log point (a factor of about 2.7).
+_PER_SHARE: str = "probability (0-1) per +1.0 of the share (+100 pp)"
+AME_UNIT: dict[str, str] = {
+    "poverty_rate": _PER_SHARE,
+    "black_nh_share": _PER_SHARE,
+    "hispanic_share": _PER_SHARE,
+    "owner_share": _PER_SHARE,
+    "log_income": "probability (0-1) per +1 log point of median household income",
+    "log1p_eal_per_owner_unit": "probability (0-1) per +1 log point of (1 + EAL per owner unit)",
+    "log_occupied_units": "probability (0-1) per +1 log point of occupied housing units",
+}
+
 COUNTS_COLUMNS: tuple[str, ...] = (
     "scope", "n_universe", "n_zero", "share_zero", "n_rescue_successor",
     "share_rescue_successor_of_zero", "n_zero_excl_successor",
@@ -173,7 +188,7 @@ STATE_COLUMNS: tuple[str, ...] = (
     "high_risk_low_uptake")
 LOGIT_COLUMNS: tuple[str, ...] = (
     "row_kind", "hypothesis", "outcome", "outcome_label", "model", "term",
-    "coef", "se", "z", "p_two_sided", "odds_ratio", "ame", "n", "n_counties",
+    "coef", "se", "z", "p_two_sided", "odds_ratio", "ame", "ame_unit", "n", "n_counties",
     "pseudo_r2_mcfadden", "n_eal_zero", "r2", "deviance", "dispersion",
     "resid_share_top1", "resid_share_top10", "resid_share_top100", "cooks_max",
     "cooks_n_above_4n", "form_test", "form_stat", "form_p", "vif_max",
@@ -463,9 +478,11 @@ def logit_table(t: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
         if r["term"] in LOGIT_X:
             r["odds_ratio"] = float(np.exp(r["coef"]))
             r["ame"] = float(r["coef"] * scale)
+            r["ame_unit"] = AME_UNIT[r["term"]]
         else:
             r["odds_ratio"] = float(np.exp(r["coef"])) if r["term"] == "const" else np.nan
             r["ame"] = np.nan
+            r["ame_unit"] = ""
     dg = E11.diagnostics(res, d, "zero_policy", LOGIT_X, "binomial", g)
     if dg["diag_failures"]:
         print(f"  WARNING Q1 zero_policy: diagnostics failed ({dg['diag_failures']})")

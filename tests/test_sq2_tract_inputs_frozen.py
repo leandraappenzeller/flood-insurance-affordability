@@ -35,7 +35,7 @@ import core_io  # noqa: E402
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The three columns that define the estimation input.
-_PINNED_COLUMNS = ["unit_id", "fiar", "outcome_value"]
+_PINNED_COLUMNS = ["unit_id", "q", "outcome_value"]
 
 
 @dataclass(frozen=True)
@@ -190,9 +190,9 @@ class TestTractLevelInputFrozen:
         frozen = FROZEN[outcome]
         df = _load(outcome)
         for col, got, want in (
-            ("fiar sum", float(df["fiar"].sum()), frozen.fiar_sum),
-            ("fiar min", float(df["fiar"].min()), frozen.fiar_min),
-            ("fiar max", float(df["fiar"].max()), frozen.fiar_max),
+            ("fiar sum", float(df["q"].sum()), frozen.fiar_sum),
+            ("fiar min", float(df["q"].min()), frozen.fiar_min),
+            ("fiar max", float(df["q"].max()), frozen.fiar_max),
             ("outcome sum", float(df["outcome_value"].sum()), frozen.outcome_sum),
             ("outcome min", float(df["outcome_value"].min()), frozen.outcome_min),
             ("outcome max", float(df["outcome_value"].max()), frozen.outcome_max),
@@ -209,7 +209,7 @@ def test_cdi_and_dii_share_one_sample() -> None:
     cdi, dii = _load("CDI"), _load("DII")
     assert len(cdi) == len(dii)
     assert cdi["unit_id"].tolist() == dii["unit_id"].tolist()
-    assert cdi["fiar"].tolist() == dii["fiar"].tolist()
+    assert cdi["q"].tolist() == dii["q"].tolist()
 
 
 def test_cer_sample_is_a_superset_of_the_survivor_sample() -> None:

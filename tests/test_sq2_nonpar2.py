@@ -367,5 +367,5 @@ class TestPrimaryMethodWiring:
         """Check that the kernel is reported as a diagnostic, not as primary."""
         assert tr.ETA_NONPAR_PRIMARY == 1
         assert tr.ETA_NONPAR_DIAGNOSTIC == 2
-        assert "nonpar=1" in tr.TAU_CI_METHOD
-        assert "nonpar=2" not in tr.TAU_CI_METHOD
+        assert "nonpar=1" in tr.HANSEN_LR_SET_METHOD
+        assert "nonpar=2" not in tr.HANSEN_LR_SET_METHOD

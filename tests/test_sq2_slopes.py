@@ -310,8 +310,8 @@ def test_refit_at_tau_hat_reproduces_the_summary_bivariate(inputs, threshold_mod
             stem=slopes.intermediates_stem(row)))
         if not os.path.exists(panel_path):
             continue
-        panel = pd.read_parquet(panel_path, columns=["fiar", "outcome_value"])
-        q = panel["fiar"].to_numpy(dtype=float)
+        panel = pd.read_parquet(panel_path, columns=["q", "outcome_value"])
+        q = panel["q"].to_numpy(dtype=float)
         y = panel["outcome_value"].to_numpy(dtype=float)
         design = {"y": y, "q": q, "X": np.empty((q.size, 0), dtype=float),
                   "x_names": None}
@@ -376,8 +376,8 @@ def test_the_sweep_is_reproducible(rebuilt, inputs, threshold_mod):
         stem=slopes.intermediates_stem(row)))
     if not os.path.exists(panel_path):
         pytest.skip("panel parquet absent for %s" % (key,))
-    panel = pd.read_parquet(panel_path, columns=["fiar", "outcome_value"])
-    q = panel["fiar"].to_numpy(dtype=float)
+    panel = pd.read_parquet(panel_path, columns=["q", "outcome_value"])
+    q = panel["q"].to_numpy(dtype=float)
     design = {"y": panel["outcome_value"].to_numpy(dtype=float), "q": q,
               "X": np.empty((q.size, 0), dtype=float), "x_names": None,
               "controls": []}

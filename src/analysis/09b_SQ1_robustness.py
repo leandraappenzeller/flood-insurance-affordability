@@ -203,10 +203,11 @@ ROB1_GEOGRAPHIES: list[str] = ["National"]
 STABILITY_TOLERANCE_REL: float = core.STABILITY_TOLERANCE_REL
 
 # What a row's robustness_estimate is compared against; only these two
-# strings may appear in comparison_target. Under COMPARE_INTERNAL the r06
-# column primary_estimate holds the check's own reference, not the estimate
-# of the primary analysis: ROB1's ACS 5-year aggregate, or ROB1b's current
-# vintage on an incomplete common support. A difference row leaves it empty.
+# strings may appear in comparison_target. The r06 column reference_estimate
+# holds what robustness_estimate is compared with: the estimate of the primary
+# analysis, or under COMPARE_INTERNAL the check's own reference (ROB1's ACS
+# 5-year aggregate, or ROB1b's current vintage on an incomplete common
+# support). A difference row leaves it empty.
 COMPARE_PRIMARY: str = "primary analysis estimate"
 COMPARE_INTERNAL: str = "internal reference within check"
 
@@ -2216,7 +2217,7 @@ def _rob7_shared_columns(est_primary: float, n_all: int) -> dict[str, object]:
                                       f"floor, {GL.label('FIAR', False)} formulas, "
                                       "aggregation"),
         "cv_definition": "CV = (MOE / 1.645) / estimate; ACS MOE published at 90%",
-        "primary_estimate": est_primary,
+        "reference_estimate": est_primary,
         "n_tracts_primary": n_all,
         "threshold_status": (
             "Reported as a grid; no row on this grid is the result. The estimate "
@@ -2413,7 +2414,7 @@ def build_band_robustness(
                     "weighting": weighting,
                     "weighting_interpretation": core.WEIGHTING_INTERPRETATION[weighting],
                     "statistic": stat,
-                    "primary_estimate": p_val,
+                    "reference_estimate": p_val,
                     "robustness_estimate": r_val,
                     "absolute_difference": abs_d,
                     "relative_difference_percent": rel_d,
@@ -2652,7 +2653,7 @@ def _summary_rows_bands(_row, r07: pd.DataFrame) -> None:
                  str(r["assumption_changed"]),
                  "FIAR definition, income definition, aggregation, reference band",
                  int(r["year"]), f"{r['statistic']} ({r['weighting']})",
-                 float(r["primary_estimate"]), float(r["robustness_estimate"]),
+                 float(r["reference_estimate"]), float(r["robustness_estimate"]),
                  int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
                  pd.NA, pd.NA,
                  bool(r["within_tolerance"]),
@@ -2743,11 +2744,11 @@ def build_summary(
             "comparison_target": comparison_target,
             "assumption_changed": changed, "assumptions_held_constant": held,
             "year": year, "benchmark_or_statistic": stat,
-            "primary_estimate": p_est, "robustness_estimate": r_est,
+            "reference_estimate": p_est, "robustness_estimate": r_est,
             "absolute_difference": abs_d, "relative_difference": rel_d,
-            "primary_sample_tracts": p_tracts, "robustness_sample_tracts": r_tracts,
-            "primary_sample_policies": p_pol, "robustness_sample_policies": r_pol,
-            "benchmark_reading_primary": before,
+            "reference_sample_tracts": p_tracts, "robustness_sample_tracts": r_tracts,
+            "reference_sample_policies": p_pol, "robustness_sample_policies": r_pol,
+            "benchmark_reading_reference": before,
             "benchmark_reading_robust": after,
             "reading_unchanged": unchanged,
             "benchmark_reading_basis": (
@@ -2840,7 +2841,7 @@ def report_checks(df_summary: pd.DataFrame) -> None:
             verdict = "stable" if bool(r["conclusion_stable"]) else "SENSITIVE"
         print(f"   {str(r['robustness_label'])[:35]:<36} "
               f"{str(r['comparison_target'])[:31]:<32} "
-              f"{_fmt(r['primary_estimate'], 11)} {_fmt(r['robustness_estimate'], 12)} "
+              f"{_fmt(r['reference_estimate'], 11)} {_fmt(r['robustness_estimate'], 12)} "
               f"{rel_s:>9}  {verdict}")
 
     flipped = estimates[estimates["reading_unchanged"].apply(
@@ -2849,7 +2850,7 @@ def report_checks(df_summary: pd.DataFrame) -> None:
         print("\n   BENCHMARK READING FLIPPED (reported SENSITIVE regardless of the "
               "relative difference):")
         for _, r in flipped.iterrows():
-            print(f"     [{r['robustness_id']}] {r['benchmark_reading_primary']} "
+            print(f"     [{r['robustness_id']}] {r['benchmark_reading_reference']} "
                   f"-> {r['benchmark_reading_robust']}")
 
     if len(audits):
@@ -3116,15 +3117,15 @@ def write_manifest(
                 "comparison_target": r["comparison_target"],
                 "assumption_changed": r["assumption_changed"],
                 "assumptions_held_constant": r["assumptions_held_constant"],
-                "primary_estimate": (None if pd.isna(r["primary_estimate"])
-                                     else float(r["primary_estimate"])),
+                "reference_estimate": (None if pd.isna(r["reference_estimate"])
+                                     else float(r["reference_estimate"])),
                 "robustness_estimate": (None if pd.isna(r["robustness_estimate"])
                                         else float(r["robustness_estimate"])),
                 "conclusion_stable": (None if pd.isna(r["conclusion_stable"])
                                       else bool(r["conclusion_stable"])),
                 "stability_criterion": r["stability_criterion"],
-                "benchmark_reading_primary": (None if pd.isna(r["benchmark_reading_primary"])
-                                              else str(r["benchmark_reading_primary"])),
+                "benchmark_reading_reference": (None if pd.isna(r["benchmark_reading_reference"])
+                                              else str(r["benchmark_reading_reference"])),
                 "benchmark_reading_robust": (None if pd.isna(r["benchmark_reading_robust"])
                                              else str(r["benchmark_reading_robust"])),
                 "reading_unchanged": (None if pd.isna(r["reading_unchanged"])

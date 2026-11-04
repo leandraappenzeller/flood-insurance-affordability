@@ -353,7 +353,7 @@ class TestIsolationFromUpstream:
                 want = float(ref.iloc[0]["fiar_mean_analog_robust"])
             else:
                 want = float(src_row.iloc[0]["fiar_mean_analog_primary"])
-            assert float(app_row.iloc[0]["primary_estimate"]) == pytest.approx(
+            assert float(app_row.iloc[0]["reference_estimate"]) == pytest.approx(
                 want, rel=1e-12)
 
     @needs_appendix

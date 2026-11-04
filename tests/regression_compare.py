@@ -218,6 +218,31 @@ def _drop_byte_fields_where_content_equal(old: dict, new: dict) -> None:
                     rn.pop(f, None)
 
 
+#: An input whose path ends like this is itself a manifest.
+_MANIFEST_SUFFIX: str = "manifest.json"
+
+
+def _drop_byte_fields_of_manifest_inputs(tree: dict) -> None:
+    """Remove the byte fields of input records that are themselves manifests.
+
+    A manifest records its run's time and git state, so its bytes change at
+    every run even when nothing it describes moved. Read as an input of
+    another manifest, it would flag that manifest after every run. Where a
+    manifest is a baseline artefact it is compared key by key in its own
+    right, so its digest adds nothing here.
+    """
+    for keys in _INPUT_LISTS:
+        node = tree
+        for k in keys:
+            node = node.get(k) if isinstance(node, dict) else None
+        if not isinstance(node, list):
+            continue
+        for rec in node:
+            if isinstance(rec, dict) and str(rec.get("path", "")).endswith(_MANIFEST_SUFFIX):
+                for field in (*_BYTE_FIELDS, "content_sha256"):
+                    rec.pop(field, None)
+
+
 def diff_json(old_path: str, new_path: str) -> set[str]:
     """Return the non-volatile key paths that differ between two JSON files.
 
@@ -232,7 +257,8 @@ def diff_json(old_path: str, new_path: str) -> set[str]:
     -------
     set of str
         Slash-paths of the changed leaves. An input record with equal
-        content digests is compared by content only.
+        content digests is compared by content only, and an input that is
+        itself a manifest by its path only.
     """
     with open(old_path, encoding="utf-8") as fh:
         old_tree = json.load(fh)
@@ -240,6 +266,8 @@ def diff_json(old_path: str, new_path: str) -> set[str]:
         new_tree = json.load(fh)
     if isinstance(old_tree, dict) and isinstance(new_tree, dict):
         _drop_byte_fields_where_content_equal(old_tree, new_tree)
+        _drop_byte_fields_of_manifest_inputs(old_tree)
+        _drop_byte_fields_of_manifest_inputs(new_tree)
     old = _flatten(old_tree)
     new = _flatten(new_tree)
     keys = (set(old) | set(new)) - {k for k in set(old) | set(new) if _is_volatile(k)}

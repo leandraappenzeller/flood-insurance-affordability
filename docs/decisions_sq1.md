@@ -6333,3 +6333,50 @@ Two author decisions of 2026-11-03, after Samuel Juhel's code review.
 The manifests carry the new status from the next full run on. Tests:
 TestCodeVersusArtefacts (test_provenance_rollout.py) and TestArtefactTrees
 (test_pass_safety.py).
+
+## COLUMN-NAMES (2026-11-04): result columns say what they hold
+
+Author decision 2026-11-03 ("rename every misleading column"), after the
+readability review that followed Samuel Juhel's code review. Names, three
+helper columns and one rule of the regression comparison change; no value
+does.
+
+| Old | New | Why |
+|---|---|---|
+| tau_ci_* (H3 summary, H3 battery) | hansen_lr_set_* | Hansen's LR set is a comparison; the thesis set (Table 10) is the HLS set |
+| (new) | hls_set_low_pct, hls_set_high_pct | the thesis set in the summary |
+| slope_p_one_sided, slope_increase_supported | delta_beta_p_one_sided, delta_beta_supported | they test H3c alone |
+| (new) | iut_p_one_sided | the larger of the H3b and H3c p-values, which decides H3 |
+| *_per_0p1pp_fiar | *_per_0p1pp_q | per 0.1 pp of the threshold variable, the poverty share in the poverty cells |
+| fitted_below_at_tau_pp, fitted_above_at_tau_pp | *_pct | a fitted level of a relative change is a percent |
+| panel column fiar (threshold_h3_panel_*) | q | it holds the poverty share in the poverty cells |
+| mean_change_pp, ci_low_pp, ci_high_pp (H2 table) | *_x100, and a column unit | percent for CER, CDI and DII; percentage points for CTU |
+| table 06 P10 to P99 | P10_policy_weighted to P99_policy_weighted | the H1 median is equal-weighted |
+| 09b primary_estimate, primary_sample_tracts, primary_sample_policies, benchmark_reading_primary | reference_* | what a check is compared with, not always the primary estimate |
+| 09d a04 primary_estimate, primary_estimate_percent, primary_above_1pct | reference_* | as in 09b |
+| 09d a05 primary_estimate, primary_estimate_percent | choi_analog_estimate, choi_analog_estimate_percent | the mean-premium measure, not the H1 estimate |
+| outcome crs_depth (11) | crs_class_mean | a higher class is a smaller discount |
+| H7 registration text (11) | names the thesis H7 and the preregistered H9 | the repository's H9 is the thesis H7 |
+| (new, 11b) | ame_unit | the scale of each average marginal effect |
+
+Regression comparison (tests/regression_compare.py): an input record that is
+itself a manifest is compared by its path only, because a manifest records
+its run's time and its bytes change at every run. Where a manifest is a
+baseline artefact it is still compared key by key.
+
+tests/test_column_names.py keeps the retired names out of the tables.
+
+## DUCKDB-THREADS (2026-11-04): 07b adds its unit sums in one thread
+
+The pass file pairs/2024_2025/data/processed/unit_panel_2024_2025.parquet came
+out in two versions from identical inputs (sha256 e5a8737a99... before
+2026-10-29 and in the run of 2026-11-03 evening, cf49bfa796... on 2026-10-29
+and in the restructure proof run). Rebuilt on another machine, the panel
+differed from the author's only in ratio_sum_y0/_y1 and
+mean_coverage_ratio_y0/_y1, by at most 3.5e-15 relative. DuckDB adds the
+float sum SUM(bldg / rc) in an order that depends on its thread
+partitioning: on one machine, 8 threads gave one result four times and 1
+thread another, three times. 07b's aggregation connection now runs on one
+thread, so the sums follow the file order on every machine. No result
+table moved between the two versions; the change is reproducibility, not
+substance.

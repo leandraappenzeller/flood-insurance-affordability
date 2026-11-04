@@ -85,7 +85,7 @@ def test_every_combination_yields_a_known_verdict(tr):
         v = tr.assign_h3_verdict(
             estimation_ok=est, identification_ok=ident,
             existence_supported=exist, beta_above_supported=babv,
-            slope_increase_supported=slope)
+            delta_beta_supported=slope)
         assert v in tr.H3_VERDICTS, (bits, v)
         seen.add(v)
     assert seen == set(tr.H3_VERDICTS), (
@@ -114,7 +114,7 @@ def test_every_combination_yields_a_known_verdict(tr):
 def test_each_branch_of_the_rule(tr, est, ident, exist, babv, slope, expected_attr):
     assert tr.assign_h3_verdict(
         estimation_ok=est, identification_ok=ident, existence_supported=exist,
-        beta_above_supported=babv, slope_increase_supported=slope,
+        beta_above_supported=babv, delta_beta_supported=slope,
     ) == getattr(tr, expected_attr)
 
 
@@ -122,10 +122,10 @@ def test_support_requires_both_components(tr):
     """The defining property of an IUT: neither component alone suffices."""
     base = dict(estimation_ok=True, identification_ok=True, existence_supported=True)
     assert tr.assign_h3_verdict(**base, beta_above_supported=True,
-                                slope_increase_supported=True) == tr.H3_VERDICT_SUPPORTED
+                                delta_beta_supported=True) == tr.H3_VERDICT_SUPPORTED
     for babv, slope in ((True, False), (False, True), (False, False)):
         assert tr.assign_h3_verdict(**base, beta_above_supported=babv,
-                                    slope_increase_supported=slope) != tr.H3_VERDICT_SUPPORTED
+                                    delta_beta_supported=slope) != tr.H3_VERDICT_SUPPORTED
 
 
 # =============================================================
@@ -145,7 +145,7 @@ def test_tracked_verdicts_follow_from_the_five_flags(tr, summary):
             identification_ok=not bool(row.get("weak_identification_hard", False)),
             existence_supported=bool(row["threshold_supported"]),
             beta_above_supported=bool(row["beta_above_supported"]),
-            slope_increase_supported=bool(row["slope_increase_supported"]))
+            delta_beta_supported=bool(row["delta_beta_supported"]))
         assert verdict == row["outcome_h3_verdict"]
 
 

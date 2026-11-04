@@ -77,11 +77,11 @@ class TestRegressionVectorsAreTheTractColumns:
         df = _frame()
         res = tr.estimate_outcome_h3("CER", df, "FIAR_median", n_boot=20, seed=1)
         panel = res["_panel"]
-        # _panel records what the estimator was handed: fiar and
+        # _panel records what the estimator was handed: q (here FIAR) and
         # outcome_value beside their tract key.
         merged = panel.merge(df[["unit_id", "FIAR_median", "CER"]], on="unit_id",
                              how="left", validate="one_to_one")
-        assert np.array_equal(merged["fiar"].to_numpy(), merged["FIAR_median"].to_numpy()), \
+        assert np.array_equal(merged["q"].to_numpy(), merged["FIAR_median"].to_numpy()), \
             "q is not sub['FIAR_median'] — something re-derived the threshold variable"
         assert np.array_equal(merged["outcome_value"].to_numpy(), merged["CER"].to_numpy()), \
             "y is not sub[outcome] — something re-derived the outcome"

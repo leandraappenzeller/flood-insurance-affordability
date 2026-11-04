@@ -123,7 +123,7 @@ class TestPlusOneOneSided:
     """Check the one-sided sides of the plus-one p-value.
 
     No stage passes side="greater" or side="less"; the confirmatory slope
-    test is the z-based slope_p_one_sided of regime_relationship.
+    test is the z-based delta_beta_p_one_sided of regime_relationship.
     """
 
     def test_greater_is_the_lower_tail_mass(self):
@@ -231,7 +231,7 @@ class TestPlusOnePSignRegimes:
 # Summary schema and narrative consistency
 # =============================================================
 # The Stage-5 thesis-ready row, in stage order. A column named here is one the
-# thesis may read; the level_jump* columns are deliberately absent. tau_ci_* is
+# thesis may read; the level_jump* columns are deliberately absent. hansen_lr_set_* is
 # the Hansen heteroskedastic LR comparison set, whose bounds travel with their
 # qualifying flags (test_sq2_stage2_is_quarantined.py); hls_* is the status of
 # the HLS primary set.
@@ -245,12 +245,12 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     # full-support flag; bounds alone would read as an interval the
     # criterion did not grant.
     "tau_hat", "tau_hat_pct",
-    "tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
-    "tau_ci_failure_reason", "tau_ci_low", "tau_ci_high",
-    "tau_ci_low_pct", "tau_ci_high_pct",
-    "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components",
-    "tau_ci_disconnected", "tau_ci_covers_full_support",
-    # The HLS primary set's status and the nonpar=2 bandwidth. tau_ci_*
+    "hansen_lr_set_method", "hansen_lr_set_confidence_level", "hansen_lr_set_ok",
+    "hansen_lr_set_failure_reason", "hansen_lr_set_low", "hansen_lr_set_high",
+    "hansen_lr_set_low_pct", "hansen_lr_set_high_pct",
+    "hansen_lr_set_n_accepted", "hansen_lr_set_n_candidates", "hansen_lr_set_n_components",
+    "hansen_lr_set_disconnected", "hansen_lr_set_covers_full_support",
+    # The HLS primary set's status and the nonpar=2 bandwidth. hansen_lr_set_*
     # describes the Hansen LR comparison set, so without hls_ok the summary
     # could show LR bounds while the HLS primary set failed.
     "hls_ok", "hls_failure_reason",
@@ -258,8 +258,8 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     # Stage 3
     "alpha_below", "beta_below", "alpha_above", "beta_above",
     # Stage 4A
-    "slope_hypothesis", "delta_beta", "delta_beta_se", "slope_p_one_sided",
-    "slope_increase_supported",
+    "slope_hypothesis", "delta_beta", "delta_beta_se", "delta_beta_p_one_sided",
+    "delta_beta_supported",
     # Stage 4B (descriptive)
     "fitted_below_at_tau", "fitted_above_at_tau",
     "estimated_level_discontinuity", "level_discontinuity_inference",
@@ -289,8 +289,8 @@ def _fake_result(outcome, verdict, **over):
         level_jump_se_jumpspec=0.01, level_jump_z_jumpspec=1.5,
         level_jump_p_one_sided_jumpspec=0.07,
         # The first slope component, Stage 4A.
-        delta_beta=3.7, delta_beta_se=1.0, delta_beta_z=3.7, slope_p_one_sided=0.001,
-        slope_increase_supported=True,
+        delta_beta=3.7, delta_beta_se=1.0, delta_beta_z=3.7, delta_beta_p_one_sided=0.001,
+        delta_beta_supported=True,
         outcome_h3_verdict=verdict, n_below=400, n_above=600,
         weak_identification_flag=False, weak_identification_reason="", bootstrap_draws_valid=2000,
     )
@@ -304,7 +304,7 @@ class TestSummarySchema:
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_INCREASE,
-                                slope_increase_supported=False),
+                                delta_beta_supported=False),
         }
         df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=42)
         for col in REQUIRED_H3_SUMMARY_COLUMNS:
@@ -324,7 +324,9 @@ class TestSummarySchema:
         df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=42)
         assert "eta_bandwidth" not in df.columns
         assert "eta_diagnostic_nonpar2_bandwidth" in df.columns
-        assert len(df.columns) == 102
+        # 102 before Batch A, which added hls_set_low_pct, hls_set_high_pct
+        # and iut_p_one_sided.
+        assert len(df.columns) == 105
 
     def test_bootstrap_draws_recorded(self):
         results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
@@ -466,10 +468,10 @@ class TestUnsupportedRetentionAndFamilySize:
         results = {
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False,
-                                tau_hat=0.009, tau_ci_ok=True,
-                                tau_ci_low=0.007, tau_ci_high=0.013,
-                                tau_ci_n_accepted=412, tau_ci_n_components=3,
-                                tau_ci_disconnected=True),
+                                tau_hat=0.009, hansen_lr_set_ok=True,
+                                hansen_lr_set_low=0.007, hansen_lr_set_high=0.013,
+                                hansen_lr_set_n_accepted=412, hansen_lr_set_n_components=3,
+                                hansen_lr_set_disconnected=True),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
         }
         df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000,
@@ -479,12 +481,12 @@ class TestUnsupportedRetentionAndFamilySize:
         # The Hansen LR set is retained with its qualifiers: the bounds say
         # 0.7%-1.3%, and the component/disconnected columns say that span is not
         # a single interval.
-        assert df.loc["CDI", "tau_ci_low"] == pytest.approx(0.007)
-        assert df.loc["CDI", "tau_ci_high"] == pytest.approx(0.013)
-        assert df.loc["CDI", "tau_ci_n_accepted"] == 412
-        assert df.loc["CDI", "tau_ci_n_components"] == 3
-        assert bool(df.loc["CDI", "tau_ci_disconnected"]) is True
-        assert df.loc["CDI", "tau_ci_method"] == tr.TAU_CI_METHOD
+        assert df.loc["CDI", "hansen_lr_set_low"] == pytest.approx(0.007)
+        assert df.loc["CDI", "hansen_lr_set_high"] == pytest.approx(0.013)
+        assert df.loc["CDI", "hansen_lr_set_n_accepted"] == 412
+        assert df.loc["CDI", "hansen_lr_set_n_components"] == 3
+        assert bool(df.loc["CDI", "hansen_lr_set_disconnected"]) is True
+        assert df.loc["CDI", "hansen_lr_set_method"] == tr.HANSEN_LR_SET_METHOD
 
     def test_no_family_size_column_survives(self):
         """Check that no family-size or Holm column is emitted.
@@ -797,7 +799,7 @@ class TestH2OutputSchema:
 
     REQUIRED = {
         "outcome", "role", "n_tracts", "n_counties", "total_weight",
-        "mean_change", "mean_change_pp", "ci_low_pp", "ci_high_pp",
+        "mean_change", "mean_change_x100", "ci_low_x100", "ci_high_x100",
         "p_two_raw", "p_one_adverse", "verdict", "caveat",
         "multiplicity_correction", "alpha", "bootstrap_draws", "seed",
         "weighting", "weight_variable", "run_mode", "valid_for_inference",
