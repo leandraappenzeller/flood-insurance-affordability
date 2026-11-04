@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T07:43:39+00:00",
-  "runtime_seconds": 39.152,
+  "executed_utc": "2026-11-04T12:01:00+00:00",
+  "runtime_seconds": 32.029,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,62 +19,17 @@
     }
   },
   "git": {
-    "commit": "72b4e382412aea7bb6162a521efb55cad3746727",
+    "commit": "d1502ae97af2f50f1f37fa34236057dfa1eb54a1",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/provenance/tract_units_manifest.json",
-      " M output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
-      " M output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
-      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
-      " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
-      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
-      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
-      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
-      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      " M output/tables/sq2/primary/threshold_h3_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
-      " M output/tables/sq2/primary/threshold_h3_summary.csv",
-      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
-      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
-      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
-      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
-      " M output/tables/sq3/primary/sq3_coefficients.csv",
-      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
-      " M output/tables/sq3/primary/sq3_diagnostics.csv",
-      " M output/tables/sq3/primary/sq3_group_means_manifest.json",
-      " M output/tables/sq3/primary/sq3_manifest.json",
-      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
-      " M output/tables/sq3/primary/sq3_verdicts.csv",
-      " M output/tables/sq3/primary/sq3_zero_policy_logit.csv",
-      " M output/tables/stability/stability_manifest.json",
-      " M output/tables/stability/stability_summary.csv"
+      " M output/tables/provenance/stakeholder_map_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 46,
+    "artefacts_modified": 1,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 46 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 1 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -972,7 +927,7 @@
       "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
       "cache_sha256": "aadb3d2062539e58124d3ede8b497b7d2ee421ae11375a68a928e4a61e617345",
       "cache_entries": 1095,
-      "queried_utc": "2026-11-04T07:43:39.134363+00:00",
+      "queried_utc": "2026-11-04T12:01:00.306167+00:00",
       "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
       "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
       "lookback_months": 48,
@@ -1052,8 +1007,8 @@
   },
   "interpretation_guard": "descriptive only. This is a national stock at annual snapshots, not the thesis analytical sample and not a tract-level change indicator (CER, the net policy loss rate). It identifies no causal effect of Risk Rating 2.0 or of any other reform; movements around a reform date are description, not estimation.",
   "figure_sha256": {
-    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "d8ea46d236ec843db2dce37c3d10f5816354a44fdbd5487ff5f658ff0d94de92",
-    "output/figures/diagnostics/nfip_policies_in_force_1978_2025.png": "2c4bf4a0fe96c83243827e014bb82304e7745ad75cd97d26af2526440299febd"
+    "output/figures/diagnostics/nfip_sfh_median_premium_2009_2025.png": "6e72aa342850bf63e85fd9c3af33cfaae037e0ab017d587474a4a034d37c15a1",
+    "output/figures/diagnostics/nfip_policies_in_force_1978_2025.png": "0518aba1fe71d68dea6a033f1c347172261e8c030383cb21a821e46bea0f20bf"
   },
   "manifest_path": "output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json"
 }

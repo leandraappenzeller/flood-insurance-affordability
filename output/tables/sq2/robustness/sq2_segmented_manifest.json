@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T07:26:32+00:00",
-  "runtime_seconds": 101.779,
+  "executed_utc": "2026-11-04T12:05:08+00:00",
+  "runtime_seconds": 97.353,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,50 +19,21 @@
     }
   },
   "git": {
-    "commit": "72b4e382412aea7bb6162a521efb55cad3746727",
+    "commit": "d1502ae97af2f50f1f37fa34236057dfa1eb54a1",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/provenance/tract_units_manifest.json",
-      " M output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
-      " M output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
-      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
-      " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
-      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
-      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
-      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      " M output/tables/sq2/primary/threshold_h3_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
-      " M output/tables/sq2/primary/threshold_h3_summary.csv",
-      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
-      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
-      " M output/tables/sq2/robustness/threshold_h3_robustness.csv"
+      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
+      " M output/tables/provenance/stakeholder_map_manifest.json",
+      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
+      " M output/tables/sq3/primary/sq3_group_means_manifest.json",
+      " M output/tables/sq3/primary/sq3_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 34,
+    "artefacts_modified": 5,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 34 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 5 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -868,7 +839,7 @@
   "n_boot": 100,
   "min_distance_to_edge": 0.02,
   "start_values": "Hansen tau_hat of the cell",
-  "figure_sha256": "cbd7bb9cd16c004ecf5a6f89af3322db3729bb1aac6549066444d6ba2de623a6",
+  "figure_sha256": "8f71ae2d28b1b3528acd29203d970047954cb6a1681850a22b6589011e1cace8",
   "enters_verdict": false,
   "manifest_path": "output/tables/sq2/robustness/sq2_segmented_manifest.json"
 }

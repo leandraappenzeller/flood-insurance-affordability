@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T07:44:01+00:00",
-  "runtime_seconds": 1.127,
+  "executed_utc": "2026-11-04T12:00:26+00:00",
+  "runtime_seconds": 1.414,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,89 +19,38 @@
     }
   },
   "git": {
-    "commit": "72b4e382412aea7bb6162a521efb55cad3746727",
+    "commit": "d1502ae97af2f50f1f37fa34236057dfa1eb54a1",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      " M data/reference/dur_john_python.manifest.json",
-      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
-      " M output/tables/pipeline/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/provenance/tract_units_manifest.json",
-      " M output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
-      " M output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
-      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
-      " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
-      " M output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json",
-      " M output/tables/sq2/diagnostics/hansen_validation/hansen_validation_manifest.json",
-      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
-      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
-      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
-      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      " M output/tables/sq2/primary/threshold_h3_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
-      " M output/tables/sq2/primary/threshold_h3_summary.csv",
-      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
-      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
-      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
-      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
-      " M output/tables/sq3/primary/sq3_coefficients.csv",
-      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
-      " M output/tables/sq3/primary/sq3_diagnostics.csv",
-      " M output/tables/sq3/primary/sq3_group_means_manifest.json",
-      " M output/tables/sq3/primary/sq3_manifest.json",
-      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
-      " M output/tables/sq3/primary/sq3_verdicts.csv",
-      " M output/tables/sq3/primary/sq3_zero_policy_logit.csv",
-      " M output/tables/stability/stability_manifest.json",
-      " M output/tables/stability/stability_summary.csv"
-    ],
+    "working_tree_dirty": false,
+    "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 50
+    "artefacts_modified": 0
   },
   "inputs": [
     {
       "path": "data/reference/stakeholder_map_nodes.csv",
-      "sha256": "3163610322821e2ece61b9514bbfe2f6e135e6e8c15f09a82178e6add84508a5"
+      "sha256": "8fd2313fa296ba0dc75d5c9fac2d5a488ea60306a08c0e32f297c8aa7301a876"
     },
     {
       "path": "data/reference/stakeholder_map_edges.csv",
-      "sha256": "f05f7c492f24de8719cc60f86b7642e980dfe568ca0eef63d0790eea01bdfc12"
+      "sha256": "909ee7b269a809e8a2872794c6a22dfa2909cbed1b2b28825bbc2c0aafac53d2"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "data/reference/stakeholder_map_nodes.csv",
-        "sha256": "3163610322821e2ece61b9514bbfe2f6e135e6e8c15f09a82178e6add84508a5",
-        "size_bytes": 1614,
-        "modified_utc": "2026-10-14T08:59:46+00:00",
+        "sha256": "8fd2313fa296ba0dc75d5c9fac2d5a488ea60306a08c0e32f297c8aa7301a876",
+        "size_bytes": 1644,
+        "modified_utc": "2026-11-04T12:00:09+00:00",
         "status": "read"
       },
       {
         "path": "data/reference/stakeholder_map_edges.csv",
-        "sha256": "f05f7c492f24de8719cc60f86b7642e980dfe568ca0eef63d0790eea01bdfc12",
-        "size_bytes": 2751,
-        "modified_utc": "2026-10-30T07:41:00+00:00",
+        "sha256": "909ee7b269a809e8a2872794c6a22dfa2909cbed1b2b28825bbc2c0aafac53d2",
+        "size_bytes": 2775,
+        "modified_utc": "2026-11-04T12:00:09+00:00",
         "status": "read"
       }
     ],
@@ -805,33 +754,33 @@
     "output/figures/diagnostics/nfip_stakeholder_map.pdf"
   ],
   "figure_sha256": {
-    "output/figures/diagnostics/nfip_stakeholder_map.png": "1593781f6fbccfe18ab3dae7da21bb7c5f1240ec2351986e1b741b1bc43ce517",
-    "output/figures/diagnostics/nfip_stakeholder_map.pdf": "fbd3c3a10ca0f9d09a6ffb41be5c7cd14f8bf317db0ffe2109fd15b7af9e44a9"
+    "output/figures/diagnostics/nfip_stakeholder_map.png": "7040bcd93f794eb84c36d7d4a487274cf0c6ad03b841ddb303b92e34837677ea",
+    "output/figures/diagnostics/nfip_stakeholder_map.pdf": "9369b18bb282812fdf478399d7b5867128e4bd65a10d28ffe307b27da4f40406"
   },
   "caption_footnote": "Academic studies cited in the text (e.g. Gourevitch et al., 2025) also supply evidence but are not drawn; private flood insurers (about 6 % of residential policies in 2018, 11 % in 2025) are an alternative to the NFIP and are not drawn; federal disaster assistance and the mandatory-purchase requirement through lenders are described in the text only.",
   "layout_clearances_pt": {
-    "(a) risk transfer to repayment edge": 215.22,
-    "(a) risk transfer to repayment label": 332.83,
-    "(b) FEMA->owners to Treasury->NFIP edge": 154.1,
-    "(b) FEMA->owners to NFIP box": 17.12,
+    "(a) risk transfer to repayment edge": 152.26,
+    "(a) risk transfer to repayment label": 191.5,
+    "(b) FEMA->owners to Treasury->NFIP edge": 127.56,
+    "(b) FEMA->owners to NFIP box": 9.92,
     "(d) Congress->FEMA end above FEMA top (0 = on it)": 0.0,
-    "(d) Congress->FEMA end to nearest FEMA corner": 87.04,
-    "(c) min text to box/frame": 6.71,
+    "(d) Congress->FEMA end to nearest FEMA corner": 50.31,
+    "(c) min text to box/frame": 2.8,
     "(c) min text to box/frame at": "lane title:delivery | box nfia",
-    "(c) min text to text": 48.51,
-    "(c) min text to text at": "label:loans | label:only partial repayment|since 2005",
-    "text to any edge line (own included)": 4.48,
-    "text to any edge line at": "label:eligibility | edge communities->owners",
-    "edge line to a box/frame it does not join": 17.12,
+    "(c) min text to text": 12.11,
+    "(c) min text to text at": "label:reports | legend",
+    "text to any edge line (own included)": 2.74,
+    "text to any edge line at": "label:reports | edge oversight->congress",
+    "edge line to a box/frame it does not join": 9.92,
     "edge line to a box/frame at": "edge fema->owners | nfip",
     "edge crossings": 0,
-    "min edge to edge (no shared node)": 97.02,
+    "min edge to edge (no shared node)": 55.28,
     "min edge to edge at": "nfip->treasury | corps->firm",
     "route ends off their border": "none",
-    "min box slack over text+pad (pt)": 0.1,
-    "min box slack at": "fema",
-    "min distance to the canvas edge": 7.51,
-    "min distance to the canvas edge at": "legend"
+    "min box slack over text+pad (pt)": 0.12,
+    "min box slack at": "contractor",
+    "min distance to the canvas edge": 2.83,
+    "min distance to the canvas edge at": "frame delivery"
   },
   "manifest_path": "output/tables/provenance/stakeholder_map_manifest.json"
 }
