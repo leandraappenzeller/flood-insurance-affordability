@@ -1821,7 +1821,12 @@ _DEAD_CODE: tuple[LedgerEntry, ...] = (
             "outputs list is three entries shorter and the later entries shift; no "
             "other key changes")),
 )
-LEDGER: tuple[LedgerEntry, ...] = _DEAD_CODE
+RETIRED = RETIRED + _retire(
+    _DEAD_CODE,
+    on="2026-11-04",
+    reason="spent: the baseline was re-frozen from the Batch C run (author environment)",
+)
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

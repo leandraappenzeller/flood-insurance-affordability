@@ -1,30 +1,12 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-11-04T09:22:45+00:00",
+  "captured_utc": "2026-11-04T14:25:32+00:00",
   "git": {
-    "commit": "30415fe6003b07cbabcba97dfa6af01989940a75",
+    "commit": "915cbb3449ed6434ddb3c6255473cb54c4032996",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      "M tests/baseline/sq1_current/MANIFEST.sha256",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/sq1_primary_manifest.json",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r06_robustness_summary.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r07_burden_band_robustness.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r08_income_denominator_precision.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/sq1_robustness_manifest.json"
-    ],
+    "working_tree_dirty": false,
+    "dirty_entries": [],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
   "environment": {
@@ -52,8 +34,8 @@
     },
     "output/tables/sq2/primary/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "436012fef52fe52c144cb9f50ee062f0f7ba2074c1109d62bd1b5490e624d649",
-      "bytes": 46011
+      "sha256": "7a36a76419f74fe18ebb4ab3eff2e6de281419dffdfa369c5da40a06dbe199ed",
+      "bytes": 43991
     },
     "output/tables/sq2/robustness/sq2_robustness_manifest.json": {
       "strategy": "copy",
@@ -89,16 +71,6 @@
       "strategy": "copy",
       "sha256": "175791d0044aa410f64cefe42eeae5f7773cfc16a057ad4830d4e5b671f51dcf",
       "bytes": 1739
-    },
-    "data/processed/dyn_decomposition_tercile_national.csv": {
-      "strategy": "copy",
-      "sha256": "b02bccf909fbc9f63859603758a03312967e5dd909abe636e90d1bd49e2bf4a3",
-      "bytes": 2262
-    },
-    "data/processed/dyn_zone_contrast_national.csv": {
-      "strategy": "copy",
-      "sha256": "393d3dbd911318f1a8fee7e716b758f6e0218a5f211f5bb9ddef19ba49a56a05",
-      "bytes": 24129
     },
     "data/processed/dyn_panel_tract.parquet": {
       "strategy": "hash_shape",
@@ -170,45 +142,6 @@
         "in_cer_sample",
         "in_cdidii_sample",
         "income_group"
-      ]
-    },
-    "data/processed/dyn_panel_unit_zone.parquet": {
-      "strategy": "hash_shape",
-      "sha256": "c185c1e4a39fb8c7e75212b57a59b2651d0d5baf6a2be67e988a52b64fbe9abf",
-      "n_rows": 82598,
-      "n_columns": 31,
-      "columns": [
-        "unit_id",
-        "n_policies_y0",
-        "n_contents_y0",
-        "n_ded_b_y0",
-        "n_ded_c_y0",
-        "cov_sum_y0",
-        "ded_b_sum_y0",
-        "ded_c_sum_y0",
-        "ded_k_sum_y0",
-        "premium_sum_y0",
-        "state_fips_y0",
-        "share_contents_y0",
-        "n_policies_y1",
-        "n_contents_y1",
-        "n_ded_b_y1",
-        "n_ded_c_y1",
-        "cov_sum_y1",
-        "ded_b_sum_y1",
-        "ded_c_sum_y1",
-        "ded_k_sum_y1",
-        "premium_sum_y1",
-        "state_fips_y1",
-        "share_contents_y1",
-        "state_fips",
-        "county_fips",
-        "margin",
-        "zone",
-        "vintage_mode",
-        "zone_column",
-        "in_cer_sample",
-        "in_cdidii_sample"
       ]
     },
     "output/tables/provenance/tract_units_manifest.json": {
