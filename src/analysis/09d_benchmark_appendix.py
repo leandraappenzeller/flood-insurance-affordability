@@ -17,8 +17,9 @@ Run::
 
 Run after 07 and 09 --income-basis B19013, and after 09b for section D.
 The stage runs in the primary pass only (core_io.PRIMARY_ONLY_STAGES). It
-refuses a dirty working tree unless --allow-dirty and a changed input in
-09's or 09b's manifest unless --force.
+refuses a changed input in 09's or 09b's manifest unless --force. On a
+dirty working tree it warns, and the manifest records the commit and the
+changed files.
 
 The stage reads 09's tract files and 09b's outputs, rebuilds no sample or
 robustness check, and fails if any upstream table's hash changes during
@@ -78,7 +79,6 @@ import json
 import os
 import sys
 import time
-
 
 import numpy as np
 import pandas as pd

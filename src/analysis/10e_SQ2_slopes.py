@@ -16,8 +16,8 @@ Run::
 
     python src/analysis/10e_SQ2_slopes.py [--allow-dirty]
 
-Run after 10_SQ2_threshold. The stage refuses a dirty working tree unless
---allow-dirty.
+Run after 10_SQ2_threshold. On a dirty working tree it warns, and the
+manifest records the commit and the changed files.
 
 Nothing is reimplemented: the sample, design, fit, covariance, slope
 quantities and grid rule are 10's functions, the acceptance rule is

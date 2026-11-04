@@ -15,12 +15,13 @@ Run::
 
     python src/preprocessing/07b_tract_units.py [--allow-dirty] [--force]
 
-Run after 07 and 08. The stage refuses a dirty working tree unless
---allow-dirty and a stale input unless --force, and the manifest records
-either override. It also runs in a pass (FIA_PAIR set), with the NFIP
-file from the pass tree and the shared inputs from the primary tree
-(section 5). 10_SQ2_indicators and 10_SQ2_threshold load the module
-through core_io.load_sibling to read the unit files.
+Run after 07 and 08. The stage refuses a stale input unless --force, and
+the manifest records the override. It also runs in a pass (FIA_PAIR
+set), with the NFIP file from the pass tree and the shared inputs from
+the primary tree (section 5). 10_SQ2_indicators and 10_SQ2_threshold
+load the module through core_io.load_sibling to read the unit files. On
+a dirty working tree it warns, and the manifest records the commit and
+the changed files.
 
 Inputs:
 
@@ -72,7 +73,6 @@ import argparse
 import os
 import sys
 import time
-
 
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402

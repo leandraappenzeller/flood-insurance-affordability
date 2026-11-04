@@ -13,9 +13,9 @@ Run::
 
     python src/preprocessing/06_acs_filters_applied.py [--allow-dirty] [--force]
 
-Run after 04. The stage refuses a dirty working tree unless --allow-dirty
-and a stale input unless --force, and the manifest records either
-override.
+Run after 04. The stage refuses a stale input unless --force, and the
+manifest records the override. On a dirty working tree it warns, and the
+manifest records the commit and the changed files.
 
 B19013's median_hh_income alone decides the retained tract set. Every
 other table joins inner, except B25119, which joins left and is never
@@ -100,11 +100,9 @@ import os
 import sys
 import time
 
-from config import PROCESSED_DATA_DIR, RAW_DATA_DIR
-
-
 # Provenance layer: files, hashes, git, console.
 import core_io
+from config import PROCESSED_DATA_DIR, RAW_DATA_DIR
 
 # YEARS comes from the run context, not from config, so a pass runs on its
 # own pair. With FIA_PAIR unset it equals config.YEARS, values and list

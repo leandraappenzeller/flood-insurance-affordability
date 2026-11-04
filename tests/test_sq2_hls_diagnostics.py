@@ -26,8 +26,9 @@ _SRC = os.path.join(_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-import core_io  # noqa: E402
 import sq2_hls_diagnostics as D  # noqa: E402
+
+import core_io  # noqa: E402
 import sq2_hls_mc as M  # noqa: E402
 
 

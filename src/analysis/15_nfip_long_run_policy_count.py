@@ -17,8 +17,8 @@ Run::
         [--force] [--no-api | --offline] [--api-all-years]
 
 Run after 03, on the primary run only (core_io.PRIMARY_ONLY_STAGES). The
-stage refuses a dirty working tree unless --allow-dirty and a stale input
-unless --force.
+stage refuses a stale input unless --force. On a dirty working tree it
+warns, and the manifest records the commit and the changed files.
 
 Every year comes from the local extract, which is archived and outlives
 the OpenFEMA v2 API (withdrawn 2026-10-15). The API is the independent

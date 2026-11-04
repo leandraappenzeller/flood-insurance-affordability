@@ -18,13 +18,14 @@ skipped when the series is not built.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import importlib.util
 import os
 import sys
 
 import pandas as pd
 import pytest
+
+import helpers  # noqa: E402
 
 _TESTS = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_TESTS)

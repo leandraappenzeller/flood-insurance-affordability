@@ -15,9 +15,10 @@ Run::
     python src/analysis/09f_SQ1_benchmark_2020.py [--allow-dirty] [--allow-stale] [--force]
 
 Primary run only (core_io.PRIMARY_ONLY_STAGES); run after 09, whose 2024
-distribution table it reads. The stage refuses a dirty working tree unless
---allow-dirty and a stale input unless --allow-stale; --force downloads the
-two ACS tables again.
+distribution table it reads. The stage refuses a stale input unless
+--allow-stale; --force downloads the two ACS tables again. On a dirty
+working tree it warns, and the manifest records the commit and the changed
+files.
 
 The pre-registration in docs/decisions_sq1.md (section SQ1-2020) is
 binding; its literals are section 2 below, and
@@ -87,7 +88,6 @@ import os
 import sys
 import tempfile
 import time
-
 
 import duckdb
 import pandas as pd

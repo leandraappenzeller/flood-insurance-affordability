@@ -13,9 +13,10 @@ Run::
 
     python src/preprocessing/03_nfip_filters_applied.py [--allow-dirty] [--force]
 
-Run after 00, on the primary run or in a pass. The stage refuses a dirty
-working tree unless --allow-dirty and a stale input unless --force, and
-the manifest records either override.
+Run after 00, on the primary run or in a pass. The stage refuses a stale
+input unless --force, and the manifest records the override. On a dirty
+working tree it warns, and the manifest records the commit and the
+changed files.
 
 The stage holds no in-force code: "in force in year Y" is
 07_acs_nfip_match.in_force_predicate. Filters 13-26 come from
@@ -62,11 +63,9 @@ import os
 import sys
 import time
 
-from config import NFIP_PATH, PROCESSED_DATA_DIR
-
-
 # Provenance layer: files, hashes, git, console.
 import core_io
+from config import NFIP_PATH, PROCESSED_DATA_DIR
 
 # YEARS comes from the run context, not from config, so a pass runs on its
 # own pair. With FIA_PAIR unset it equals config.YEARS, values and list

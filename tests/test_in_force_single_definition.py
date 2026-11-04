@@ -23,11 +23,12 @@ would see it only after the script had run and its results were out.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import os
 import re
 
 import pytest
+
+import helpers  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO_ROOT, "src")

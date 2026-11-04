@@ -14,11 +14,11 @@ Run::
 
     python src/analysis/11_SQ3_equity.py [--allow-dirty] [--force]
 
-Run after 07b, 08, 09 and 10_SQ2_indicators. The stage refuses a dirty
-working tree unless --allow-dirty and a stale input unless --force, and
-the manifest records either override. In a pass (FIA_PAIR set) it fits
-only the change models H5a-d and EXIT; the levels stay the primary run's
-2024.
+Run after 07b, 08, 09 and 10_SQ2_indicators. The stage refuses a stale
+input unless --force, and the manifest records the override. In a pass
+(FIA_PAIR set) it fits only the change models H5a-d and EXIT; the levels
+stay the primary run's 2024. On a dirty working tree it warns, and the
+manifest records the commit and the changed files.
 
 The level models (H4, H6, H7) run on the tract table, the change models
 (H5, EXIT) on 07b's merged tract units, because FEMA's re-geocoding
@@ -296,9 +296,9 @@ POVERTY_SPECS: dict[str, tuple[tuple[str, ...], object]] = {
 
 # sample -> the words for it, for every table, footnote and console line (11c
 # reads this too). select_sample defines each sample. has_policy counts any
-# in-force 2024 policy, whatever the FIAR set. Of the FIAR-2024 tracts, 633
-# are in neither ACS 2024 file and drop from "observed" for missing
-# covariates, not for the outcome.
+# in-force 2024 policy, whatever the FIAR set. FIAR-2024 tracts that are in
+# neither ACS 2024 file drop from "observed" for missing covariates, not for
+# the outcome.
 SAMPLE_NAME: dict[str, str] = {
     "owner_units": "ACS tracts with owner-occupied units",
     "owner_units_excl": ("ACS tracts with owner-occupied units, rescue successors "
@@ -1431,16 +1431,20 @@ def draw_misclassification(mis: pd.DataFrame, path: str) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=GL.print_size(7.2, 4.4))
-    x = mis["threshold"]
+    x = 100 * mis["threshold"]          # FIAR in percent, as on every other axis
     ax.plot(x, 100 * mis["share_missed"], "o-",
             label="missed by the tract rule")
     ax.plot(x, 100 * mis["share_wrongly_flagged"], "s-",
             label="wrongly flagged")
     ax.plot(x, 100 * mis["share_net_difference"].abs(), "^--",
             label="net difference")
-    ax.set_xlabel(f"burden threshold, {GL.abbr('FIAR')} (premium / income)")
-    ax.set_ylabel(f"share of households ({GL.PCT})")
-    ax.legend(frameon=False, fontsize=GL.STYLE_ANNOT)
+    ax.set_xticks(x)
+    ax.xaxis.set_major_formatter(lambda v, _: f"{v:g}")
+    ax.set_xlabel(f"burden threshold, {GL.label('FIAR_axis')}",
+                  fontsize=GL.STYLE_AXIS_LABEL)
+    ax.set_ylabel(f"share of households ({GL.PCT})", fontsize=GL.STYLE_AXIS_LABEL)
+    ax.tick_params(labelsize=GL.STYLE_TICK)
+    ax.legend(frameon=False, fontsize=GL.STYLE_LEGEND)
     # Thesis figure: no title and no footnote in the image; both go to the
     # caption (author convention 2026-10-20) and are printed for it here.
     print("  caption title: Households the tract-median rule misclassifies, by burden "
@@ -1603,17 +1607,25 @@ def draw_poverty_panels(t: pd.DataFrame, fits: dict, hyps: Sequence[str],
                         curve.append(float(np.mean(fit["res"].predict(Xp))))
                     ax.plot(100 * p, k * np.asarray(curve), color=colour,
                             linestyle=style, lw=1.6, label=name_)
-        ax.set_xlabel(GL.label("poverty"))
-        ax.set_ylabel(unit)
+        ax.set_xlabel(GL.label("poverty"), fontsize=GL.STYLE_AXIS_LABEL)
+        ax.set_ylabel(unit, fontsize=GL.STYLE_AXIS_LABEL)
+        ax.tick_params(labelsize=GL.STYLE_TICK)
         ax.set_title(GL.wrap(GL.cap(name), 2.3, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
-    # lower left is empty in the first panel: protection falls with poverty
-    axes[0].legend(frameon=False, fontsize=GL.STYLE_ANNOT, loc="lower left")
+    # One legend below the panels with every entry any panel draws: the model
+    # form differs by panel, and inside a panel the legend covered data.
+    entries: dict = {}
+    for ax in axes[:len(rows)]:
+        for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
+            entries.setdefault(lab, h)
+    leg = fig.legend(list(entries.values()), list(entries.keys()), loc="lower center",
+                     bbox_to_anchor=(0.5, 0.0), ncol=min(len(entries), 2),
+                     fontsize=GL.STYLE_LEGEND, frameon=False)
     # Thesis figure: no title and no footnote in the image; both go to the
     # caption (author convention 2026-10-20) and are printed for it here.
     print(f"  caption title: {title}")
     print(f"  caption note: {note} Panels, left to right and top to bottom: models "
           f"{', '.join(m[0] for m in rows)}.")
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=GL.PRINT_DPI)
     FIGURES_WRITTEN.append(path)

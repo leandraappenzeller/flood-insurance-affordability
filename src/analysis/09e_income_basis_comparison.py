@@ -16,10 +16,10 @@ Run::
         [--allow-dirty] [--force]
 
 Run after 07 and after 09 for both bases. The stage runs in the primary
-pass only (core_io.PRIMARY_ONLY_STAGES). It refuses a dirty working tree
-unless --allow-dirty, and a stale producer input or two 09 manifests that
-disagree on a shared input unless --force; the manifest records either
-override.
+pass only (core_io.PRIMARY_ONLY_STAGES). It refuses a stale producer
+input or two 09 manifests that disagree on a shared input unless --force;
+the manifest records either override. On a dirty working tree it warns,
+and the manifest records the commit and the changed files.
 
 The stage never states an H1 verdict or that either basis is the correct
 one, and never recomputes a FIAR ratio, rebuilds a sample or reads a raw
@@ -72,7 +72,6 @@ import json
 import os
 import sys
 import time
-
 
 import numpy as np
 import pandas as pd

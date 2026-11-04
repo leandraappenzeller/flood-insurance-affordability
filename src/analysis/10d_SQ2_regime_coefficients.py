@@ -4,9 +4,9 @@ Hansen's sup-LM existence test runs on the fully switching model, in which
 every coefficient may differ across the two regimes, so it rejects the
 no-threshold null when any of them does, including a censoring-control
 coefficient unrelated to the burden response. For the two thesis primaries
-(CDI and DII on FIAR with censoring controls, existence p = 0.0005) the
-p-value alone therefore does not show that the FIAR relationship changes at
-tau_hat. The stage reports each coefficient's regime difference and a joint
+(CDI and DII on FIAR with censoring controls), whose existence test rejects,
+the p-value alone therefore does not show that the FIAR relationship changes
+at tau_hat. The stage reports each coefficient's regime difference and a joint
 Wald test per block (the threshold-variable pair alpha and beta, the
 controls), so a reader can see which block differs. The threshold variable
 is FIAR in some cells and the poverty rate in others.
@@ -17,7 +17,8 @@ Run::
 
     python src/analysis/10d_SQ2_regime_coefficients.py [--allow-dirty]
 
-Run after 10. The stage refuses a dirty working tree unless --allow-dirty.
+Run after 10. On a dirty working tree it warns, and the manifest records
+the commit and the changed files.
 
 It is not an existence test. Every quantity is computed at the tau_hat that
 10 selected on the same data by minimising SSE over a grid, so the Wald

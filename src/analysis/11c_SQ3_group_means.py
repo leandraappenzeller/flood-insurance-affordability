@@ -127,7 +127,8 @@ FIG_MAP_CRS = f"sq3_map_crs_discount_{Y1}"
 #                      excluded ('owner_units_excl')
 #   H4b-USD, H4c, H4d  at least 10 in-force policies in 2023 or 2024
 #                      ('observed'); H4b-USD is the mean coverage per policy
-#                      in USD, H4d the building deductible
+#                      in USD (11's dollar sensitivity of H4b), H4d the
+#                      building deductible
 #   H5a                in_cer_sample of dyn_panel_unit ('cer')
 #   H5b-d              in_cdidii_sample of dyn_panel_unit ('cdidii'); H5d is
 #                      the building deductible
@@ -136,31 +137,14 @@ FIG_MAP_CRS = f"sq3_map_crs_discount_{Y1}"
 H4: tuple[str, ...] = ("H4a", "H4b-USD", "H4c", "H4d")
 H5: tuple[str, ...] = ("H5a", "H5b", "H5c", "H5d")
 MODEL: dict[str, tuple] = {m[0]: m for m in E11.MODELS}
-# 11's H4b, the max-coverage share (sample 'observed'), beside the dollar
-# coverage panel. Its rows are appended to the tercile and majority tables so
-# every earlier row keeps its place; the raw-bin and LOWESS tables omit it.
+# 11's H4b, coverage as a share of the program maximum (sample 'observed'),
+# which is H4b in 11 and in the thesis. Its rows carry the id H4b and are
+# appended to the tercile and majority tables, so every earlier row keeps its
+# place; the raw-bin and LOWESS tables omit it.
 SHARE_PANEL: tuple[str, ...] = ("H4b",)
-#: model code -> panel name in the tables, where the two differ.
-PANEL_NAME: dict[str, str] = {"H4b": "H4b-share"}
 #: H7's tercile descriptives, the CRS discount share and depth (samples
 #: 'observed' and 'observed_crs'). Rows are appended to the tercile table only.
 CRS_PANELS: tuple[str, ...] = ("H7a", "H7b")
-
-
-def panel_name(hyp: str) -> str:
-    """Return the panel name a model's rows carry in the tables.
-
-    Parameters
-    ----------
-    hyp : str
-        Model id.
-
-    Returns
-    -------
-    str
-        The PANEL_NAME entry, or the model id when there is none.
-    """
-    return PANEL_NAME.get(hyp, hyp)
 
 
 TERCILES: tuple[str, ...] = ("low", "middle", "high")
@@ -488,7 +472,7 @@ def tercile_rows(samples: dict, hyps: Sequence[str], lo: float, hi: float) -> li
         ycol = MODEL[hyp][2]
         d = samples[hyp].assign(_terc=assign_tercile(samples[hyp]["poverty"], lo, hi).to_numpy())
         for terc in TERCILES:
-            rows.append({"panel": panel_name(hyp), "tercile": terc,
+            rows.append({"panel": hyp, "tercile": terc,
                          "cut_lo": lo, "cut_hi": hi,
                          **mean_row(d[d["_terc"] == terc], ycol)})
     return rows
@@ -524,7 +508,7 @@ def majority_rows(samples: dict, hyps: Sequence[str],
         d, ycol = samples[hyp], MODEL[hyp][2]
         for g in MAJORITY_ORDER:
             rows.append({"group": g, "n_tracts": head[g][0], "population": head[g][1],
-                         "panel": panel_name(hyp), **mean_row(d[d["_major"] == g], ycol)})
+                         "panel": hyp, **mean_row(d[d["_major"] == g], ycol)})
     return rows
 
 

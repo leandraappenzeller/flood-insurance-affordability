@@ -83,7 +83,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-
 import core_io  # noqa: E402
 
 BASE_DIR = os.fspath(REPO_ROOT)
@@ -230,7 +229,8 @@ def load_reference(base_dir: str) -> pd.DataFrame:
     csv_path = os.path.join(base_dir, REF_CSV)
     if not os.path.exists(csv_path):
         raise FileNotFoundError(
-            f"Missing {REF_CSV}. Build it first: python src/validation/sq2_build_durlauf_johnson.py")
+            f"Missing {REF_CSV}. Build it first: "
+            "python src/validation/sq2_build_durlauf_johnson.py")
     df = pd.read_csv(csv_path)
     if len(df) != HANSEN_N:
         raise ValueError(f"{REF_CSV} has {len(df)} rows, not Hansen's published {HANSEN_N}.")

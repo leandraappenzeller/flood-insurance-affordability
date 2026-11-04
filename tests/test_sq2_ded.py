@@ -16,7 +16,6 @@ the H3 summary and is skipped when they are absent or when the summary's
 DII estimand is not the building deductible change.
 """
 
-import helpers  # noqa: E402
 import importlib.util
 import os
 import sys
@@ -25,6 +24,8 @@ import types
 import numpy as np
 import pandas as pd
 import pytest
+
+import helpers  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")

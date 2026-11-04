@@ -987,7 +987,6 @@ def require_clean_working_tree(
     dict
         The `git_state` record plus allow_dirty_flag and a readable
         reproducibility_status, for the manifest.
-
     """
     state = dict(git_state(base_dir))
     dirty = state.get("working_tree_dirty")

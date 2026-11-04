@@ -470,27 +470,6 @@ def wrap(text: str, width_in: float, fontsize: float = 8.0) -> str:
                      for line in text.split("\n"))
 
 
-def text_height(text: str, height_in: float, fontsize: float = 8.0) -> float:
-    """Return the height of wrapped text as a fraction of the figure height.
-
-    Parameters
-    ----------
-    text : str
-        The wrapped footnote.
-    height_in : float
-        Figure height in inches.
-    fontsize : float, default 8.0
-        Font size in points.
-
-    Returns
-    -------
-    float
-        Line count x fontsize x 1.3 / 72 / height_in, for a tight_layout
-        rect.
-    """
-    return (text.count("\n") + 1) * fontsize * 1.3 / 72.0 / height_in
-
-
 # ---------------------------------------------------------------------------
 # 6  FIGURE TEXT SIZES
 # ---------------------------------------------------------------------------

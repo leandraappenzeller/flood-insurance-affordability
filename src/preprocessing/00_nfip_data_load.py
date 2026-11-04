@@ -13,10 +13,10 @@ Run::
 
     python src/preprocessing/00_nfip_data_load.py [--allow-dirty] [--force]
 
-Run first. The stage refuses a dirty working tree unless --allow-dirty,
-and the manifest records the override. --force exists so that every stage
-takes the same options; it has no effect here, because the one input
-declares no upstream file the staleness guard could compare it with.
+Run first. --force exists so that every stage takes the same options; it
+has no effect here, because the one input declares no upstream file the
+staleness guard could compare it with. On a dirty working tree it warns,
+and the manifest records the commit and the changed files.
 
 The load window is wider than the analysis snapshot: it keeps every term
 overlapping min(YEARS) or max(YEARS), because the snapshot rule

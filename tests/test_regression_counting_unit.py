@@ -21,7 +21,6 @@ without them.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import importlib.util
 import json
 import os
@@ -32,6 +31,8 @@ import types
 
 import pandas as pd
 import pytest
+
+import helpers  # noqa: E402
 
 # =============================================================
 # PATHS

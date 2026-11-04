@@ -17,7 +17,6 @@ Synthetic data only.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import contextlib
 import importlib.util
 import inspect
@@ -25,6 +24,8 @@ import os
 import sys
 
 import pandas as pd
+
+import helpers  # noqa: E402
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")

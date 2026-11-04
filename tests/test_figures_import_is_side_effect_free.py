@@ -14,11 +14,12 @@ and after; reads tracked output/ tables only.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import importlib.util
 import io
 import os
 import sys
+
+import helpers  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO_ROOT, "src")

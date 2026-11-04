@@ -73,7 +73,6 @@ from typing import Any
 
 import numpy as np
 
-
 import core_io  # noqa: E402
 import sq2_hls as H  # noqa: E402
 import sq2_hls_mc as M  # noqa: E402

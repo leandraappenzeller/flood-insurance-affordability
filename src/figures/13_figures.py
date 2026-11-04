@@ -137,13 +137,12 @@ sys.path[:0] = [str(REPO_ROOT)] + [str(REPO_ROOT / "src" / folder) for folder in
 
 import argparse
 import functools
+import json
 import os
 import sys
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-
-import json
 
 import duckdb
 import matplotlib
@@ -1703,9 +1702,10 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
     tau_pct = s * float(row.tau_hat)
     ax.plot(s * gam, qlr, color=col, lw=1.4, zorder=3, label=HLS_LBL_STAT)
     ax.plot(s * gam, crit, color="#c44e52", lw=1.2, ls="--", zorder=4, label=HLS_LBL_CRIT)
+    # the number of grid points differs by cell, so it goes to the caption note
+    # and the panels share one legend entry
     ax.plot(s * gsub["gamma_j"], gsub["bootstrap_q95"], "o", ms=3.6, color="#c44e52",
-            zorder=5, label=f"bootstrap grid points ({int(row.G)} points, "
-                            f"{int(row.B)} draws each)")
+            zorder=5, label=f"bootstrap grid points ({int(row.B)} draws each)")
     ax.fill_between(s * gam, 0, np.nanmax(qlr), where=acc, step=None, color=col,
                     alpha=0.16, zorder=1, label=HLS_LBL_SET)
     ax.axvline(tau_pct, color="0.1", lw=1.4, zorder=6,
@@ -1727,10 +1727,8 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
         # runs over the frame (set reaching the grid edge) or the kink line
         ax.plot([s * float(hlo), s * float(hhi)], [bar_y, bar_y], lw=4.0, color="0.35",
                 solid_capstyle="butt", clip_on=False, zorder=8, label=HLS_LBL_HANSEN)
-    else:
-        ax.annotate("95 % set of Hansen (2000): not computable (scale estimate invalid)",
-                    xy=(0.005, bar_y), xycoords=("axes fraction", "data"), ha="left",
-                    va="center", fontsize=7.6, color="0.35", clip_on=False, zorder=8)
+    # a set that is not computable is named in the caption note: drawn in its
+    # place, the text ran over the local minima
     ax.set_ylim(bar_y - 0.03 * (yhi - ylo), yhi)
 
     ax.set_xlabel(f"candidate threshold γ: {GL.label(RAW_VARIABLES[cell[1]])}")
@@ -1743,7 +1741,8 @@ def _hls_panel(ax, inputs: dict, cell: tuple[str, str, str], *, legend: bool) ->
     return {"d_curve": d_curve, "hull_pct": (s * hull_lo, s * hull_hi),
             "n_components": len(comps), "measure_pct": s * meas, "tau_pct": tau_pct,
             "tilde_pct": s * gt if np.isfinite(gt) else float("nan"),
-            "full_support": bool(row.hls_full_support)}
+            "full_support": bool(row.hls_full_support), "n_grid": int(row.G),
+            "hansen_computable": bool(pd.notna(hlo) and pd.notna(hhi))}
 
 
 def _hls_note(cell: tuple[str, str, str], d: dict) -> str:
@@ -1752,8 +1751,10 @@ def _hls_note(cell: tuple[str, str, str], d: dict) -> str:
     return (f"{', '.join(_cell_display(cell))}: {GL.TAU_HAT} = {d['tau_pct']:.2f} %; "
             f"95 % set, outer hull {lo:.2f}-{hi:.2f} %, {d['n_components']} component(s), "
             f"accepted width {d['measure_pct']:.2f} percentage points; "
-            f"{HLS_LBL_TILDE}: {d['tilde_pct']:.2f} %"
-            + ("; full support" if d["full_support"] else ""))
+            f"{HLS_LBL_TILDE}: {d['tilde_pct']:.2f} %; {d['n_grid']} bootstrap grid points"
+            + ("; full support" if d["full_support"] else "")
+            + ("" if d["hansen_computable"]
+               else f"; {HLS_LBL_HANSEN}: not computable (scale estimate invalid)"))
 
 
 def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
@@ -1774,7 +1775,8 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
         change of the primary in 10 fails here.
     """
     summary = pd.read_csv(inputs["summary"])
-    fig, axes = plt.subplots(len(_SQ2T_OUTCOMES), 1, figsize=GL.print_size(11.0, 4.2 * len(_SQ2T_OUTCOMES)))
+    fig, axes = plt.subplots(len(_SQ2T_OUTCOMES), 1,
+                             figsize=GL.print_size(11.0, 4.2 * len(_SQ2T_OUTCOMES)))
     notes, entries = [], {}
     for k, (ax, o) in enumerate(zip(axes, _SQ2T_OUTCOMES, strict=True)):
         stem = _sq2t_primary_stem(o)
@@ -1803,7 +1805,7 @@ def draw_hls_sets_primary(inputs: dict, out_path: str) -> None:
                      bbox_to_anchor=(0.5, 0.0), ncol=2, fontsize=GL.STYLE_LEGEND,
                      frameon=False, handler_map=handler_map)
     fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1), h_pad=2.0)
-    _save(fig, out_path)
+    _save(fig, out_path, tight=False)       # at the text width, like every figure
 
 
 # #####################################################################

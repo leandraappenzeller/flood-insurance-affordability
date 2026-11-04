@@ -1804,7 +1804,24 @@ RETIRED = RETIRED + _retire(
     on="2026-11-04",
     reason="spent: the baseline was re-frozen from the Batch A run (author environment)",
 )
-LEDGER: tuple[LedgerEntry, ...] = ()
+
+# Batch C (2026-11-04): the H8a/H8c steps of 10_SQ2_indicators are removed as
+# dead code (BATCH-C in docs/decisions_sq1.md). The three files they wrote
+# leave the baseline (tests/capture_sq2_baseline.py), and the stage's manifest
+# lists three outputs fewer.
+_DEAD_CODE: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
+        columns=("/outputs/*",),
+        change="removed",
+        task="BATCH-C (2026-11-04), dead code",
+        reason=(
+            "the stage no longer writes dyn_decomposition_tercile_national.csv, "
+            "dyn_zone_contrast_national.csv and dyn_panel_unit_zone.parquet, so its "
+            "outputs list is three entries shorter and the later entries shift; no "
+            "other key changes")),
+)
+LEDGER: tuple[LedgerEntry, ...] = _DEAD_CODE
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

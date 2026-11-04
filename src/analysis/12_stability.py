@@ -15,10 +15,11 @@ Run::
     python src/analysis/12_stability.py [--mode smoke|final] [--n-draws N]
         [--max-hours H] [--allow-dirty] [--force]
 
-Run after 11, on the primary run only. The stage refuses a dirty working
-tree unless --allow-dirty and a stale input unless --force. --mode smoke
-runs 2 draws and 3 States and writes under data/processed/smoke/; it is a
-wiring check, never a result.
+Run after 11, on the primary run only. The stage refuses a stale input
+unless --force. --mode smoke runs 2 draws and 3 States and writes under
+data/processed/smoke/; it is a wiring check, never a result. On a dirty
+working tree it warns, and the manifest records the commit and the
+changed files.
 
 The stage has no estimator of its own. It loads 09, 10_SQ2_threshold, 10b
 and 11 through core_io.load_sibling and calls their functions: 09's
@@ -390,8 +391,10 @@ def complementary_halves(n_keys: int, rng: np.random.Generator) -> tuple[np.ndar
 
     Returns
     -------
-    keep_a, keep_b : numpy.ndarray
-        Boolean masks over the keys: floor(G / 2) keys in A, the rest in B.
+    keep_a : numpy.ndarray
+        Boolean mask over the keys: the floor(G / 2) keys of half A.
+    keep_b : numpy.ndarray
+        Boolean mask over the keys: the other keys, half B.
     """
     perm = rng.permutation(n_keys)
     keep_a = np.zeros(n_keys, dtype=bool)
@@ -501,7 +504,7 @@ def summarise_result(full: float, half: np.ndarray, state: dict[str, float],
     Returns
     -------
     dict
-        share_same_sign_half, half_p05, half_p95, state_min, state_max,
+        Keys share_same_sign_half, half_p05, half_p95, state_min, state_max,
         states_flipping_sign, most_influential_state,
         most_influential_estimate and stability_label ("stable", "not
         stable" or "descriptive"). The sign fields are NaN or empty for a
@@ -551,7 +554,7 @@ def projected_seconds(full_seconds: float, n_draws: int, n_states: int) -> float
     Returns
     -------
     float
-        full_seconds x (n_draws + n_states): two half-sized parts cost
+        The product full_seconds x (n_draws + n_states): two half-sized parts cost
         about one full pass.
     """
     return float(full_seconds) * (n_draws + n_states)
@@ -574,7 +577,7 @@ def h1_estimator(col: str, benchmark: float) -> Callable[[pd.DataFrame], dict[st
     Returns
     -------
     callable
-        frame -> {"fiar_median", "diff_vs_cbo"}.
+        Maps a frame to {"fiar_median", "diff_vs_cbo"}.
     """
     def est(d: pd.DataFrame) -> dict[str, float]:
         m = float(E09.core.equal_weighted_median(d[col].to_numpy(dtype=float)))
@@ -595,7 +598,7 @@ def h2_estimator(outcome: str) -> Callable[[pd.DataFrame], dict[str, float]]:
     Returns
     -------
     callable
-        frame -> {"mean_change"}.
+        Maps a frame to {"mean_change"}.
     """
     def est(d: pd.DataFrame) -> dict[str, float]:
         v = E10B._h2_weighted_mean(d[outcome].to_numpy(dtype=float),
@@ -628,7 +631,7 @@ def h3_estimator(outcome: str, q_col: str, controls: Sequence[str],
     Returns
     -------
     callable
-        frame -> {"tau_hat", "tau_pct_rank", "delta_beta"}.
+        Maps a frame to {"tau_hat", "tau_pct_rank", "delta_beta"}.
     """
     ctl = list(controls)
 
@@ -658,7 +661,7 @@ def sq3_estimator(hyp: str) -> Callable[[pd.DataFrame], dict[str, float]]:
     Returns
     -------
     callable
-        frame -> {focal regressor: coefficient}, from 11.fit_model with the
+        Maps a frame to {focal regressor: coefficient}, from 11.fit_model with the
         hypothesis's controls and State fixed effects.
     """
     _h, _lab, ycol, xcols, family, _samp, ctl = MODEL[hyp]
@@ -801,7 +804,7 @@ def sq2_samples(base_dir: str, run_root: str) -> tuple[list[Sample], list[Result
         row = h2_pub.loc[outcome]
         results.append(Result(sid, "SQ2", "H2", sid, "mean_change",
                               f"H2  {GL.label(outcome, False)}: mean change",
-                              "fraction (x 100 = pp)"))
+                              "fraction (x 100 = %)"))
         guard.append({"sample_id": sid, "key": "mean_change",
                       "published": float(row["mean_change"]),
                       "source": f"{PUB_H2}: mean_change [{outcome}]",
@@ -846,8 +849,10 @@ def sq3_tables(base_dir: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     Returns
     -------
-    t, t_units : pandas.DataFrame
-        The tract table (H4, H6, H7) and the unit table (H5).
+    t : pandas.DataFrame
+        The tract table (H4, H6, H7).
+    t_units : pandas.DataFrame
+        The unit table (H5).
     """
     acs = pd.read_parquet(os.path.join(base_dir, E11.IN_ACS))
     race = pd.read_parquet(os.path.join(base_dir, E11.IN_RACE))
@@ -921,9 +926,9 @@ def check_guard(full: dict[str, dict], n_full: dict[str, int], guard: list[dict]
     Parameters
     ----------
     full : dict
-        sample_id -> the estimator's full-sample dict.
+        Map from sample_id to the estimator's full-sample dict.
     n_full : dict
-        sample_id -> rows the estimator used on the full sample.
+        Map from sample_id to the rows the estimator used on the full sample.
     guard : list of dict
         Rows with sample_id, key, published, source and n_published.
 

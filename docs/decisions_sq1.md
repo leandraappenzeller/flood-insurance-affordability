@@ -6442,3 +6442,58 @@ computation; the re-run must leave every tracked result table unchanged.
 Re-run: src/figures/stakeholder_map.py; 15 --offline --api-all-years; 11;
 11b; 11c; sq2_segmented; 13; and for the 2024_2025 pass 11, sq2_segmented
 and 13. 11 draws its two figures with the new sizes; its code is unchanged.
+
+## STAB-2 (2026-11-04): the stability results after the CER floor - addendum to STAB
+
+The run reported in STAB (785be65) predates the CER floor of 2026-11-03
+(CER-FLOOR in docs/decisions_sq2.md), which changed the CER samples of H2
+and H3. Stage 12 has re-run since; the latest run is that of the Batch A
+chain (commit 72b4e38), and output/tables/stability/stability_summary.csv
+holds its values. Design, criterion and guard are unchanged: the guard
+reproduced all 37 published values; 3,144 county keys, 251 parts, 9,072
+estimates, none failed. Of the 25 signed results whose full-sample 95 % CI
+excludes zero, 24 remain stable. The exception remains H3 CER delta_beta:
+the full-sample sign holds in 63 % of the half-samples (STAB: 70 %);
+without Florida delta_beta is -4.41 instead of +3.32 (STAB: -10.8 instead
+of +3.7), and tau_hat lies at the 4th instead of the 51st FIAR percentile
+(STAB: the 19th). The 8 results whose CI includes zero are not stable, as
+before. Batch C corrects the unit text of the three H2 rows from
+"x 100 = pp" to "x 100 = %", because CER, CDI and DII are relative changes.
+
+## BATCH-C (2026-11-04): dead code, labels, lint and appendix figures
+
+Author decisions of 2026-11-04, from the code check before the hand-in. No
+result value changes; the re-run is checked against the committed tables.
+
+1. Dead code. 10_SQ2_indicators loses the H8a and H8c steps (the
+   decomposition per income tercile with its bootstrap, the SFHA zone
+   contrast with its exploratory extensions, and the zone path of
+   aggregate_year and _unit_panel_for), about 1,000 lines. They wrote
+   dyn_decomposition_tercile_national.csv, dyn_zone_contrast_national.csv
+   and dyn_panel_unit_zone.parquet to data/processed, which no stage reads;
+   H8 is not a hypothesis of the thesis (docs/preregistration_sq4.md).
+   sq2_core loses the zone geo levels and ZONE_KEY_SEP, labels the unused
+   text_height. The three files leave the SQ2 regression baseline and the
+   pass-invariance pins; the decomposition tests become one hand-computed
+   test of margin_decomposition.
+2. 11c: coverage as a share of the program maximum carries the id H4b in
+   the tercile and majority tables, as in 11 and the thesis (it was
+   H4b-share); the dollar coverage keeps H4b-USD.
+3. 12_stability: the unit text of the three H2 rows reads "x 100 = %" (it
+   read "pp"): CER, CDI and DII are relative changes (STAB-2).
+4. Text: the 23 stage headers no longer say that the stage refuses a dirty
+   working tree (GIT-STATE); config_template counts ten primary-only
+   stages; comments in 09, 10d and 11 no longer carry result numbers.
+5. Lint: ruff 0.15.20 and numpydoc 1.11.0 report nothing on src, scripts
+   and tests (before: 42 and 16 findings, most from the restructure). README
+   section 5 no longer describes the docstring check.
+6. Appendix figures. The H4 poverty figure (11) has one legend below the
+   panels with every model form drawn, and ticks and axis labels at the
+   STYLE_* sizes. The misclassification figure (11) draws FIAR in percent
+   of income, as every other axis does. The HLS set figure (13) has one
+   legend entry for the bootstrap grid points (the count per cell, and a
+   Hansen set that is not computable, go to the caption note) and is drawn
+   at the text width (it was 17.3 cm wide).
+
+Re-run: 10_SQ2_indicators, 11 and 13, each also in the 2024_2025 pass; 11c
+and 12_stability; then the SQ2 baseline is re-captured.

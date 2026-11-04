@@ -3,12 +3,9 @@
 The stage measures the margins H2 concludes on, from Y0 = min(YEARS) to
 Y1 = max(YEARS) (2023 to 2024 on the primary pass), per merged tract unit.
 Around the six indicators it computes their distributions, the
-extensive-versus-intensive dollar decomposition (overall and per income
-tercile), the flood-zone contrast with its exploratory extensions, a
-county-cluster bootstrap, Moran's I, the income split and levels, and a
-robustness grid. The per-tercile decomposition and the zone contrast are the
-inputs of H8a and H8c in docs/preregistration_sq4.md, which lie outside the
-SQ3 target set. The stage states no verdict: H2
+extensive-versus-intensive dollar decomposition, a county-cluster bootstrap,
+Moran's I, the income split and levels, and a robustness grid. The stage
+states no verdict: H2
 is decided in 10b_SQ2_robustness.py under docs/preregistration_sq2.md
 Entry 5 (fixed before the null was computed), and H3 in 10_SQ2_threshold.py,
 so no number produced here may be quoted as an H2 estimate.
@@ -19,9 +16,10 @@ Run::
 
     python src/analysis/10_SQ2_indicators.py [--allow-dirty] [--force]
 
-Run after 07b and 09. The stage refuses a dirty working tree unless
---allow-dirty and a stale input unless --force. In a pass, fiar_tract and
-acs_analysis are read from the primary tree.
+Run after 07b and 09. The stage refuses a stale input unless --force. In
+a pass, fiar_tract and acs_analysis are read from the primary tree. On a
+dirty working tree it warns, and the manifest records the commit and the
+changed files.
 
 All six indicators read positive = adverse (DII_SIGN = +1, in sq2_core)::
 
@@ -70,8 +68,6 @@ weights.
 
 Outputs:
 
-data/processed/dyn_decomposition_tercile_national.csv
-    Read by no stage; pinned by the regression baseline.
 data/processed/dyn_deductible_dist_tract_national.csv
     Read by no stage (inspection file).
 data/processed/dyn_distribution_tract_national.csv
@@ -94,20 +90,14 @@ data/processed/dyn_panel_tract.parquet
     Read by 11, 11c.
 data/processed/dyn_panel_unit.parquet
     Read by 11, 11c.
-data/processed/dyn_panel_unit_zone.parquet
-    Read by no stage; pinned by the regression baseline.
 data/processed/dyn_robustness_grid_national.csv
     Read by no stage (inspection file).
 data/processed/dyn_spatial_tract_national.csv
     Read by no stage (inspection file).
-data/processed/dyn_zone_contrast_national.csv
-    Read by no stage; pinned by the regression baseline.
 output/tables/sq2/primary/sq2_indicators_manifest.json
 
 dyn_panel_tract is the level panel (H4b-d, H6b-d) and dyn_panel_unit the
-change panel (H5); dyn_decomposition_tercile and dyn_zone_contrast are the
-H8a and H8c inputs (docs/preregistration_sq4.md, outside the SQ3 target
-set). A file read by no stage is kept for inspection.
+change panel (H5). A file read by no stage is kept for inspection.
 
 Log output/logs/sq2_indicators.log.
 """
@@ -183,7 +173,6 @@ from sq2_core import (
     INDICATORS,
     PANEL_TRACT_KEY,
     SUM_COLS,
-    ZONE_KEY_SEP,
     average_ranks,
     county_cluster_bootstrap_ci,
     holm_pvalues,
@@ -361,17 +350,7 @@ INCOME_GROUPS: list[str] = ["low", "medium", "high"]
 TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}
 
 # SUM_COLS, the numeric columns that flow through crosswalk allocation and
-# roll-up, is defined in sq2_core. ZONE_SUM_COLS below extends it.
-
-# One extra sum column on the zone path only: the premium dollars per
-# (tract, zone) cell, for the zone extension's mean-premium drift. It is not
-# in SUM_COLS, so the tract panel and every indicator stay unchanged.
-# policyCost is the project's premium variable throughout (hence FIAR); it
-# has 0 NULL and 0 non-positive values in the 7,699,152 rows of
-# nfip_sfh_analysis.parquet, so a plain SUM neither drops nor invents a dollar.
-PREMIUM_COL: str = "policyCost"
-ZONE_EXTRA_SUM_COLS: list[str] = ["premium_sum"]
-ZONE_SUM_COLS: list[str] = SUM_COLS + ZONE_EXTRA_SUM_COLS
+# roll-up, is defined in sq2_core.
 
 # INDICATOR_META (order, full names, meaning) and INDICATORS (the canonical
 # order) are defined in sq2_core. For all six a positive value is adverse.
@@ -591,120 +570,7 @@ def _ensure_nfip_view(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
 
 
 # #####################################################################
-# 3  FLOOD ZONE DEFINITION
-# #####################################################################
-
-# --- FLOOD ZONE: the SFHA definition (docs/decisions_sq4.md) ---
-# SFHA is defined on ratedFloodZone, the zone the policy was rated in:
-#   SFHA      zone code starting 'A' or 'V'
-#   non_SFHA  every other non-NULL code (only B, C, D, X occur)
-#
-# 02_nfip_quality_check.py and 07b's sfha_share (the threshold control)
-# apply the same rule, so H8c's split and the control are one variable.
-#
-# ratedFloodZone has no NULL in the analysis file (0 of 7,699,152).
-# floodZoneCurrent is 19.64% NULL among in-force 2023 policies and 27.01%
-# among in-force 2024 policies; missingness that differs by year would put a
-# spurious movement into a year-over-year indicator.
-#
-# A NULL zone would fall into the ELSE branch and count as non-SFHA, so the
-# CASE expression is used only after assert_no_null_zone() for that year.
-ZONE_COL: str = "ratedFloodZone"
-ZONE_SFHA: str = "SFHA"
-ZONE_NON_SFHA: str = "non_SFHA"
-ZONES: list[str] = [ZONE_SFHA, ZONE_NON_SFHA]
-# ZONE_KEY_SEP, the separator of the composite panel key, is imported from
-# sq2_core, which builds the zone/tercile key with it.
-
-# ----- Zone extensions (E1 and E3), exploratory -----
-# Two cell floors are reported. The pipeline floor is primary, because only
-# at it do the E1 tercile rows sum to the H8c row. The floor-1 variant
-# exists because the pipeline floor is severe at cell level: only 38% of
-# SFHA cells (12,238 / 32,503) and 25% of non-SFHA cells (12,057 / 48,355)
-# clear it (2023 -> 2024).
-FLOOR_PIPELINE: str = "pipeline"
-FLOOR_ONE: str = "floor1"
-MIN_POLICIES_FLOOR_ONE: int = 1
-ZONE_FLOORS: list[tuple[str, int]] = [(FLOOR_PIPELINE, MIN_POLICIES),
-                                      (FLOOR_ONE, MIN_POLICIES_FLOOR_ONE)]
-
-# Tercile cut bases. Canonical is primary: the same dollar bands as the
-# per-tercile decomposition (step 5.2), so the E1 matrix reads beside it.
-# Zone-internal recuts the terciles inside each zone and checks cut
-# placement only: each zone then holds a third of its own policies per
-# tercile, so it cannot answer the composition question.
-TERCILE_BASIS_CANONICAL: str = "canonical"
-TERCILE_BASIS_ZONE_INTERNAL: str = "zone_internal"
-
-E3_CAVEAT: str = (
-    "aggregate drift confounds price and composition; a continuing-policy drift "
-    "would require policy-level factory work and is noted as a possible later "
-    "extension.")
-
-
-def zone_expr_sql(col: str = ZONE_COL) -> str:
-    """Return the SFHA CASE expression, the one SQL definition of the split.
-
-    Parameters
-    ----------
-    col : str, default ZONE_COL
-        Flood-zone column.
-
-    Returns
-    -------
-    str
-        SQL CASE that maps an A or V zone to ZONE_SFHA and everything else
-        to ZONE_NON_SFHA.
-    """
-    return (f"CASE WHEN {col} LIKE 'A%' OR {col} LIKE 'V%' "
-            f"THEN '{ZONE_SFHA}' ELSE '{ZONE_NON_SFHA}' END")
-
-
-def assert_no_null_zone(con: duckdb.DuckDBPyConnection, year: int,
-                        in_force_sql: str) -> int:
-    """Check that no in-force policy of a year has a NULL flood zone.
-
-    The CASE expression maps NULL to non_SFHA, so a NULL would inflate the
-    non-SFHA group unseen and bias the H8c contrast. The data have 0 of
-    2,498,628 (2023) and 0 of 2,463,842 (2024); a NULL needs an explicit
-    third category, not a default branch.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Connection with the `nfip` view.
-    year : int
-        Year named in the error message.
-    in_force_sql : str
-        The predicate the caller aggregates under, passed in so the check
-        covers the same universe; tests/test_in_force_single_definition.py
-        counts this module's in-force call sites.
-
-    Returns
-    -------
-    int
-        The NULL count, always 0.
-
-    Raises
-    ------
-    ValueError
-        If any in-force policy has a NULL zone.
-    """
-    n_null = int(con.execute(
-        f"SELECT COUNT(*) AS n FROM nfip WHERE {in_force_sql} "
-        f"AND {ZONE_COL} IS NULL"
-    ).df()["n"].iloc[0])
-    if n_null:
-        raise ValueError(
-            f"{ZONE_COL} is NULL for {n_null:,} in-force {year} policies. The zone "
-            f"split maps NULL to '{ZONE_NON_SFHA}' via the CASE ELSE branch, so those "
-            f"policies would be silently counted as non-SFHA. STOP: this needs an "
-            f"explicit NULL category and an author decision (D-zone assumed 0 NULLs).")
-    return int(n_null)
-
-
-# #####################################################################
-# 4  THE TRACT AND UNIT PANELS (STEP A, B, B', C)
+# 3  THE TRACT AND UNIT PANELS (STEP A, B, B', C)
 # #####################################################################
 
 # --- STEP A: per-year tract aggregates ---
@@ -715,7 +581,6 @@ def aggregate_year(
     year: int,
     cov_scope: str,
     contents_cap: float | None,
-    by_zone: bool = False,
 ) -> pd.DataFrame:
     """Aggregate the policies in force in one year to census tracts (step A).
 
@@ -734,14 +599,11 @@ def aggregate_year(
         Coverage scope passed to `_coverage_expr`.
     contents_cap : float or None
         Contents coverage cap; None for no cap.
-    by_zone : bool, default False
-        Whether to add the SFHA/non-SFHA dimension: one row per (tract,
-        zone), plus premium_sum (ZONE_EXTRA_SUM_COLS).
 
     Returns
     -------
     pandas.DataFrame
-        One row per raw census tract (or tract and zone) with fips11,
+        One row per raw census tract with fips11,
         state_fips, SUM_COLS, share_contents and year.
 
     Notes
@@ -750,9 +612,7 @@ def aggregate_year(
     reached through the checked sq2_core wrapper; see 07 for the modes.
     Deductible means use non-NULL code counts (n_ded_b, n_ded_c) as
     denominators, so a NULL code is ignored. A contents holder with a NULL
-    contents code enters ded_k_sum with 0 for contents. The zone split uses
-    the same primitives and predicate as the tract path, so the two cannot
-    differ in what a policy count or a sum means.
+    contents code enters ded_k_sum with 0 for contents.
     """
     _ensure_nfip_view(con, nfip_path)
     cov_expr = _coverage_expr(cov_scope, contents_cap)
@@ -760,22 +620,11 @@ def aggregate_year(
     ded_c = _deductible_case_sql("contentsDeductibleCode")
     has_c = "totalContentsInsuranceCoverage > 0"
 
-    # Derived once and reused, so the NULL-zone check covers exactly the
-    # universe this query aggregates.
     in_force = sq2_core.in_force_sql(year)
-
-    zone_select = zone_group = premium_select = ""
-    if by_zone:
-        assert_no_null_zone(con, year, in_force)
-        zone_select = f"{zone_expr_sql()} AS zone,"
-        zone_group = ", zone"
-        premium_select = f"SUM({PREMIUM_COL}) AS premium_sum,"
 
     query = f"""
     SELECT
         censusTract                                                      AS fips11_raw,
-        {zone_select}
-        {premium_select}
         COUNT(*)                                                         AS n_policies,
         SUM(CASE WHEN {has_c} THEN 1 ELSE 0 END)                        AS n_contents,
         -- non-null deductible-code counts = correct ratio-of-sums denominators
@@ -788,12 +637,12 @@ def aggregate_year(
         {year}                                                           AS year
     FROM nfip
     WHERE {in_force}
-    GROUP BY censusTract{zone_group}
+    GROUP BY censusTract
     -- Deterministic row order: DuckDB's parallel GROUP BY is order-nondeterministic, and
     -- that order feeds the fractional crosswalk allocation, whose float summation is
     -- non-associative -- so without this the merge-tract panel sums (hence the bootstrap
     -- CIs) wobble at ~1e-16 run-to-run. Ordering here makes the whole pipeline reproducible.
-    ORDER BY censusTract{zone_group}
+    ORDER BY censusTract
     """
     df = con.execute(query).df()
 
@@ -801,8 +650,7 @@ def aggregate_year(
     df["fips11"]     = df["fips11_raw"].astype(str).str.split(".").str[0].str.zfill(11)
     df["state_fips"] = df["fips11"].str[:2]
     df["share_contents"] = df["n_contents"] / df["n_policies"]
-    unit = "tract x zone cells" if by_zone else "tracts"
-    print(f"  Year {year} [{cov_scope}]: {len(df):,} {unit}, "
+    print(f"  Year {year} [{cov_scope}]: {len(df):,} tracts, "
           f"{int(df['n_policies'].sum()):,} in-force policies, "
           f"{int(df['n_contents'].sum()):,} with contents")
     return df
@@ -849,8 +697,7 @@ def crosswalk_harmonize(
         "crosswalk" allocates split tracts (headline), "stable" keeps direct
         tracts only, "all" keeps the raw GEOIDs unharmonised.
     sum_cols : list of str or None, optional
-        Columns allocated; SUM_COLS when None. The zone path passes
-        ZONE_SUM_COLS to carry premium_sum.
+        Columns allocated; SUM_COLS when None.
     ct_relationship_path : str or None, optional
         CT relationship file; when None, the file beside `crosswalk_path`.
         A parameter so that tests can point it at a fixture.
@@ -1063,33 +910,16 @@ def unit_harmonize(df: pd.DataFrame, tu: pd.DataFrame, vintage_mode: str,
 
 
 def _unit_panel_for(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
-                    tu: pd.DataFrame, vintage_mode: str,
-                    by_zone: bool = False) -> pd.DataFrame:
+                    tu: pd.DataFrame, vintage_mode: str) -> pd.DataFrame:
     """Build the two-year outer panel on units."""
-    sum_cols = ZONE_SUM_COLS if by_zone else SUM_COLS
     years = []
     for year in (Y0, Y1):
         with _quiet():
-            df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP, by_zone=by_zone)
+            df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP)
         df = df[~df["state_fips"].isin(TERRITORY_STATE_FIPS)]
-        if not by_zone:
-            years.append(unit_harmonize(df, tu, vintage_mode))
-            continue
-        frames = []
-        for zone in ZONES:
-            part = df[df["zone"] == zone].drop(columns=["zone"])
-            if not len(part):
-                continue
-            u = unit_harmonize(part, tu, vintage_mode, sum_cols=ZONE_SUM_COLS)
-            u[PANEL_TRACT_KEY] = u[PANEL_TRACT_KEY] + ZONE_KEY_SEP + zone
-            frames.append(u)
-        years.append(pd.concat(frames, ignore_index=True))
+        years.append(unit_harmonize(df, tu, vintage_mode))
     with _quiet():
-        panel = build_panel(years[0], years[1], sum_cols=sum_cols)
-    if by_zone:
-        key = panel[PANEL_TRACT_KEY].str.split(ZONE_KEY_SEP, n=1, expand=True)
-        panel[PANEL_TRACT_KEY] = key[0]
-        panel["zone"] = key[1]
+        panel = build_panel(years[0], years[1], sum_cols=SUM_COLS)
     loc = tu.drop_duplicates("unit_id").set_index("unit_id")
     panel["state_fips"] = panel[PANEL_TRACT_KEY].map(loc["state_fips"])
     panel["county_fips"] = panel[PANEL_TRACT_KEY].map(loc["county"])
@@ -1124,7 +954,6 @@ def build_panel(y0: pd.DataFrame, y1: pd.DataFrame,
         Comparison year, keyed fips11_2020.
     sum_cols : list of str or None, optional
         Extensive columns zero-filled across the join; SUM_COLS when None.
-        An exiting zone cell thus carries premium_sum_y1 = 0, not NaN.
 
     Returns
     -------
@@ -1160,7 +989,7 @@ def build_panel(y0: pd.DataFrame, y1: pd.DataFrame,
 
 
 # #####################################################################
-# 5  SAMPLES, INDICATORS AND THE MARGIN DECOMPOSITION (STEP D, E)
+# 4  SAMPLES, INDICATORS AND THE MARGIN DECOMPOSITION (STEP D, E)
 # #####################################################################
 
 # --- STEP D: split-sample masks ---
@@ -1309,676 +1138,7 @@ def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, 
 
 
 # #####################################################################
-# 6  DECOMPOSITION PER INCOME TERCILE (STEP E2)
-# #####################################################################
-
-# --- STEP E2: margin decomposition per income tercile (H8a input) ---
-# Every statistic row of the tercile artefact says whether it was fixed
-# before the data were seen. The strings are constants because
-# tests/test_dynamic_indicators.py pins them and the thesis quotes them.
-PREREGISTERED_SELECTION: str = (
-    "preregistered (decision register H8a; docs/preregistration_sq4.md §6)")
-POST_HOC_SELECTION: str = (
-    "post hoc, chosen after the preregistered share-gap CI proved uninformative")
-
-# H8a asks whether the extensive margin's share of the coverage decline
-# falls with tract income: in lower-income tracts a decline means losing
-# protection entirely, in higher-income tracts trimming it. Every row calls
-# margin_decomposition inside a canonical income tercile, so the ALL row is
-# the same call step 5 makes and equals it by construction.
-
-def _decomposition_from_rows(rows: np.ndarray, P0: np.ndarray, P1: np.ndarray,
-                             S0: np.ndarray, S1: np.ndarray) -> dict[str, float]:
-    """Evaluate the margin decomposition on a subset of panel rows.
-
-    The point estimates and every bootstrap draw run through this one
-    definition.
-
-    Notes
-    -----
-    Cbar is zero where a year's policy count is 0, so such a tract adds
-    nothing rather than NaN. baseline_coverage = sum(P_y0 * Cbar_y0) is a
-    sum of non-negative terms, positive once one tract has baseline
-    coverage. It replaces total_coverage_change as the denominator of the
-    post hoc rates, because that net change can pass close to zero in a
-    county resample, which made the share-gap CI uninformative.
-    """
-    p0, p1, s0, s1 = P0[rows], P1[rows], S0[rows], S1[rows]
-    cbar0 = np.divide(s0, p0, out=np.zeros_like(s0), where=p0 > 0)
-    cbar1 = np.divide(s1, p1, out=np.zeros_like(s1), where=p1 > 0)
-    extensive = float(np.sum((p0 - p1) * cbar0))
-    total = float(np.sum(s0) - np.sum(s1))
-    intensive = float(np.sum(p1 * (cbar0 - cbar1)))
-    baseline = float(np.sum(p0 * cbar0))
-    return {
-        "extensive_component": extensive,
-        "intensive_component": intensive,
-        "total_coverage_change": total,
-        "baseline_coverage": baseline,
-        # Post hoc: both components over the same positive baseline.
-        # cushion_rate is negated, so a positive value means coverage per
-        # policy grew: the intensive margin cushions the extensive loss.
-        "ext_rate": float(safe_ratio(extensive, baseline)),
-        "cushion_rate": float(safe_ratio(-intensive, baseline)),
-    }
-
-
-def decomposition_by_income_group(panel: pd.DataFrame, group: pd.Series,
-                                  mask_cer: pd.Series,
-                                  groups: list[str] = INCOME_GROUPS) -> pd.DataFrame:
-    """Evaluate the margin decomposition within each income tercile (step E2).
-
-    Parameters
-    ----------
-    panel : pandas.DataFrame
-        Panel from `build_panel`.
-    group : pandas.Series
-        Income group per panel row, from `assign_income_groups`.
-    mask_cer : pandas.Series
-        CER sample.
-    groups : list of str, default INCOME_GROUPS
-        Groups reported between the ALL and unknown rows.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per group (ALL, the groups, unknown) with n_tracts, the
-        five `margin_decomposition` quantities, baseline_coverage, ext_rate
-        and cushion_rate.
-
-    Notes
-    -----
-    Tracts without an ACS income match are labelled unknown but carry real
-    coverage, so the unknown row keeps the three dollar components additive:
-    low + medium + high + unknown == ALL, up to summation order. The shares
-    are ratios and must never be summed; a total-weighted average recovers
-    ALL's share. The H8a quantity is the low minus high share gap, whose
-    interval comes from `decomposition_gap_bootstrap`. A baseline-weighted
-    average of the group rates recovers ALL's rate.
-    """
-    P0 = panel["n_policies_y0"].to_numpy(dtype=float)
-    P1 = panel["n_policies_y1"].to_numpy(dtype=float)
-    S0 = panel["cov_sum_y0"].to_numpy(dtype=float)
-    S1 = panel["cov_sum_y1"].to_numpy(dtype=float)
-
-    rows: list[dict[str, Any]] = []
-    for grp in ["ALL"] + list(groups) + ["unknown"]:
-        m = mask_cer if grp == "ALL" else (mask_cer & (group == grp))
-        # The rates come from the function the bootstrap evaluates per draw,
-        # so a printed rate and its interval share one definition.
-        rates = _decomposition_from_rows(np.flatnonzero(m.to_numpy()), P0, P1, S0, S1)
-        rows.append({"row_kind": "group_decomposition", "group": grp,
-                     "n_tracts": int(m.sum()), **margin_decomposition(panel, m),
-                     "baseline_coverage": rates["baseline_coverage"],
-                     "ext_rate": rates["ext_rate"],
-                     "cushion_rate": rates["cushion_rate"]})
-    return pd.DataFrame(rows)
-
-
-def _extensive_share_from_rows(rows: np.ndarray, P0: np.ndarray, P1: np.ndarray,
-                               S0: np.ndarray, S1: np.ndarray) -> float:
-    """Return the preregistered H8a extensive share over a row subset."""
-    d = _decomposition_from_rows(rows, P0, P1, S0, S1)
-    total = d["total_coverage_change"]
-    return d["extensive_component"] / total if total else float("nan")
-
-
-def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
-                                mask_cer: pd.Series, n_boot: int,
-                                seed: int) -> pd.DataFrame:
-    """Bootstrap county-clustered CIs for the H8a low-minus-high gaps.
-
-    The headline statistic is extensive_share(low) - extensive_share(high).
-    H8a predicts a positive gap: the extensive margin carries more of the
-    decline where incomes are lower.
-
-    Parameters
-    ----------
-    panel : pandas.DataFrame
-        Panel from `build_panel`, with county_fips.
-    group : pandas.Series
-        Income group per panel row.
-    mask_cer : pandas.Series
-        CER sample.
-    n_boot : int
-        Number of bootstrap replicates.
-    seed : int
-        Seed of the random generator.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Three rows shaped like `county_bootstrap`'s: the preregistered
-        share gap first, then the post hoc ext_rate and cushion_rate gaps.
-
-    Notes
-    -----
-    Counties are resampled with replacement, as in `county_bootstrap`,
-    because tract-level erosion is spatially correlated; crosswalk
-    allocations stay within counties. Both groups are recomputed in every
-    draw from the same counties, so the gap is paired. The two post hoc
-    rate gaps (docs/decisions_sq4.md) divide by baseline coverage instead
-    of the net change and use the same draws, so the claim that the share
-    gap is ill-conditioned while the rate gaps are stable compares them on
-    identical resamples. The generator is drawn once per replicate.
-    """
-    P0 = panel["n_policies_y0"].to_numpy(dtype=float)
-    P1 = panel["n_policies_y1"].to_numpy(dtype=float)
-    S0 = panel["cov_sum_y0"].to_numpy(dtype=float)
-    S1 = panel["cov_sum_y1"].to_numpy(dtype=float)
-
-    in_low  = (mask_cer & (group == "low")).to_numpy()
-    in_high = (mask_cer & (group == "high")).to_numpy()
-
-    def gap(rows_low: np.ndarray, rows_high: np.ndarray) -> float:
-        return (_extensive_share_from_rows(rows_low, P0, P1, S0, S1)
-                - _extensive_share_from_rows(rows_high, P0, P1, S0, S1))
-
-    def rate_gaps(rows_low: np.ndarray, rows_high: np.ndarray) -> tuple[float, float]:
-        lo = _decomposition_from_rows(rows_low, P0, P1, S0, S1)
-        hi = _decomposition_from_rows(rows_high, P0, P1, S0, S1)
-        return (lo["ext_rate"] - hi["ext_rate"],
-                lo["cushion_rate"] - hi["cushion_rate"])
-
-    rows_low0, rows_high0 = np.flatnonzero(in_low), np.flatnonzero(in_high)
-    point = gap(rows_low0, rows_high0)
-    point_ext_rate, point_cushion_rate = rate_gaps(rows_low0, rows_high0)
-
-    uniq, county_to_rows = rows_by_group(panel["county_fips"].to_numpy())
-    rng = np.random.default_rng(seed)
-    n_clusters = len(uniq)
-    draws = np.empty(n_boot)
-    draws_ext_rate = np.empty(n_boot)
-    draws_cushion_rate = np.empty(n_boot)
-    for b in range(n_boot):
-        drawn = uniq[rng.integers(n_clusters, size=n_clusters)]
-        rows = np.concatenate([county_to_rows[c] for c in drawn])
-        r_low, r_high = rows[in_low[rows]], rows[in_high[rows]]
-        draws[b] = gap(r_low, r_high)
-        draws_ext_rate[b], draws_cushion_rate[b] = rate_gaps(r_low, r_high)
-
-    eff_clusters = int(len(pd.unique(panel.loc[in_low | in_high, "county_fips"])))
-
-    def _row(row_kind: str, statistic: str, point_est: float,
-             draw_set: np.ndarray, hypothesis: str, selection: str) -> dict[str, Any]:
-        finite = draw_set[np.isfinite(draw_set)]
-        return {
-            "row_kind": row_kind,
-            "group": "low_minus_high",
-            "statistic": statistic,
-            "point": point_est,
-            "ci_lo": float(np.percentile(finite, 2.5)) if len(finite) else np.nan,
-            "ci_hi": float(np.percentile(finite, 97.5)) if len(finite) else np.nan,
-            "boot_se": float(finite.std()) if len(finite) else np.nan,
-            "n_boot": int(len(finite)),
-            "n_counties_total": n_clusters,
-            "eff_clusters": eff_clusters,
-            "hypothesis": hypothesis,
-            "selection": selection,
-        }
-
-    return pd.DataFrame([
-        _row("low_minus_high_gap",
-             "extensive_share(low) - extensive_share(high)", point, draws,
-             "H8a, outside the SQ3 target set (descriptive, directional): "
-             "positive gap expected",
-             PREREGISTERED_SELECTION),
-        _row("low_minus_high_rate_gap",
-             "ext_rate(low) - ext_rate(high)", point_ext_rate, draws_ext_rate,
-             "H8a companion, outside the SQ3 target set (descriptive, exploratory): "
-             "positive gap expected",
-             POST_HOC_SELECTION),
-        _row("low_minus_high_rate_gap",
-             "cushion_rate(low) - cushion_rate(high)", point_cushion_rate,
-             draws_cushion_rate,
-             "H8a companion, outside the SQ3 target set (descriptive, exploratory): "
-             "no preregistered direction",
-             POST_HOC_SELECTION),
-    ])
-
-
-# #####################################################################
-# 7  FLOOD-ZONE CONTRAST AND ZONE EXTENSIONS (STEP E3, 5.4)
-# #####################################################################
-
-# --- STEP E3: unit x zone panel and the SFHA contrast (H8c input) ---
-# H8c asks whether the adjustment channel differs by choice set: where the
-# mandatory purchase requirement can bind (SFHA) the decline should run
-# through deductibles; where cover is voluntary (non-SFHA), through exit.
-# Everything below reuses the unit pipeline split by zone:
-# _unit_panel_for(by_zone=True) builds the panel, sample_mask sets the
-# floors, and rollup_geo gives the indicators.
-
-def _zone_rollup(zpanel: pd.DataFrame, mask_cer: pd.Series,
-                 mask_cdidii: pd.Series, geo_level: str) -> pd.DataFrame:
-    """Roll up the zone panel on both samples.
-
-    The national zone contrast and the zone x tercile matrix share this
-    arithmetic on different keys.
-    """
-    cer = rollup_geo(zpanel, mask_cer, geo_level)[["geo_key", "CER", "P_y0", "P_y1", "n_tracts"]]
-    cer = cer.rename(columns={"n_tracts": "n_cells_cer",
-                              "P_y0": "P_y0_cer", "P_y1": "P_y1_cer"})
-    cdi = rollup_geo(zpanel, mask_cdidii, geo_level).drop(columns=["CER"])
-    cdi = cdi.rename(columns={"n_tracts": "n_cells_cdidii"})
-    return cdi.merge(cer, on="geo_key", how="outer")
-
-
-def zone_contrast(zpanel: pd.DataFrame, mask_cer: pd.Series,
-                  mask_cdidii: pd.Series, floor_label: str = FLOOR_PIPELINE,
-                  min_policies: int = MIN_POLICIES) -> pd.DataFrame:
-    """Compute CER, CDI, DII and CTU per flood zone on the unit x zone panel.
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    mask_cer : pandas.Series
-        CER sample (PANEL_CER floor).
-    mask_cdidii : pandas.Series
-        CDI/DII/CTU sample (PANEL_CDIDII floor).
-    floor_label : str, default FLOOR_PIPELINE
-        Label of the floor behind the masks; it filters nothing.
-    min_policies : int, default MIN_POLICIES
-        Floor value written into the row description; it filters nothing.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per zone with both sample sizes and the six indicators.
-
-    Notes
-    -----
-    The masks come from the same sample_mask call as the tract pipeline,
-    applied to the (tract, zone) cell: a tract with 12 policies split 6/6
-    clears the tract floor but neither of its cells does. The cell counts
-    are therefore reported beside every indicator.
-    """
-    out = _zone_rollup(zpanel, mask_cer, mask_cdidii, "zone").rename(
-        columns={"geo_key": "zone"})
-    out["row_kind"] = "zone"
-    out["tercile"] = "ALL"
-    out["tercile_basis"] = "n/a"
-    out["floor"] = floor_label
-    out["min_policies_floor"] = min_policies
-    out["zone_column"] = ZONE_COL
-    out["sfha_rule"] = "ratedFloodZone LIKE 'A%' OR LIKE 'V%'"
-    out["cer_sample"] = f"{PANEL_CER} floor >= {min_policies} in {Y0} (cell-level)"
-    out["cdidii_sample"] = f"{PANEL_CDIDII} floor >= {min_policies} in {Y0} & {Y1} (cell-level)"
-    lead = ["row_kind", "zone", "tercile", "tercile_basis", "floor",
-            "n_cells_cer", "n_cells_cdidii", "P_y0_cer", "P_y1_cer"] + INDICATORS
-    return out[lead + [c for c in out.columns if c not in lead]]
-
-
-# --- STEP 5.4: zone extensions (E1 matrix, composition, E3 drift) ---
-# Exploratory throughout (docs/decisions_sq4.md): the extensions were chosen
-# after reading H8c's zone contrast, carry no confirmatory weight, and every
-# row says which floor and which tercile cut produced it.
-#
-#   E1  the zone contrast inside each income tercile (canonical cuts primary,
-#       zone-internal cuts as a check on cut placement), plus composition
-#       rows on who is in each zone.
-#   E3  aggregate mean-premium drift per zone, nationally and per tercile,
-#       and on the both-zones tract subset as a partial composition control.
-#
-# The tercile label belongs to the tract, and a tract can hold cells in both
-# zones, so the matrix partitions cells, not tracts. No stage computes a
-# within-tract zone contrast.
-
-def _zone_income_labels(zpanel: pd.DataFrame, income_df: pd.DataFrame,
-                        mask_cer: pd.Series, basis: str,
-                        cuts: tuple[float, float] | None,
-                        ) -> tuple[pd.Series, dict[str, tuple[float, float]]]:
-    """Label each (tract, zone) cell with its income tercile under one basis.
-
-    Raises
-    ------
-    ValueError
-        If `basis` is neither basis.
-    """
-    if basis == TERCILE_BASIS_CANONICAL:
-        labels, info = assign_income_groups(zpanel, income_df, mask_cer, cuts=cuts)
-        return labels, {"ALL": (info["income_cut_low_medium"],
-                                info["income_cut_medium_high"])}
-    if basis != TERCILE_BASIS_ZONE_INTERNAL:
-        raise ValueError(f"tercile basis must be {TERCILE_BASIS_CANONICAL!r} or "
-                         f"{TERCILE_BASIS_ZONE_INTERNAL!r}, got {basis!r}")
-
-    labels = pd.Series("unknown", index=zpanel.index, dtype=object)
-    cut_by_zone: dict[str, tuple[float, float]] = {}
-    for zone in ZONES:
-        sel = (zpanel["zone"] == zone).to_numpy()
-        sub = zpanel[sel]
-        if not len(sub):
-            continue
-        # cuts=None -> assign_income_groups computes policy-weighted terciles over
-        # the reference mask, which here is the zone's own CER-sample cells.
-        lbl, info = assign_income_groups(sub, income_df, mask_cer[sel], cuts=None)
-        labels.loc[sel] = lbl.to_numpy()
-        cut_by_zone[zone] = (info["income_cut_low_medium"],
-                             info["income_cut_medium_high"])
-    return labels, cut_by_zone
-
-
-def zone_tercile_matrix(zpanel: pd.DataFrame, labels: pd.Series,
-                        mask_cer: pd.Series, mask_cdidii: pd.Series,
-                        basis: str, floor_label: str, min_policies: int,
-                        cut_by_zone: dict[str, tuple[float, float]],
-                        ) -> pd.DataFrame:
-    """Evaluate the zone contrast inside each income tercile (E1).
-
-    The rows partition the cells the zone row aggregates, and every
-    indicator is a ratio of sums, so the tercile rows' sums add back to the
-    zone row's; `assert_zone_tercile_summability` checks this.
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    labels : pandas.Series
-        Tercile label per cell.
-    mask_cer : pandas.Series
-        CER sample.
-    mask_cdidii : pandas.Series
-        CDI/DII/CTU sample.
-    basis : str
-        Tercile basis, written into the rows.
-    floor_label : str
-        Floor label, written into the rows.
-    min_policies : int
-        Floor value, written into the rows.
-    cut_by_zone : dict
-        Zone (or "ALL") -> (low cut, high cut).
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per zone and tercile, sorted.
-    """
-    work = zpanel.copy()
-    work["income_group"] = labels.to_numpy()
-    out = _zone_rollup(work, mask_cer, mask_cdidii, "zone_tercile")
-    key = out["geo_key"].str.split(ZONE_KEY_SEP, n=1, expand=True)
-    out.insert(0, "zone", key[0])
-    out.insert(1, "tercile", key[1])
-    out = out.drop(columns=["geo_key"])
-    out.insert(0, "row_kind", "zone_tercile")
-    out["tercile_basis"] = basis
-    out["floor"] = floor_label
-    out["min_policies_floor"] = min_policies
-    out["tercile_cut_lo"] = [cut_by_zone.get(z, cut_by_zone.get("ALL", (np.nan, np.nan)))[0]
-                             for z in out["zone"]]
-    out["tercile_cut_hi"] = [cut_by_zone.get(z, cut_by_zone.get("ALL", (np.nan, np.nan)))[1]
-                             for z in out["zone"]]
-    return out.sort_values(["zone", "tercile"]).reset_index(drop=True)
-
-
-def assert_zone_tercile_summability(matrix: pd.DataFrame, zone_rows: pd.DataFrame,
-                                    rtol: float = 1e-9) -> dict[str, float]:
-    """Check that the E1 tercile rows add back to their zone rows.
-
-    The check runs on the sums (cell and policy counts), which are
-    additive; the indicators are ratios. A failure means the labels do not
-    partition the cells.
-
-    Parameters
-    ----------
-    matrix : pandas.DataFrame
-        Output of `zone_tercile_matrix`.
-    zone_rows : pandas.DataFrame
-        Output of `zone_contrast` at the same floor.
-    rtol : float, default 1e-9
-        Largest relative deviation accepted.
-
-    Returns
-    -------
-    dict
-        Worst relative deviation per checked column, for the run log.
-
-    Raises
-    ------
-    AssertionError
-        If any column deviates by more than `rtol`.
-    """
-    checked = ["n_cells_cer", "n_cells_cdidii", "P_y0_cer", "P_y1_cer",
-               "P_y0", "P_y1"]
-    checked = [c for c in checked if c in matrix.columns and c in zone_rows.columns]
-    summed = matrix.groupby("zone", as_index=True)[checked].sum()
-    target = zone_rows.set_index("zone")[checked]
-    worst: dict[str, float] = {}
-    for col in checked:
-        a = summed[col].reindex(target.index).to_numpy(dtype=float)
-        b = target[col].to_numpy(dtype=float)
-        denom = np.where(np.abs(b) > 0, np.abs(b), 1.0)
-        dev = float(np.max(np.abs(a - b) / denom)) if len(b) else 0.0
-        worst[col] = dev
-        if dev > rtol:
-            raise AssertionError(
-                f"E1 summability FAILED on {col}: the zone x tercile rows sum to "
-                f"{a.tolist()} against the zone rows' {b.tolist()} (worst relative "
-                f"deviation {dev:.3e} > {rtol:.0e}). The tercile labels are not a "
-                f"partition of the zone's cells; STOP rather than report a matrix "
-                f"that does not reconstruct the H8c row.")
-    return worst
-
-
-def zone_composition(zpanel: pd.DataFrame, labels: pd.Series, mask_cer: pd.Series,
-                     floor_label: str, min_policies: int) -> pd.DataFrame:
-    """Compute the share of each zone's policies and cells in each tercile.
-
-    This asks whether lower-income tracts are over-represented in a zone,
-    not what happened inside them. It needs canonical cuts: zone-internal
-    cuts give every tercile a third of the zone's policy weight by
-    construction.
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    labels : pandas.Series
-        Canonical tercile label per cell.
-    mask_cer : pandas.Series
-        CER sample, the universe of the shares.
-    floor_label : str
-        Floor label, written into the rows.
-    min_policies : int
-        Floor value, written into the rows.
-
-    Returns
-    -------
-    pandas.DataFrame
-        One row per zone and tercile (unknown included); the shares sum to
-        1 within a zone. A cell is one (tract, zone) pair, so the cell share
-        is the share of the zone's tracts.
-    """
-    sub = zpanel[mask_cer].copy()
-    sub["income_group"] = labels[mask_cer].to_numpy()
-    rows: list[dict[str, Any]] = []
-    for zone in ZONES:
-        z = sub[sub["zone"] == zone]
-        pol_total = float(z["n_policies_y0"].sum())
-        cells_total = int(len(z))
-        for terc in list(INCOME_GROUPS) + ["unknown"]:
-            part = z[z["income_group"] == terc]
-            rows.append({
-                "row_kind": "composition", "zone": zone, "tercile": terc,
-                "tercile_basis": TERCILE_BASIS_CANONICAL,
-                "floor": floor_label, "min_policies_floor": min_policies,
-                "n_cells_cer": int(len(part)),
-                "P_y0_cer": float(part["n_policies_y0"].sum()),
-                "share_policies_y0": float(safe_ratio(part["n_policies_y0"].sum(),
-                                                       pol_total)),
-                "share_cells": float(safe_ratio(len(part), cells_total)),
-                "composition_note": ("share of the zone's baseline policies / cells "
-                                     "in this CANONICAL tercile; zone-internal cuts "
-                                     "cannot answer this by construction"),
-            })
-    return pd.DataFrame(rows)
-
-
-def both_zone_tracts(zpanel: pd.DataFrame, mask_cer: pd.Series) -> set[str]:
-    """Return the tracts whose SFHA and non-SFHA cells both clear the CER floor.
-
-    The E3 both-zones drift rows use this set. A reader of
-    dyn_panel_unit_zone.parquet derives it by the same rule from the
-    in_cer_sample flag.
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    mask_cer : pandas.Series
-        CER sample.
-
-    Returns
-    -------
-    set of str
-        Tract keys.
-    """
-    sub = zpanel[mask_cer]
-    per_tract = sub.groupby(PANEL_TRACT_KEY)["zone"].nunique()
-    return set(per_tract.index[per_tract == len(ZONES)])
-
-
-def _drift_row(cells: pd.DataFrame, **labels: Any) -> dict[str, Any]:
-    """Build one aggregate premium-drift row from a set of cells.
-
-    Notes
-    -----
-    drift = (sum premium_y1 / sum policies_y1) /
-    (sum premium_y0 / sum policies_y0) - 1, a ratio of sums like every
-    other indicator here. safe_ratio gives NaN for a year without policies,
-    so such a cell set reads as undefined, not as -100%.
-    """
-    pol0 = float(cells["n_policies_y0"].sum())
-    pol1 = float(cells["n_policies_y1"].sum())
-    prem0 = float(cells["premium_sum_y0"].sum())
-    prem1 = float(cells["premium_sum_y1"].sum())
-    mean0 = float(safe_ratio(prem0, pol0))
-    mean1 = float(safe_ratio(prem1, pol1))
-    return {
-        "row_kind": "premium_drift", **labels,
-        "n_cells_cer": int(len(cells)),
-        "P_y0_cer": pol0, "P_y1_cer": pol1,
-        "premium_sum_y0": prem0, "premium_sum_y1": prem1,
-        "mean_premium_y0": mean0, "mean_premium_y1": mean1,
-        "premium_drift": float(safe_ratio(mean1 - mean0, mean0)),
-        "premium_column": PREMIUM_COL,
-        "caveat": E3_CAVEAT,
-    }
-
-
-def zone_premium_drift(zpanel: pd.DataFrame, labels: pd.Series, mask_cer: pd.Series,
-                       floor_label: str, min_policies: int) -> pd.DataFrame:
-    """Compute the aggregate mean-premium drift per zone (E3).
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    labels : pandas.Series
-        Canonical tercile label per cell.
-    mask_cer : pandas.Series
-        CER sample (baseline floor, exits retained), the universe.
-    floor_label : str
-        Floor label, written into the rows.
-    min_policies : int
-        Floor value, written into the rows.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Per zone: one "national" row, one row per canonical tercile, and
-        one "both_zones" row restricted to tracts with a qualifying cell in
-        both zones (a partial composition control).
-
-    Notes
-    -----
-    Aggregate drift is a change in the mean premium of whoever is in force,
-    so an exit of cheap policies raises it with no price change. Every row
-    states this in its caveat cell.
-    """
-    sub = zpanel[mask_cer].copy()
-    sub["income_group"] = labels[mask_cer].to_numpy()
-    both = both_zone_tracts(zpanel, mask_cer)
-
-    rows: list[dict[str, Any]] = []
-    for zone in ZONES:
-        z = sub[sub["zone"] == zone]
-        rows.append(_drift_row(z, zone=zone, tercile="ALL", tercile_basis="n/a",
-                               floor=floor_label, min_policies_floor=min_policies,
-                               subset="national"))
-        for terc in list(INCOME_GROUPS) + ["unknown"]:
-            rows.append(_drift_row(
-                z[z["income_group"] == terc], zone=zone, tercile=terc,
-                tercile_basis=TERCILE_BASIS_CANONICAL, floor=floor_label,
-                min_policies_floor=min_policies, subset="national"))
-        rows.append(_drift_row(
-            z[z[PANEL_TRACT_KEY].isin(both)], zone=zone, tercile="ALL",
-            tercile_basis="n/a", floor=floor_label, min_policies_floor=min_policies,
-            subset="both_zones"))
-    return pd.DataFrame(rows)
-
-
-def zone_extensions(zpanel: pd.DataFrame, income_df: pd.DataFrame,
-                    cuts: tuple[float, float]) -> dict[str, Any]:
-    """Build every zone-extension row under both floors and both cut bases.
-
-    The rows are the floor-1 zone rows, the E1 matrix, the composition rows
-    and the E3 drift rows. One pair of sample masks is built per floor; the
-    pipeline floor comes first, and its canonical block is primary.
-
-    Parameters
-    ----------
-    zpanel : pandas.DataFrame
-        Unit x zone panel.
-    income_df : pandas.DataFrame
-        Unit income table.
-    cuts : tuple of float
-        Canonical (low/medium, medium/high) cuts of the canonical basis.
-
-    Returns
-    -------
-    dict
-        "rows" (the assembled frame), "summability" (per floor and basis)
-        and "both_zone_n" (both-zones tract count per floor).
-    """
-    frames: list[pd.DataFrame] = []
-    summability: dict[str, dict[str, float]] = {}
-    both_zone_n: dict[str, int] = {}
-
-    for floor_label, min_pol in ZONE_FLOORS:
-        m_cer = sample_mask(zpanel, PANEL_CER, min_pol)
-        m_cdi = sample_mask(zpanel, PANEL_CDIDII, min_pol)
-        zone_rows = zone_contrast(zpanel, m_cer, m_cdi, floor_label, min_pol)
-        both_zone_n[floor_label] = len(both_zone_tracts(zpanel, m_cer))
-        if floor_label != FLOOR_PIPELINE:
-            # The caller writes the pipeline zone rows (the H8c row); only the
-            # sensitivity floor adds zone rows here.
-            frames.append(zone_rows)
-        for basis in (TERCILE_BASIS_CANONICAL, TERCILE_BASIS_ZONE_INTERNAL):
-            with _quiet():   # assign_income_groups' own two-line cut report, x6
-                labels, cut_by_zone = _zone_income_labels(zpanel, income_df, m_cer,
-                                                          basis, cuts)
-            matrix = zone_tercile_matrix(zpanel, labels, m_cer, m_cdi, basis,
-                                         floor_label, min_pol, cut_by_zone)
-            summability[f"{floor_label}/{basis}"] = assert_zone_tercile_summability(
-                matrix, zone_rows)
-            frames.append(matrix)
-            if basis == TERCILE_BASIS_CANONICAL:
-                # Composition and drift use canonical cuts only: zone-internal
-                # cuts cannot answer composition, and drift is reported against
-                # the same "low" as the per-tercile decomposition (step 5.2).
-                frames.append(zone_composition(zpanel, labels, m_cer,
-                                               floor_label, min_pol))
-                frames.append(zone_premium_drift(zpanel, labels, m_cer,
-                                                 floor_label, min_pol))
-    return {"rows": pd.concat(frames, ignore_index=True),
-            "summability": summability, "both_zone_n": both_zone_n}
-
-
-# #####################################################################
-# 8  DISTRIBUTIONS (STEP F)
+# 5  DISTRIBUTIONS (STEP F)
 # #####################################################################
 
 # --- STEP F: indicator distributions and deductible levels ---
@@ -2095,7 +1255,7 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> p
 
 
 # #####################################################################
-# 9  INFERENCE: BOOTSTRAP AND MORAN'S I (STEP H)
+# 6  INFERENCE: BOOTSTRAP AND MORAN'S I (STEP H)
 # #####################################################################
 
 # --- STEP H: county-cluster bootstrap (respects spatial dependence) ---
@@ -2259,7 +1419,7 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
 
 
 # #####################################################################
-# 10  INCOME SPLIT AND LEVELS (STEP I3, I3a2, I3b)
+# 7  INCOME SPLIT AND LEVELS (STEP I3, I3a2, I3b)
 # #####################################################################
 
 # --- STEP I3: income-group split (low / medium / high, tract-level) ---
@@ -2288,8 +1448,7 @@ def _canonical_income_cuts(proc_dir: str) -> tuple[float, float]:
     -----
     The cuts are core_stats.national_income_tercile_cuts over the full
     baseline fiar_tract panel from 09: policy-weighted national terciles of
-    tract median household income (B19013). The zone extensions (step 5.4)
-    use the same cuts.
+    tract median household income (B19013).
     """
     # CUT_FILE is the primary baseline year's; in a pass, the primary tree's.
     fiar_path = _shared_input(proc_dir, CUT_FILE)
@@ -2316,8 +1475,8 @@ def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
         Reference sample (the CER sample) for the local cut and the
         printed counts.
     cuts : tuple of float or None, optional
-        Canonical cuts from `_canonical_income_cuts`. When None (the
-        zone-internal tercile basis, or tests), policy-weighted terciles
+        Canonical cuts from `_canonical_income_cuts`. When None (tests),
+        policy-weighted terciles
         over `ref_mask` (weight n_policies_y0) serve as a labelled,
         non-canonical local cut.
 
@@ -2763,7 +1922,7 @@ def _print_income_levels(levels: pd.DataFrame, indent: str = "    ") -> None:
 
 
 # #####################################################################
-# 11  ROBUSTNESS GRID (STEP G)
+# 8  ROBUSTNESS GRID (STEP G)
 # #####################################################################
 
 # --- STEP G: robustness grid ---
@@ -2853,7 +2012,7 @@ def robustness_grid(panel_by_scope: dict[tuple[str, str], pd.DataFrame],
 
 
 # #####################################################################
-# 12  MAIN
+# 9  MAIN
 # #####################################################################
 
 # --- MAIN ---
@@ -2982,8 +2141,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
 
     The steps are: 1 build (A-C), 2 samples (D), 3 income terciles (I3),
     4 income levels (I3b), 5 headline indicators and decomposition (E),
-    5.2 decomposition per income tercile (E2), 5.3 flood-zone contrast
-    (E3), 5.4 zone extensions, 6 building-versus-contents CDI,
+    6 building-versus-contents CDI,
     7 distributions (F), 8 income split (I3), 8.2 low-income CDI deep-dive
     (I3a2), 9 bootstrap and Moran's I (H), 10 robustness grid (G) and
     11 floor sensitivity. Each step prints its own report; file writing is
@@ -3037,7 +2195,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     print( "    why two: CER measures extensive erosion (exits retained); "
            "CDI/DII need stable both-year means.")
 
-    # ---- Step 3: assign income terciles (I3; feeds steps 4, 5.2 and 8) ----
+    # ---- Step 3: assign income terciles (I3; feeds steps 4 and 8) ----
     acs_path = _shared_input(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
     income_groups = income_info = income_df = income_groups_t = None
     if not os.path.exists(acs_path):
@@ -3092,120 +2250,6 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     if decomp["intensive_share"] < 0:
         print("      note: intensive < 0 -> coverage-per-policy actually GREW, partly offsetting "
               "the lost policies")
-
-    # ---- Step 5.2: the same decomposition inside each income tercile (H8a) ----
-    # The ALL row below is the decomposition printed above.
-    decomp_tercile = decomp_gap = None
-    if income_groups is None:
-        _skip("5.2", "margin decomposition per income tercile",
-              "no income terciles (ACS file absent)")
-    else:
-        _step("5.2", "Margin decomposition per income tercile  (H8a input)",
-              "does the EXTENSIVE margin carry more of the decline where incomes are low?",
-              "descriptive; H8a lies outside the SQ3 target set")
-        decomp_tercile = decomposition_by_income_group(panel, income_groups, mask_cer)
-        print()
-        print(f"      {'group':<10}{'n_tracts':>10}{'total $B':>12}{'extensive $B':>14}"
-              f"{'ext share':>12}{'int share':>12}{'base $B':>12}"
-              f"{'ext rate':>11}{'cushion':>11}")
-        print(f"      {'-' * 104}")
-        for _, r in decomp_tercile.iterrows():
-            print(f"      {r['group']:<10}{int(r['n_tracts']):>10,}"
-                  f"{r['total_coverage_change'] / b:>+12.2f}"
-                  f"{r['extensive_component'] / b:>+14.2f}"
-                  f"{r['extensive_share']:>+12.1%}{r['intensive_share']:>+12.1%}"
-                  f"{r['baseline_coverage'] / b:>12.2f}"
-                  f"{r['ext_rate']:>+11.4f}{r['cushion_rate']:>+11.4f}")
-        print("      dollar components add up (low+medium+high+unknown = ALL); "
-              "the SHARES are ratios and do not.")
-        print("      ext rate / cushion = the same two components over the group's "
-              "BASELINE coverage (post hoc rate companions);")
-        print("        base $B is that denominator — a sum of positive terms, so it "
-              "cannot approach zero in a resample.")
-        decomp_gap = decomposition_gap_bootstrap(panel, income_groups, mask_cer,
-                                                 N_BOOT, RANDOM_SEED)
-        g = decomp_gap.iloc[0]
-        print()
-        print(f"      H8a headline: extensive_share(low) - extensive_share(high) "
-              f"= {g['point']:+.4f}")
-        print(f"        county-cluster bootstrap 95% CI [{g['ci_lo']:+.4f}, {g['ci_hi']:+.4f}]  "
-              f"(B={int(g['n_boot']):,}, clusters={int(g['eff_clusters']):,}, "
-              f"boot SE {g['boot_se']:.4f})")
-        print( "        positive = the extensive margin carries MORE of the decline in "
-               "low-income tracts (the H8a direction)")
-        print()
-        print("      post hoc rate companions on the SAME county-block draws  "
-              "(post hoc; the preregistered line above stays the H8a statistic):")
-        for _, r in decomp_gap.iloc[1:].iterrows():
-            print(f"        {r['statistic']:<44} = {r['point']:+.4f}  "
-                  f"95% CI [{r['ci_lo']:+.4f}, {r['ci_hi']:+.4f}]  "
-                  f"boot SE {r['boot_se']:.4f}")
-        print(f"        selection: {POST_HOC_SELECTION}")
-
-    # ---- Step 5.3: unit x zone panel and SFHA contrast (H8c) ----
-    _step("5.3", "Adjustment channel by flood zone  (H8c input)",
-          f"same primitives split SFHA vs non-SFHA on {ZONE_COL} (D-zone); "
-          f"cell-level floors mirror the tract pipeline",
-          "descriptive; where the purchase requirement can bind, decline should run "
-          "through deductibles rather than exit")
-    with _quiet():   # hides the per-zone, per-year build log
-        zpanel = _unit_panel_for(con, nfip_path, COVERAGE_SCOPE, tu, VINTAGE_MODE,
-                                 by_zone=True)
-    zmask_cer    = sample_mask(zpanel, PANEL_CER,    MIN_POLICIES)
-    zmask_cdidii = sample_mask(zpanel, PANEL_CDIDII, MIN_POLICIES)
-    zcontrast = zone_contrast(zpanel, zmask_cer, zmask_cdidii)
-    print(f"    zone panel: {len(zpanel):,} unit x zone cells   "
-          f"CER sample {int(zmask_cer.sum()):,}   CDI/DII sample {int(zmask_cdidii.sum()):,}")
-    print(f"    NULL {ZONE_COL} among in-force policies: 0 in {Y0} and {Y1} "
-          f"(hard-asserted in aggregate_year; the run would have stopped otherwise)")
-    print()
-    print(f"      {'zone':<10}{'cells CER':>11}{'cells CDI':>11}" +
-          "".join(f"{k:>14}" for k in INDICATORS))
-    print(f"      {'-' * (32 + 14 * len(INDICATORS))}")
-    for _, r in zcontrast.iterrows():
-        print(f"      {r['zone']:<10}{int(r['n_cells_cer']):>11,}{int(r['n_cells_cdidii']):>11,}" +
-              "".join(f"{r[k]:>+14.4f}" for k in INDICATORS))
-    print("      cell-level floors: a tract split across both zones can clear the tract "
-          "floor while neither cell does.")
-
-    # ---- Step 5.4: zone extensions (E1 matrix, composition, E3 drift) ----
-    # Exploratory (docs/decisions_sq4.md): chosen after the H8c contrast was read.
-    zone_ext = None
-    if income_df is None:
-        _skip("5.4", "zone extensions (E1 / E3)",
-              "no tract income file (ACS analysis file absent)")
-    else:
-        _step("5.4", "Zone extensions: zone x income tercile, composition, "
-                     "premium drift",
-              "EXPLORATORY, motivated by the observed zone contrast — no "
-              "confirmatory weight",
-              f"cell floors: {FLOOR_PIPELINE} (>= {MIN_POLICIES}, primary) and "
-              f"{FLOOR_ONE} (>= {MIN_POLICIES_FLOOR_ONE}, sensitivity); tercile cuts: "
-              f"{TERCILE_BASIS_CANONICAL} (primary) and {TERCILE_BASIS_ZONE_INTERNAL}")
-        zone_ext = zone_extensions(zpanel, unit_cov["income"],
-                                   _canonical_income_cuts(proc_dir))
-        rows_w5 = zone_ext["rows"]
-        print(f"    {len(rows_w5):,} extension rows: " + ", ".join(
-            f"{k} {int(v):,}" for k, v in rows_w5["row_kind"].value_counts().items()))
-        worst = max((d for report in zone_ext["summability"].values()
-                     for d in report.values() if np.isfinite(d)), default=0.0)
-        print(f"    E1 summability: the zone x tercile rows sum back to the zone rows "
-              f"in all {len(zone_ext['summability'])} floor x basis blocks "
-              f"(worst relative deviation {worst:.3e}); a failure would have stopped the run.")
-        for floor_label, n_both in zone_ext["both_zone_n"].items():
-            print(f"    both-zones units ({floor_label} floor): {n_both:,} "
-                  "(units holding a qualifying cell in BOTH zones)")
-        comp = rows_w5[(rows_w5["row_kind"] == "composition")
-                       & (rows_w5["floor"] == FLOOR_PIPELINE)]
-        print()
-        print(f"      {'zone':<10}{'tercile':<10}{'share policies':>16}{'share cells':>14}")
-        print(f"      {'-' * 50}")
-        for _, r in comp.iterrows():
-            print(f"      {r['zone']:<10}{r['tercile']:<10}"
-                  f"{r['share_policies_y0']:>16.4f}{r['share_cells']:>14.4f}")
-        print("      composition uses the CANONICAL cuts: zone-internal terciles "
-              "cannot answer who is IN a zone.")
-        print(f"      E3 drift rows carry the caveat: {E3_CAVEAT}")
 
     # ---- Step 6: contents take-up and building-only CDI ----
     _step("6", "Is the coverage decline (CDI) about building cover, or contents take-up?")
@@ -3346,9 +2390,6 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
         "boot": boot, "eff": eff, "moran": moran,
         "income_tests": income_tests, "income_levels": income_levels,
         "income_groups": income_groups, "lowinc_cdi": lowinc_cdi,
-        "decomp_tercile": decomp_tercile, "decomp_gap": decomp_gap,
-        "zpanel": zpanel, "zmask_cer": zmask_cer, "zmask_cdidii": zmask_cdidii,
-        "zcontrast": zcontrast, "zone_ext": zone_ext,
     }
 
 
@@ -3365,7 +2406,6 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     panel, mask_cer, mask_cdidii = res["panel"], res["mask_cer"], res["mask_cdidii"]
     income_groups = res["income_groups"]
     lowinc_cdi = res["lowinc_cdi"]
-    decomp_tercile, decomp_gap = res["decomp_tercile"], res["decomp_gap"]
 
     ind_out   = os.path.join(proc_dir, f"dyn_indicators_{geo}_{scope}.csv")
     dist_out  = os.path.join(proc_dir, f"dyn_distribution_{geo}_{scope}.csv")
@@ -3378,9 +2418,6 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     lic_tracts_out  = os.path.join(proc_dir, f"dyn_lowinc_cdi_tracts_{scope}.csv")
     lic_summary_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_summary_{scope}.csv")
     lic_bldgcont_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_bldgcont_{scope}.csv")
-    decomp_terc_out = os.path.join(proc_dir, f"dyn_decomposition_tercile_{scope}.csv")
-    zone_contrast_out = os.path.join(proc_dir, f"dyn_zone_contrast_{scope}.csv")
-    zone_panel_out = os.path.join(proc_dir, "dyn_panel_unit_zone.parquet")
     panel_out = os.path.join(proc_dir, core_io.DYN_PANEL_TRACT_FILENAME)
     unit_panel_out = os.path.join(proc_dir, core_io.DYN_PANEL_UNIT_FILENAME)
 
@@ -3408,31 +2445,6 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
         income_tests.to_csv(inc_out, index=False, lineterminator="\n")
     if income_levels is not None:
         income_levels.to_csv(inclvl_out, index=False, lineterminator="\n")
-    # dyn_decomposition_tercile: the step 5.2 per-tercile decomposition (H8a)
-    # with the bootstrapped gap rows appended, distinguished by row_kind.
-    if decomp_tercile is not None:
-        frames = [decomp_tercile] if decomp_gap is None else [decomp_tercile, decomp_gap]
-        pd.concat(frames, ignore_index=True).to_csv(decomp_terc_out, index=False,
-                                                    lineterminator="\n")
-
-    # Step 5.3 zone dimension (H8c). The panel carries the sample flags, so a
-    # downstream reader applies the pipeline's floors instead of re-deriving them.
-    zpanel_save = res["zpanel"].copy()
-    zpanel_save["vintage_mode"] = VINTAGE_MODE
-    zpanel_save["zone_column"] = ZONE_COL
-    zpanel_save["in_cer_sample"] = res["zmask_cer"].to_numpy()
-    zpanel_save["in_cdidii_sample"] = res["zmask_cdidii"].to_numpy()
-    zpanel_save = zpanel_save.rename(columns={PANEL_TRACT_KEY: "unit_id"})
-    zpanel_save.to_parquet(zone_panel_out, index=False)
-    # The H8c zone rows first, then the step 5.4 extension rows. A reader who
-    # wants only the preregistered contrast filters row_kind == "zone" and
-    # floor == "pipeline".
-    zone_frames = [res["zcontrast"]]
-    if res["zone_ext"] is not None:
-        zone_frames.append(res["zone_ext"]["rows"])
-    pd.concat(zone_frames, ignore_index=True).to_csv(zone_contrast_out, index=False,
-                                                     lineterminator="\n")
-
     if lowinc_cdi is not None:   # Step 8.2 low-income CDI deep-dive (frames)
         lowinc_cdi["states"].to_csv(lic_states_out, index=False, lineterminator="\n")
         lowinc_cdi["tracts"].rename(columns={PANEL_TRACT_KEY: "unit_id"}).to_csv(
@@ -3473,9 +2485,6 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
         written.append(inclvl_out)
     if lowinc_cdi is not None:
         written += [lic_states_out, lic_tracts_out, lic_summary_out, lic_bldgcont_out]
-    if decomp_tercile is not None:
-        written.append(decomp_terc_out)
-    written += [zone_contrast_out, zone_panel_out]
     written += [panel_out, unit_panel_out]
     for pth in written:
         print(f"    wrote {os.path.basename(pth)}")

@@ -18,22 +18,21 @@ Run::
         [--allow-dirty] [--force]
 
 Run after 07b, 09 and sq2_hls (Part B); the stage also runs under a pass
-(FIA_PAIR). It refuses a dirty working tree unless --allow-dirty and a
-stale input unless --force. Twelve cells (threshold variable FIAR or
-poverty_rate, three outcomes, bivariate or censoring controls) each run
-five stages: (1) existence, a heteroskedasticity-robust sup-LM test with a
-wild bootstrap on the full admissible grid; (2a) location, tau_hat =
+(FIA_PAIR). It refuses a stale input unless --force. Twelve cells (threshold
+variable FIAR or poverty_rate, three outcomes, bivariate or censoring controls)
+each run five stages: (1) existence, a heteroskedasticity-robust sup-LM test
+with a wild bootstrap on the full admissible grid; (2a) location, tau_hat =
 argmin SSE(gamma); (2b) uncertainty, the HLS (2019) grid-bootstrap set
-(docs/sq2_hls_grid_bootstrap_algorithm.md, the algorithm document), kept
-as a set, with Hansen's heteroskedastic LR set (nonpar=1) in the hansen_lr_set_*
-columns for comparison; (3) fully switching OLS regimes with HC0
-covariance, treating units as independent; (4A) an intersection-union
-test of beta_above > 0 and delta_beta > 0 and (4B) a descriptive level
-shift; (5) a verdict in five exclusive categories. The estimator follows
-Hansen's R code under hansen/, and sq2_validate_hansen.py replicates his
-Section 5. Siblings and tests load
-this file by path (core_io.load_sibling) and patch module globals, so all
-functions share one namespace.
+(docs/sq2_hls_grid_bootstrap_algorithm.md, the algorithm document), kept as a
+set, with Hansen's heteroskedastic LR set (nonpar=1) in the hansen_lr_set_*
+columns for comparison; (3) fully switching OLS regimes with HC0 covariance,
+treating units as independent; (4A) an intersection-union test of beta_above > 0
+and delta_beta > 0 and (4B) a descriptive level shift; (5) a verdict in five
+exclusive categories. The estimator follows Hansen's R code under hansen/, and
+sq2_validate_hansen.py replicates his Section 5. Siblings and tests load this
+file by path (core_io.load_sibling) and patch module globals, so all functions
+share one namespace. On a dirty working tree it warns, and the manifest records
+the commit and the changed files.
 
 Inputs:
 

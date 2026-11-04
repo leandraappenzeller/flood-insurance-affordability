@@ -13,7 +13,6 @@ checks that cluster_mean_ci gives the CR1 standard error and needs two
 counties for one.
 """
 
-import helpers  # noqa: E402
 import ast
 import importlib.util
 import os
@@ -24,6 +23,8 @@ import sys
 import numpy as np
 import pandas as pd
 import pytest
+
+import helpers  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")

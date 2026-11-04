@@ -111,7 +111,7 @@ MIN_POLICIES_PER_TRACT = 10
 # core_io.PAIR_YEARS rather than from the value above. A run that sets the
 # retired variable FIA_UNIVERSE is refused.
 #
-# Nine stages are defined for the primary run only and refuse to start under
+# Ten stages are defined for the primary run only and refuse to start under
 # a pass (core_io.PRIMARY_ONLY_STAGES; PASS-1 in docs/decisions_sq1.md).
 #
 #   Windows:  set FIA_PAIR=2024_2025   ...   set FIA_PAIR=

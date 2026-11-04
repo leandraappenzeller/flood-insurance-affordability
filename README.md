@@ -37,7 +37,7 @@ mainly in five stages: `09_SQ1_national.py` (SQ1), `10_SQ2_threshold.py` and
 
 | Folder | What it holds |
 |---|---|
-| `src/` | The pipeline stages (numbered) and their shared modules. Docstrings follow the numpydoc style (check in section 5). In a stage, the Notes section of the module docstring ends with an `Inputs:` and an `Outputs:` list, one file per line, generated from the stage's declaration and manifests (section 3). |
+| `src/` | The pipeline stages (numbered) and their shared modules. Docstrings follow the numpydoc style. In a stage, the Notes section of the module docstring ends with an `Inputs:` and an `Outputs:` list, one file per line, generated from the stage's declaration and manifests (section 3). |
 | `tests/` | The test suite, `tests/helpers.py` (shared loaders and fixtures), frozen baselines (`tests/baseline/`) and miniature data samples (`tests/fixtures/`). Each test module's header states what it covers, what it pins and whether it needs `data/processed/`. |
 | `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance (`nfip_v2_provenance_pull.py`, `raw_inputs_provenance_fetch.py`), the CPI-U reference fetch (`cpi_u_fetch.py`), the file index behind the stage headers and the data-flow diagram (`io_index.py`), the H2 breadth check cited in Appendix E (`sq2_h2a_breadth.py`) and the stakeholder map, Figure 1 of the thesis (`stakeholder_map.py`). |
 | `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram), `docs/raw_inputs_provenance.md` (the provenance register of the raw inputs) and `docs/evidence/` (dated measurement records cited by the registers). |
@@ -274,19 +274,6 @@ skips with its reason. Outside the project environment (`environment.yml`),
 the two checks that compare the manifests' recorded environment with the
 running one skip as well, and so do the pass-invariance pins, whose digests
 depend on the DuckDB version.
-
-**Docstrings.** `numpydoc lint` checks every docstring against the
-configuration in `pyproject.toml` and prints nothing when all pass. Public
-functions document their parameters and return values; private helpers (a
-name with a leading underscore) carry a summary and notes only. cmd does
-not expand `*.py`, so on Windows the file list comes from Python:
-
-```
-python -c "import glob, subprocess, sys; sys.exit(subprocess.call(['numpydoc', 'lint', *glob.glob('src/*.py'), *glob.glob('scripts/*.py'), *glob.glob('tests/*.py')]))"
-```
-
-numpydoc is not part of `environment.yml`; install it with
-`pip install numpydoc==1.11.0`.
 
 **Tests that run a stage.** Fourteen tests execute a pipeline stage, as a
 subprocess or through its `main()` over the real `data/processed/`; they carry

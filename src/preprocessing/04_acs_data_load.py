@@ -14,11 +14,12 @@ Run::
     python src/preprocessing/04_acs_data_load.py [--allow-dirty] [--force]
         [--tables B25032,B25118] [--allow-missing-states]
 
-Run first in the ACS chain; re-run only to refresh the ACS data. The
-stage refuses a dirty working tree unless --allow-dirty. It declares no
-file input, so --force is accepted for a uniform command line and changes
-nothing. The Census API key is CENSUS_API_KEY in the gitignored config.py;
-the stage passes it to the API client and never prints or writes it.
+Run first in the ACS chain; re-run only to refresh the ACS data. It
+declares no file input, so --force is accepted for a uniform command line
+and changes nothing. The Census API key is CENSUS_API_KEY in the
+gitignored config.py; the stage passes it to the API client and never
+prints or writes it. On a dirty working tree it warns, and the manifest
+records the commit and the changed files.
 
 04b and 09f load this module for the download code, and 06 and 07 for
 the vintage registry (acs_vintage_for, acs_level_is_valid).
@@ -74,11 +75,9 @@ import os
 import sys
 import time
 
-from config import CENSUS_API_KEY, RAW_DATA_DIR
-
-
 # Provenance layer: files, hashes, git, console.
 import core_io
+from config import CENSUS_API_KEY, RAW_DATA_DIR
 
 # YEARS comes from the run context, not from config, so a pass runs on its
 # own pair. With FIA_PAIR unset it equals config.YEARS, values and list

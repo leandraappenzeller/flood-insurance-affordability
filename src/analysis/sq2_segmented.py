@@ -13,9 +13,9 @@ Run::
 
     python src/analysis/sq2_segmented.py [--allow-dirty]
 
-Run after 10_SQ2_threshold.py --mode final. The stage refuses a dirty
-working tree unless --allow-dirty, and the manifest records which. The
-table, manifest and figure go under the run root.
+Run after 10_SQ2_threshold.py --mode final. The table, manifest and
+figure go under the run root. On a dirty working tree it warns, and the
+manifest records the commit and the changed files.
 
 The model is piecewise_regression.Fit (Pilgrim 2021, JOSS; Muggeo 2003,
 iterative algorithm) with one breakpoint psi:

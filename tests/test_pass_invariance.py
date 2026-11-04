@@ -139,18 +139,14 @@ PINS: dict[str, _Pin] = {
         values_sha256="dc6dac9f1e5208beed2fea5dd96afab78a21918a85479dca1dc3908d3e5ade99",
         file_sha256_at_capture="e18857ca185ca29095f5b767576b694b7d87a74428788c46dd81e031d9d95478",
         mtime_at_capture="2026-09-30 10:20:45"),
-    "data/processed/dyn_panel_unit_zone.parquet": _Pin(
-        key=('unit_id', 'zone'), n_rows=82598, n_keys=82598, n_columns=31,
-        columns_sha256="79293a900e8a32e57f6f5144acb940458f6585eeb63fc48a2bc5f9fa61419358",
-        values_sha256="ef7161d00e36cf5acdfd7291f8534da15d29171aa8d67cff2ace7653673b5c7c",
-        file_sha256_at_capture="c185c1e4a39fb8c7e75212b57a59b2651d0d5baf6a2be67e988a52b64fbe9abf",
-        mtime_at_capture="2026-09-30 10:20:45"),
     "output/tables/sq1/primary/04_h1_summary_2024.csv": _Pin(
         key=('research_question',), n_rows=1, n_keys=1, n_columns=20,
         columns_sha256="91bfbd84b1142d74f0717f27f31aea5cb03febbc4e0d6b9b1a67618fc5c655cf",
         values_sha256="659f87a648552033d96ed941fbf5ce7d10f1d5339a2aaedf9f43264d92c6be7b",
         file_sha256_at_capture="31ce98acd088e658ef3afaf1953d9e8450b2e216feffe49a1b5a69503728a263",
-        mtime_at_capture="2026-11-03 14:06:25"),   # re-pinned after the restructure (fc692f2): supplementary_appendix names src/analysis/
+        # re-pinned after the restructure (fc692f2): supplementary_appendix
+        # names src/analysis/
+        mtime_at_capture="2026-11-03 14:06:25"),
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
         key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=105,
         columns_sha256="6d41f167742c1019e289118e1738347f4db2fd7cbdec262bd71a76dd65ae8e01",
@@ -305,14 +301,10 @@ class TestAcs:
 
 class TestIndicators:
 
-    # Neither panel has a fips11 column: dyn_panel_tract has one row per
-    # fips11_2020, and the zone panel is keyed (unit_id, zone).
+    # The panel has no fips11 column: dyn_panel_tract has one row per
+    # fips11_2020.
     def test_the_dynamic_panel_is_unchanged(self):
         _require("data/processed/dyn_panel_tract.parquet", key=("fips11_2020",))
-
-    def test_the_zone_panel_is_unchanged(self):
-        _require("data/processed/dyn_panel_unit_zone.parquet",
-                 key=("unit_id", "zone"))
 
     def test_the_national_income_groups_are_unchanged(self):
         """Check the tercile cut points, on which every income band rests."""

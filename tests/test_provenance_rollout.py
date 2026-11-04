@@ -16,7 +16,6 @@ the tests run git.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import importlib.util
 import json
 import os
@@ -25,6 +24,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+import helpers  # noqa: E402
 
 _TESTS = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_TESTS)
@@ -118,7 +119,8 @@ class TestEveryStageDeclaresTheStandard:
 
         With no declared inputs the guard returns [] either way.
         """
-        src = Path(os.path.join(_REPO, "src", "preprocessing", "04_acs_data_load.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(_REPO, "src", "preprocessing", "04_acs_data_load.py")).read_text(
+            encoding="utf-8")
         assert "core_io.assert_inputs_not_stale(_inputs, _base, force," in src
         assert "_stale: list = []" not in src
         for force in (False, True):

@@ -19,7 +19,6 @@ later by copying an old one.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import glob
 import importlib.util
 import os
@@ -28,6 +27,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+import helpers  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "src")
@@ -656,7 +657,8 @@ class TestStage03AttritionReconciles:
     """
 
     def test_the_reconciliation_assertion_exists_in_the_stage(self):
-        src = Path(os.path.join(SRC, "preprocessing", "03_nfip_filters_applied.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(SRC, "preprocessing", "03_nfip_filters_applied.py")).read_text(
+            encoding="utf-8")
         assert "does not reconcile with the applied filter" in src
         assert "raise AssertionError" in src
 
@@ -746,7 +748,8 @@ class TestSq1RefusesAnInvalidLevelYear:
         assert 'df["fiar_level_valid"]' in src
 
     def test_stage_07_writes_the_flag_that_09_reads(self):
-        src = Path(os.path.join(SRC, "preprocessing", "07_acs_nfip_match.py")).read_text(encoding="utf-8")
+        src = Path(os.path.join(SRC, "preprocessing", "07_acs_nfip_match.py")).read_text(
+            encoding="utf-8")
         assert 'df_matched["fiar_level_valid"]' in src
         assert '"fiar_level_valid": _acs.acs_level_is_valid(year)' in src
 

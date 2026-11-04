@@ -14,9 +14,10 @@ Run::
     python src/analysis/10b_SQ2_robustness.py [--mode smoke|final] [--n-boot N]
         [--allow-dirty] [--force]
 
-Run after 10. The stage refuses a dirty working tree unless --allow-dirty
-and a stale input unless --force. The default draw count is below 10's
-final one, because this is robustness, not the headline.
+Run after 10. The stage refuses a stale input unless --force. The default
+draw count is below 10's final one, because this is robustness, not the
+headline. On a dirty working tree it warns, and the manifest records the
+commit and the changed files.
 
 The primary is each outcome's thesis-primary cell of 10_SQ2_threshold
 (PRIMARY_SPECIFICATION: CER bivariate, CDI and DII with their censoring
@@ -858,6 +859,9 @@ def h2_year_change(
         Seed of the bootstrap.
     mode : str
         "final" or "smoke"; only "final" is valid for inference.
+    df_no_floor : pandas.DataFrame or None, optional
+        The frame of build_analysis_frame(universe=tr.PANEL_ANY_BASELINE);
+        when given, CER is also tested without a baseline floor.
 
     Returns
     -------

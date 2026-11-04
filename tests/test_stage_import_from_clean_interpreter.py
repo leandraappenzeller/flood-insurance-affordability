@@ -18,12 +18,13 @@ The second test needs config and is skipped without a personal config.py.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import os
 import subprocess
 import sys
 
 import pytest
+
+import helpers  # noqa: E402
 
 # Every test here executes a stage module in a subprocess, so all carry the
 # runs_stage marker (pytest.ini), although none calls main().

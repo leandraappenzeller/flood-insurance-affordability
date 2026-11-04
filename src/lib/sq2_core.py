@@ -25,8 +25,6 @@ wrapper here.
 from __future__ import annotations
 
 import math
-import os
-import sys
 from typing import Any
 
 import duckdb
@@ -335,11 +333,6 @@ SUM_COLS: list[str] = [
 # manifest.
 DII_SIGN: float = +1
 
-# Composite panel key separator: "<11-digit tract><SEP><zone>". The tract
-# comes first so county_fips = key[:5] and state_fips = key[:2] still work,
-# which lets the zone panel reuse build_panel and sample_mask.
-ZONE_KEY_SEP: str = "|"
-
 # The panel's tract-unit key column. The name carries the 2020 tract vintage
 # the panel is harmonised to (step B of 10_SQ2_indicators); its values are
 # 07b unit ids. 10_SQ2_indicators and this module read it from here; 11 reads
@@ -522,15 +515,6 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
     The only caller is `rollup_geo`; a stage that needs a different
     grouping asks it for a level instead of building a key itself.
     """
-    if geo_level == "zone":
-        # Only valid on a zone panel (10's _unit_panel_for(by_zone=True)) of
-        # unit x zone cells, so the zone contrast reuses the indicator formulas.
-        return panel["zone"]
-    if geo_level == "zone_tercile":
-        # Zone cells crossed with the income tercile of the cell's tract
-        # (income_group, from 10_SQ2_indicators.zone_tercile_matrix), so the
-        # matrix cells are ratio-of-sums exactly as the zone rows they sum to.
-        return panel["zone"] + ZONE_KEY_SEP + panel["income_group"]
     if geo_level == "tract":
         return panel[PANEL_TRACT_KEY]
     if geo_level == "county":
@@ -539,8 +523,7 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
         return panel["state_fips"]
     if geo_level == "national":
         return pd.Series(["ALL"] * len(panel), index=panel.index)
-    raise ValueError(f"GEO_LEVEL must be tract/county/state/national/zone/"
-                     f"zone_tercile, got {geo_level!r}")
+    raise ValueError(f"GEO_LEVEL must be tract/county/state/national, got {geo_level!r}")
 
 
 def rollup_geo(panel: pd.DataFrame, mask: pd.Series, geo_level: str) -> pd.DataFrame:

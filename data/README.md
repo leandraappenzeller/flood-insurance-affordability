@@ -53,8 +53,7 @@ Intermediates, most read by a later stage (the rest are kept for inspection):
 * the per-tract FIAR files `fiar_tract_<basis>_<year>.parquet` (09) and
   `sq1_benchmark_fiar_tract_2020.parquet` (09f);
 * 10_SQ2_indicators' `dyn_*` files, among them the panels
-  `dyn_panel_tract.parquet`, `dyn_panel_unit.parquet` and
-  `dyn_panel_unit_zone.parquet`;
+  `dyn_panel_tract.parquet` and `dyn_panel_unit.parquet`;
 * 10_SQ2_threshold's per-cell files: panels, LR profiles, regime VIF tables
   and residual diagnostics. The panels and profiles are read by 10e,
   `sq2_segmented.py`, `src/analysis/sq2_h2a_breadth.py` and 13; the VIF tables and

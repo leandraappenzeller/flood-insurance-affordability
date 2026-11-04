@@ -17,9 +17,10 @@ Run::
 
 Run after 03, 04 and 06, on the primary run only: stage_inputs declares
 and hashes the processed files of the primary run, so a run under a pass
-would hash files it did not read. The stage refuses a dirty working tree
-unless --allow-dirty and a stale input unless --force.
-Every input is required, and all are hashed into the manifest.
+would hash files it did not read. The stage refuses a stale input unless
+--force. Every input is required, and all are hashed into the manifest.
+On a dirty working tree it warns, and the manifest records the commit
+and the changed files.
 
 Steps A-C (in-force aggregation, minimum-policies filter) do not depend
 on income and run once per year. Step D, the ACS join, runs once per

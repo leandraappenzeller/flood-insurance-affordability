@@ -14,8 +14,8 @@ module imports them with `import helpers`.
 
 from __future__ import annotations
 
-import importlib.util
 import glob
+import importlib.util
 import json
 import os
 from collections.abc import Iterable
@@ -27,7 +27,23 @@ SRC = os.path.join(REPO_ROOT, "src")
 
 
 def src_file(name: str) -> str:
-    """Return the path of a file under src/<folder>/ by its file name."""
+    """Return the path of a file under src/<folder>/ by its file name.
+
+    Parameters
+    ----------
+    name : str
+        File name, e.g. "09_SQ1_national.py".
+
+    Returns
+    -------
+    str
+        The one matching path.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no file or more than one file has that name.
+    """
     hits = glob.glob(os.path.join(SRC, "*", name))
     if len(hits) != 1:
         raise FileNotFoundError(f"{name}: {len(hits)} matches under {SRC}/*/")
@@ -35,7 +51,13 @@ def src_file(name: str) -> str:
 
 
 def src_files() -> list[str]:
-    """Return every .py file under src/<folder>/, sorted."""
+    """Return every .py file under src/<folder>/, sorted.
+
+    Returns
+    -------
+    list of str
+        The paths.
+    """
     return sorted(glob.glob(os.path.join(SRC, "*", "*.py")))
 
 

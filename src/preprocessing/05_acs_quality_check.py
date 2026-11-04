@@ -12,9 +12,9 @@ Run::
 
     python src/preprocessing/05_acs_quality_check.py [--allow-dirty] [--force]
 
-Run after 04. The stage refuses a dirty working tree unless --allow-dirty
-and a stale input unless --force. Each check runs once per analysis year
-of the run context.
+Run after 04. The stage refuses a stale input unless --force. Each check
+runs once per analysis year of the run context. On a dirty working tree
+it warns, and the manifest records the commit and the changed files.
 
 The first six tables get four general checks: suppression and missing
 values, structural integrity, the empirical distribution (documented,

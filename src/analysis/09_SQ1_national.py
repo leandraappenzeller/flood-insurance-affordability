@@ -18,9 +18,10 @@ Run::
 
 Run after 07, once per income basis. 09b, 09d, 09e and 09f are separate
 stages. The stage is primary-only (core_io.PRIMARY_ONLY_STAGES) and
-refuses a pass before reading anything. It refuses a dirty working tree
-unless --allow-dirty and an input changed since 07 ran unless --force,
-and the manifest records either override.
+refuses a pass before reading anything. It refuses an input changed
+since 07 ran unless --force, and the manifest records the override. On a
+dirty working tree it warns, and the manifest records the commit and the
+changed files.
 
 The stage concludes nothing about robustness (that is 09b's) and never
 writes another basis's data file (asserted). Tables 02, 03 and 07 and the
@@ -121,7 +122,6 @@ import os
 import sys
 import time
 from collections.abc import Sequence
-
 
 import duckdb
 import numpy as np
@@ -228,11 +228,10 @@ FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]
 
 # The second snapshot date of the CBO premium comparison. CBO's data snapshot
 # is 31 August 2016 (Box 3, p. 20); this project's primary snapshot is 31
-# December. The median premium moves within a year: in the tracked 2024 run
-# (table 03) it is $856 on 31 August and $907 on 31 December, so the real
-# difference from CBO's premium is 45.5% at the aligned date and 54.2% at the
-# primary one, a gap of 8.7 percentage points (11.3 nominal) that comes from
-# the date alone. The date changes no sample, ratio or verdict: the FIAR
+# December. The median premium moves within a year, so the difference from
+# CBO's premium depends on the date alone; table 03 reports it at both dates
+# (premium_difference_*_primary_snapshot and *_cbo_aligned). The date
+# changes no sample, ratio or verdict: the FIAR
 # distribution, the band comparison and H1 keep 31 December
 # (docs/preregistration_sq1.md, A8.4).
 CBO_ALIGNED_SNAPSHOT_MONTH_DAY: str = "08-31"

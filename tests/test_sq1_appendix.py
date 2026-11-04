@@ -130,7 +130,6 @@ class TestAppendixMeasure:
     @needs_tracts
     def test_the_national_statistic_is_an_equally_weighted_median(self):
         """Match the equally weighted median, not the policy-weighted one."""
-        app = _load("09d_benchmark_appendix.py", "_app_agg")
         tr = pd.read_parquet(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet"),
                              columns=["FIAR_mean", "n_policies"])
         v = tr["FIAR_mean"].to_numpy(float)

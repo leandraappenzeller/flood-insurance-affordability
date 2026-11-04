@@ -1,5 +1,5 @@
 # Linter configuration, so that `ruff check src scripts tests` and
-# `numpydoc lint src/*.py scripts/*.py tests/*.py` are reproducible.
+# `numpydoc lint src/*/*.py scripts/*.py tests/*.py` are reproducible.
 # pytest reads pytest.ini and pyright reads pyrightconfig.json.
 [tool.ruff]
 line-length = 100

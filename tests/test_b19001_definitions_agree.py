@@ -22,7 +22,6 @@ closes it at B19001_OPEN_TOP_CLOSE and C follows that closure.
 
 from __future__ import annotations
 
-import helpers  # noqa: E402
 import ast
 import importlib.util
 import math
@@ -30,6 +29,8 @@ import os
 import sys
 
 import pytest
+
+import helpers  # noqa: E402
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC = os.path.join(_ROOT, "src")

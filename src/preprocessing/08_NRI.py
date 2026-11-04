@@ -14,10 +14,10 @@ Run::
 
     python src/preprocessing/08_NRI.py [--allow-dirty] [--force]
 
-The stage refuses a dirty working tree unless --allow-dirty, and the
-manifest records the override. --force exists so that every stage takes
-the same options; it has no effect here, because the one input declares
-no upstream file the staleness guard could compare it with.
+--force exists so that every stage takes the same options; it has no
+effect here, because the one input declares no upstream file the
+staleness guard could compare it with. On a dirty working tree it warns,
+and the manifest records the commit and the changed files.
 
 Hurricane (HRCN) is excluded: the NRI models it as a wind hazard, with
 storm surge in CFLD and hurricane rainfall in IFLD, and FEMA notes that

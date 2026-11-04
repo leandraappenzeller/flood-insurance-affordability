@@ -82,14 +82,11 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("output/tables/sq2/primary/threshold_h3_manifest.json", COPY),
     ("data/processed/dyn_income_group_national.csv", COPY),
     ("data/processed/dyn_income_levels_national.csv", COPY),
-    ("data/processed/dyn_decomposition_tercile_national.csv", COPY),
-    ("data/processed/dyn_zone_contrast_national.csv", COPY),
     ("data/processed/dyn_panel_tract.parquet", HASH_SHAPE),
     # The change outcomes run on 07b's tract units; dyn_panel_tract.parquet
     # above is the level input. 07b's manifest records the unit rule's counts
     # (n units, merged, sizes, cross-state).
     ("data/processed/dyn_panel_unit.parquet", HASH_SHAPE),
-    ("data/processed/dyn_panel_unit_zone.parquet", HASH_SHAPE),
     ("output/tables/provenance/tract_units_manifest.json", COPY),
     ("data/processed/fiar_tract_B19013_2023.parquet", HASH_SHAPE),
     ("data/processed/fiar_tract_B19013_2024.parquet", HASH_SHAPE),

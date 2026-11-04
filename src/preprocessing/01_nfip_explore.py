@@ -68,12 +68,10 @@ import os
 import re
 import sys
 
-from config import NFIP_PATH
-
-
 # Provenance layer: files, hashes, git, console.
 import core_io
 import nfip_universes
+from config import NFIP_PATH
 from nfip_universes import MOBILE_HOME_FLOOR_CODE
 
 # YEARS comes from the run context, not from config, so a pass runs on its

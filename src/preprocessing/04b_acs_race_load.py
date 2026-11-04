@@ -73,10 +73,8 @@ import sys
 import time
 from typing import Any
 
-from config import CENSUS_API_KEY, PROCESSED_DATA_DIR, RAW_DATA_DIR
-
-
 import core_io
+from config import CENSUS_API_KEY, PROCESSED_DATA_DIR, RAW_DATA_DIR
 
 # YEARS comes from the run context. main() refuses a pass, so whenever the
 # stage runs it equals config.YEARS, values and list type (core_io.PAIR_YEARS).

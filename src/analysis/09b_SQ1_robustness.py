@@ -18,8 +18,9 @@ Run::
 Run after 09 on the same basis. The stage refuses a basis mismatch,
 checked against every fiar_tract file's income_basis and the primary
 manifest. It is primary-only (core_io.PRIMARY_ONLY_STAGES) and refuses a
-pass. It refuses a dirty working tree unless --allow-dirty and a stale
-producer input unless --force.
+pass. It refuses a stale producer input unless --force. On a dirty
+working tree it warns, and the manifest records the commit and the
+changed files.
 
 The stage never redefines H1, the FIAR formulas (sq1_core) or the
 weighted-quantile algorithm (core_stats); never writes a fiar_tract file
@@ -128,7 +129,6 @@ import json
 import os
 import sys
 import time
-
 
 import duckdb
 import numpy as np

@@ -13,8 +13,9 @@ Run::
 
     python src/preprocessing/02_nfip_quality_check.py [--allow-dirty] [--force]
 
-Run after 00. The stage refuses a dirty working tree unless --allow-dirty
-and an extract older than its raw file unless --force.
+Run after 00. The stage refuses an extract older than its raw file unless
+--force. On a dirty working tree it warns, and the manifest records the
+commit and the changed files.
 
 The pre-filtered extract (one row per policy record) reflects two
 structural filters only: occupancyType in (1, 11) without the
@@ -56,13 +57,11 @@ import argparse
 import os
 import sys
 
-from config import NFIP_PATH, PROCESSED_DATA_DIR
-
-
 import core_io
 
 # The NFIP schema layer: the one deductible code -> USD table.
 import nfip_universes
+from config import NFIP_PATH, PROCESSED_DATA_DIR
 
 # YEARS comes from the run context, so a pass runs on its own pair. With
 # FIA_PAIR unset it equals config.YEARS.
