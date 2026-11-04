@@ -114,8 +114,6 @@ SE_TYPE: str = "classical OLS"
 N_BINS: int = 20
 FIGURE_REL = os.path.join("output", "figures", "sq2", "sq2r_segmented_vs_hansen.png")
 X_LABEL = GL.label("FIAR_axis")
-#: Width of one of the three panels at the text width, for the title wrap.
-PANEL_WIDTH_IN: float = 1.8
 
 CSV_NAME = "sq2_segmented_breakpoints.csv"
 MANIFEST_NAME = "sq2_segmented_manifest.json"
@@ -420,14 +418,17 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
                        label="segmented breakpoint")
         ax.axvline(100 * row["hansen_tau_hat"], color="black", ls="--", lw=1.3, zorder=3,
                    label=f"{GL.TAU_HAT} of the threshold model")
-        # Non-convergence goes under the panel title, where it covers no data.
-        ax.set_title(GL.wrap(GL.title(outcome) + ("" if row["converged"]
-                                                  else " (segmented regression did not "
-                                                       "converge)"),
-                             PANEL_WIDTH_IN, GL.STYLE_PANEL), fontsize=GL.STYLE_PANEL)
-        ax.set_xlabel(X_LABEL)
+        # The margin's name in one line, as in Figures 11 and 12, and
+        # non-convergence in a second line, where it covers no data; the
+        # longer wrapped title ran off the figure at the text width.
+        ax.set_title(GL.title(outcome).rsplit(" (", 1)[0]
+                     + ("" if row["converged"] else "\n(did not converge)"),
+                     fontsize=GL.STYLE_PANEL)
+        ax.set_xlabel(X_LABEL, fontsize=GL.STYLE_AXIS_LABEL)
         if ax is axes[0]:
-            ax.set_ylabel(f"change {GL.period(y0, y1)} ({GL.UNIT[outcome]})")
+            ax.set_ylabel(f"change {GL.period(y0, y1)} ({GL.UNIT[outcome]})",
+                          fontsize=GL.STYLE_AXIS_LABEL)
+        ax.tick_params(labelsize=GL.STYLE_TICK)
         ax.grid(True, alpha=0.22, zorder=0)
         for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
             entries.setdefault(lab, h)
@@ -438,7 +439,9 @@ def make_figure(figure_data: dict[str, dict[str, Any]], path: str) -> None:
                      frameon=False)
     print("  caption note: specifications without controls; segmented regression "
           "(piecewise-regression, Muggeo's algorithm), continuous breakpoint, classical "
-          f"OLS; descriptive only. {GL.sign_note(OUTCOMES)}")
+          "OLS; descriptive only. A panel marked \"did not converge\" shows no segmented "
+          "fit: the iterative breakpoint estimate did not converge. "
+          f"{GL.sign_note(OUTCOMES)}")
     fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=GL.PRINT_DPI)

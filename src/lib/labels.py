@@ -497,16 +497,18 @@ def text_height(text: str, height_in: float, fontsize: float = 8.0) -> float:
 # The point sizes of figure text, by role; 13_figures sets them as its
 # rcParams defaults. A size that a single figure tunes for its own layout
 # stays a literal at that site.
-STYLE_TITLE: float = 13.0        # the figure headline, every figure
-STYLE_PANEL: float = 10.0        # a panel's own title inside a multi-panel figure
-STYLE_AXIS_LABEL: float = 10.0
-STYLE_TICK: float = 9.0
-STYLE_LEGEND: float = 9.0
-STYLE_ANNOT: float = 8.0
+STYLE_TITLE: float = 12.0        # the figure headline, every figure
+STYLE_PANEL: float = 9.0         # a panel's own title inside a multi-panel figure
+STYLE_AXIS_LABEL: float = 9.0
+STYLE_TICK: float = 8.0
+STYLE_LEGEND: float = 8.0
+STYLE_ANNOT: float = 7.0
 
 # The text width of the thesis (16 cm). Every figure is drawn at this width,
 # so the sizes above are the sizes in print: a figure drawn wider and then
-# set to the text width shrinks its text and lines with it (2026-11-02).
+# set to the text width shrinks its text and lines with it (2026-11-02). The
+# sizes are one point below the first text-width set, which read too large
+# in print (author, 2026-11-04).
 PRINT_WIDTH_IN: float = 16.0 / 2.54
 PRINT_DPI: int = 300
 

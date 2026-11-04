@@ -407,8 +407,9 @@ are left as they are on purpose:
   own manifests.
 - Figures are drawn at the text width of the thesis, 16 cm
   (`labels.print_size`; 300 dpi, the tract maps 600), so the `STYLE_*` sizes are
-  the text sizes in print. The stakeholder map (Figure 1) is the exception: its
-  boxes are laid out on a 13-inch canvas.
+  the text sizes in print. The stakeholder map (Figure 1) lays its boxes out in
+  centimetres on a canvas of the text width, so its point sizes are printed
+  sizes too.
 - `src/lib/labels.py` is the single source of labels: every axis label, legend
   entry, title, footnote, verdict sentence and `*_label` column reads its
   wording from it; a stage never types a label of its own.

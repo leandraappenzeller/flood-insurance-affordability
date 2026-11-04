@@ -915,8 +915,10 @@ def draw_benchmark_timeline(inputs: dict, out_path: str) -> None:
     fig, ax = plt.subplots(figsize=GL.print_size(10, 4.6))
     ax.axvline(bm, color="#666666", lw=1.0, ls="--", zorder=1)
     ax.plot([bm], [y[0]], marker="D", ms=8, color=bench_col, zorder=4)
+    # A white ground keeps the dashed benchmark line from running through the label.
     ax.annotate(f"{bm:.2f}%", (bm, y[0]), textcoords="offset points", xytext=(0, 10),
-                ha="center", fontsize=GL.STYLE_ANNOT, color=bench_col, fontweight="bold")
+                ha="center", fontsize=GL.STYLE_ANNOT, color=bench_col, fontweight="bold",
+                bbox={"boxstyle": "square,pad=0.15", "fc": "white", "ec": "none"}, zorder=5)
     for yi, r in zip(y[1:], rows, strict=True):
         e, lo, hi = (100 * float(r[c]) for c in ("estimate", "ci_low", "ci_high"))
         _assert_drawn("fiar_benchmark_2016_2020_2024", "difference (pp)", e - bm,
@@ -1129,6 +1131,8 @@ def _draw_h2_bars(tot: pd.DataFrame, panels: tuple, title: str, note: str,
         ax.set_xticks(x)
         ax.set_xticklabels([str(y) for y in tot["year"]], fontsize=GL.STYLE_TICK)
         ax.set_ylim(0, 1.12 * v.max())
+        if v.max() >= 1000:         # thousands separator, as on the bar labels
+            ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda t, _: f"{t:,.0f}"))
         ax.set_ylabel(ylabel, fontsize=GL.STYLE_AXIS_LABEL)
         ax.tick_params(labelsize=GL.STYLE_TICK)
         ax.grid(axis="y", alpha=0.3, zorder=0)
@@ -1523,9 +1527,8 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
 
         bins = raw_bins(x, y, county.to_numpy())
         ax.errorbar(bins["x_mean"], bins["y_mean"], yerr=RAW_Z95 * bins["se"].fillna(0.0),
-                    fmt="o", ms=5, lw=1.2, capsize=2.5, color=RAW_BIN_COLOR, zorder=4,
-                    label=f"mean of {RAW_N_BINS} quantile bins, "
-                          f"{GL.ci('mean_county_cluster')}")
+                    fmt="o", ms=4, lw=1.0, capsize=2.0, color=RAW_BIN_COLOR, zorder=4,
+                    label=BIN_MEANS_LABEL)
         x_lo, x_hi = np.percentile(x, [1, 99])
         grid_lo, grid_hi = np.linspace(x_lo, tau, 100), np.linspace(tau, x_hi, 100)
         ax.plot(grid_lo, line_lo(grid_lo), color=MARGIN_COLORS[o], lw=2.4, zorder=5,
@@ -1535,9 +1538,10 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=3,
                    label=f"{GL.TAU_HAT} (point estimate)")
         ax.axhline(0.0, color="0.45", lw=0.9, zorder=2)
-        # tau_hat at the dashed line; the slopes are in Table 10 of the thesis
-        ax.text(tau, 0.985, f" {GL.TAU_HAT} = {tau:.2f} {GL.PCT}",
-                transform=ax.get_xaxis_transform(), ha="left", va="top",
+        # tau_hat at the foot of the dashed line, where the panels leave room;
+        # the slopes are in Table 10 of the thesis
+        ax.text(tau, 0.03, f" {GL.TAU_HAT} = {tau:.2f} {GL.PCT}",
+                transform=ax.get_xaxis_transform(), ha="left", va="bottom",
                 fontsize=GL.STYLE_ANNOT, zorder=7,
                 bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
 
@@ -1551,9 +1555,8 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         ax.set_xlabel(GL.label("FIAR_axis"))
         if ax is axes[0]:
             ax.set_ylabel(f"change {per} ({GL.PCT})")
-        ax.set_title(GL.wrap(GL.cap(GL.label(o, False)), TRIPTYCH_PANEL_IN, GL.STYLE_PANEL)
-                     + f"\n({GL.label('spec_' + SQ2T_PRIMARY_SPEC[o])})",
-                     fontsize=GL.STYLE_PANEL)
+        # the specification of each panel is in the caption
+        ax.set_title(margin_title(o), fontsize=GL.STYLE_PANEL)
         ax.grid(True, alpha=0.24, zorder=0)
 
     handles, labels = axes[0].get_legend_handles_labels()
@@ -1566,7 +1569,8 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
         f"Dots: means of {RAW_N_BINS} {GL.abbr('FIAR')}-quantile bins of every tract unit; "
         f"in the controlled cells, each unit's outcome is set to the mean control "
         f"contribution, the level at which the lines are drawn, so dots and lines show the "
-        f"relationship with the censoring shares held constant.",
+        f"relationship with the censoring shares held constant; whiskers: "
+        f"{GL.ci('mean_county_cluster')} (CR1).",
         GL.sign_note(list(_SQ2T_OUTCOMES)),
     ])
     _caption_note(note)
@@ -1574,8 +1578,11 @@ def draw_regime_fits_primary(inputs: dict, out_path: str) -> None:
     fit_handle, handler_map = _raw_lowess_legend()      # the three margin colours
     handles = [fit_handle if lab == SQ2T_FIT_LABEL else hd
                for hd, lab in zip(handles, labels, strict=True)]
+    # one legend row at the text width: the short name of the fitted lines
+    labels = ["fitted regimes" if lab == SQ2T_FIT_LABEL else lab for lab in labels]
     leg = fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
-                     ncol=1, fontsize=GL.STYLE_LEGEND, frameon=False, handler_map=handler_map)
+                     ncol=len(handles), fontsize=GL.STYLE_LEGEND, frameon=False,
+                     handler_map=handler_map)
     fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     _save(fig, out_path, tight=False)
 
@@ -1814,6 +1821,9 @@ RAW_VARIABLES: dict[str, str] = {"FIAR": "FIAR_axis", "poverty": "poverty"}
 TRIPTYCH_SIZE: tuple[float, float] = (GL.PRINT_WIDTH_IN, 3.4)
 TRIPTYCH_PANEL_IN: float = 1.8
 RAW_N_BINS: int = 20
+#: Legend entry of the binned means in the two thesis triptychs (Figures 11
+#: and 12); the caption gives the bins and the interval's construction.
+BIN_MEANS_LABEL: str = "bin means with 95 % CI"
 RAW_LOWESS_FRAC: float = 0.3
 RAW_Z95: float = 1.96
 #: The LOWESS line takes the outcome's margin colour (MARGIN_COLORS, as in the
@@ -1821,6 +1831,22 @@ RAW_Z95: float = 1.96
 RAW_BIN_COLOR: str = "#333333"
 #: The band of sq2_raw_by_*: the outer hull of the bivariate cell's HLS set.
 RAW_SET_LABEL: str = "outer bounds of the 95 % confidence set"
+
+
+def margin_title(outcome: str) -> str:
+    """Return a margin's name for a one-line panel title, without its abbreviation.
+
+    Parameters
+    ----------
+    outcome : str
+        The outcome column, e.g. "CER".
+
+    Returns
+    -------
+    str
+        Its label without the trailing "(CER)", capitalised.
+    """
+    return GL.cap(GL.label(outcome, False).rsplit(" (", 1)[0])
 
 
 def _raw_lowess_legend() -> "tuple[tuple, dict]":
@@ -2148,12 +2174,10 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
         bins = raw_bins(x, y, county)
         whisk = bins["se"].notna()
         ax.errorbar(bins.loc[whisk, "x_mean"], bins.loc[whisk, "y_mean"],
-                    yerr=RAW_Z95 * bins.loc[whisk, "se"], fmt="o", ms=5, lw=1.2,
-                    capsize=2.5, color=RAW_BIN_COLOR, zorder=4,
-                    label=f"mean of {RAW_N_BINS} quantile bins, "
-                          f"{GL.ci('mean_county_cluster')}")
+                    yerr=RAW_Z95 * bins.loc[whisk, "se"], fmt="o", ms=4, lw=1.0,
+                    capsize=2.0, color=RAW_BIN_COLOR, zorder=4, label=BIN_MEANS_LABEL)
         if (~whisk).any():
-            ax.plot(bins.loc[~whisk, "x_mean"], bins.loc[~whisk, "y_mean"], "o", ms=5,
+            ax.plot(bins.loc[~whisk, "x_mean"], bins.loc[~whisk, "y_mean"], "o", ms=4,
                     color=RAW_BIN_COLOR, zorder=4)
         x_lo, x_hi = np.percentile(x, [1, 99])
         core = (x >= x_lo) & (x <= x_hi)
@@ -2173,8 +2197,7 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
         ax.set_xlabel(GL.label(key))
         if ax is axes[0]:
             ax.set_ylabel(f"change {per} ({GL.PCT})")
-        ax.set_title(GL.wrap(GL.cap(GL.label(o, False)), TRIPTYCH_PANEL_IN, GL.STYLE_PANEL),
-                     fontsize=GL.STYLE_PANEL)
+        ax.set_title(margin_title(o), fontsize=GL.STYLE_PANEL)
         ax.grid(True, alpha=0.24, zorder=0)
         drawn[o] = {"bins": bins, "n": len(x), "xlim": xlim, "ylim": ylim}
 
@@ -2197,7 +2220,8 @@ def draw_raw_relationship_zoom(inputs: dict, out_path: str, *, variable: str) ->
     _caption_note(note)
     _caption_note(f"NFIP change indicators against {xname}, {per}")
     leg = fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
-                     ncol=1, fontsize=GL.STYLE_LEGEND, frameon=False, handler_map=handler_map)
+                     ncol=len(handles), fontsize=GL.STYLE_LEGEND, frameon=False,
+                     handler_map=handler_map)
     fig.tight_layout(rect=(0, GL.bottom_legend_space(fig, leg), 1, 1))
     _save(fig, out_path, tight=False)
     return drawn

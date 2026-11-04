@@ -6380,3 +6380,65 @@ thread another, three times. 07b's aggregation connection now runs on one
 thread, so the sums follow the file order on every machine. No result
 table moved between the two versions; the change is reproducibility, not
 substance.
+
+## FIG-PRINT-2 (2026-11-04): figure revisions after the author's read of the draft
+
+The author's comments on Figures 1-12 of the draft, after the Batch A run,
+and the rulings of 2026-11-04. Addendum to FIG-PRINT. No change touches a
+computation; the re-run must leave every tracked result table unchanged.
+
+1. Text sizes. The STYLE_* sizes of FIG-PRINT read too large in print
+   (Figure 4: one to two points). Ruling: every role one point smaller,
+   title 12, panel 9, axis label 9, tick 8, legend 8, annotation 7 pt
+   (before 13, 10, 10, 9, 9, 8).
+2. Tract maps (Figures 4-6; 11b draw_class_map, which 11c also uses). The
+   three maps printed at different sizes: each PNG was cropped to a tight
+   bounding box around map and legend, and the legends differ in size. Each
+   map now takes its frame from the state outlines (0.5 % margin) at the text
+   width, with a legend band of fixed height (0.85 in) below and no tight
+   cropping; the three PNGs are 3779 x 2868 px each.
+3. Long-run figures (Figures 2 and 3; stage 15). Every period title has two
+   lines ("Part 1 / 1968-2012", "Part 2 / 2012-2021", "Part 3 / 2021-", the
+   last the author's choice), the pre-1978 note too, all at the annotation
+   size; fit_period_titles is gone. The event labels take the annotation
+   size and sit 2 pt left of their line; Figure 2's x-axis starts a year
+   earlier (1966-07-01), so the NFIA 1968 label clears the y-axis. In
+   Figure 3 the labels hang from 97 % of the y-axis, and labels longer than
+   18 characters take two lines, so none crosses the premium line. Both
+   figures put their ticks on 31 December, the date of every plotted
+   snapshot, and say so on the x-axis ("Year-end (31 December)"). Figure 2
+   had its ticks on 1 January, so a year-end point stood at the tick of the
+   following year (31 December 2024 at the tick 2025).
+4. Figures 11 and 12 (13_figures: sq2_raw_zoom_by_fiar,
+   sq2t_regime_fits_primary). Author: no longer clear at a glance. Ruling:
+   the three panels stay side by side, slimmed down. One-line panel titles
+   (the margin's name; Figure 12's specification line is left to the
+   caption note, which names each panel's specification), smaller bin
+   markers, a one-row legend with short entries ("bin means with 95 % CI",
+   "fitted regimes"). The interval's construction moved from the legend to
+   the caption notes; Figure 12's note gained it. In Figure 12 the tau-hat
+   label sits at the foot of its line.
+5. Figure 1 (src/figures/stakeholder_map.py). Drawn at 13 in and set at the
+   text width, the map printed its box titles at about 4 pt (author: labels
+   and legend larger). Ruling: the canvas is the text width, one layout unit
+   one centimetre (16 x 12.2 cm; before 16 x 10.3 cm in print), so its sizes
+   are printed sizes: box titles 7.5 pt, subtitles and lane titles 6.5 pt,
+   edge labels 7 pt (STYLE_ANNOT), legend 8 pt (STYLE_LEGEND); the PNG at
+   PRINT_DPI. The nodes and edges tables carry the new layout: more line
+   breaks in the box and label texts (wording unchanged), the boxes of both
+   lanes stacked, the legend top right, the arrow delivery -> owners
+   straight. The clearances of tests/test_stakeholder_map.py hold in printed
+   points. This ends the exception in FIG-PRINT.
+6. Figure 7: the CBO value label has a white ground, so the dashed benchmark
+   line no longer runs through it. Figure 10: thousands separators on the
+   deductible axis, as on its bar labels.
+7. The segmented-regression figure (sq2_segmented, sq2r_segmented_vs_hansen)
+   drew its ticks and axis labels at matplotlib's 10 pt, and the wrapped
+   title of a panel that did not converge ran off the figure. Ticks and axis
+   labels now take the STYLE_* sizes; each panel title is the margin's name
+   in one line, with "(did not converge)" as a second line, which the
+   caption note explains.
+
+Re-run: src/figures/stakeholder_map.py; 15 --offline --api-all-years; 11;
+11b; 11c; sq2_segmented; 13; and for the 2024_2025 pass 11, sq2_segmented
+and 13. 11 draws its two figures with the new sizes; its code is unchanged.

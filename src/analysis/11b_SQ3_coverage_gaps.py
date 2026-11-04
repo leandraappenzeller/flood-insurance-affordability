@@ -259,6 +259,11 @@ NO_DATA_HATCH: str = "////"
 HATCH_COLOR: str = "#bdbdbd"
 STATE_LINE_COLOR: str = "#4d4d4d"
 MAP_DPI: int = 600                 # tract maps at text width: fine coastal tracts stay legible
+#: Height of the legend band below every tract map (inches): a title and up to
+#: three rows of entries at STYLE_LEGEND.
+MAP_LEGEND_BAND_IN: float = 0.85
+#: Margin around the state outlines, as a share of their width.
+MAP_FRAME_PAD: float = 0.005
 
 SUMMARY_COLUMNS: tuple[str, ...] = ("version", "metric", "value")
 
@@ -857,7 +862,19 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
         polys += rings
         faces += [fill[k]] * len(rings)
     hatch = NO_DATA_HATCH if outside_hatched else None
-    fig, ax = plt.subplots(figsize=GL.print_size(12.5, 8.0))
+    # One fixed layout for every map: the frame is the extent of the state
+    # outlines, the figure is the text width, and the legend has a band of
+    # fixed height below the map. A legend's width therefore never changes
+    # the size of the map, and the three maps of the thesis print alike.
+    pts = np.vstack(states)
+    x0, y0 = pts.min(axis=0)
+    x1, y1 = pts.max(axis=0)
+    pad = MAP_FRAME_PAD * (x1 - x0)
+    x0, x1, y0, y1 = x0 - pad, x1 + pad, y0 - pad, y1 + pad
+    map_h = GL.PRINT_WIDTH_IN * (y1 - y0) / (x1 - x0)
+    fig_h = map_h + MAP_LEGEND_BAND_IN
+    fig = plt.figure(figsize=(GL.PRINT_WIDTH_IN, fig_h))
+    ax = fig.add_axes((0.0, MAP_LEGEND_BAND_IN / fig_h, 1.0, map_h / fig_h))
     # an edge in the fill colour closes the white seams between neighbours
     ax.add_collection(PolyCollection(polys, facecolors=faces, edgecolors=faces,
                                      linewidths=0.15))
@@ -865,7 +882,8 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
                                      linewidths=0.0, hatch=hatch))
     for ring in states:
         ax.plot(ring[:, 0], ring[:, 1], color=STATE_LINE_COLOR, lw=0.35, zorder=3)
-    ax.autoscale_view()
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
     ax.set_aspect("equal")
     ax.axis("off")
     handles = [mpatches.Patch(facecolor=c, edgecolor="#9e9e9e", lw=0.4, label=lab)
@@ -876,12 +894,11 @@ def draw_class_map(geometry: tuple[list, list], classes: dict[str, int],
     handles.append(mpatches.Patch(facecolor=NO_DATA_COLOR, edgecolor=HATCH_COLOR, lw=0.4,
                                   hatch=hatch, label=outside))
     # below the map: at the text width a legend inside covers the Southwest
-    ax.legend(handles=handles, title=legend_title, loc="upper center",
-              bbox_to_anchor=(0.5, 0.0), ncol=3, frameon=False,
-              fontsize=GL.STYLE_LEGEND, title_fontsize=GL.STYLE_LEGEND)
-    fig.tight_layout()
+    fig.legend(handles=handles, title=legend_title, loc="upper center",
+               bbox_to_anchor=(0.5, MAP_LEGEND_BAND_IN / fig_h), ncol=3, frameon=False,
+               fontsize=GL.STYLE_LEGEND, title_fontsize=GL.STYLE_LEGEND)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig.savefig(path, dpi=MAP_DPI, bbox_inches="tight")
+    fig.savefig(path, dpi=MAP_DPI)
     plt.close(fig)
 
 

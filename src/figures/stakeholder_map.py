@@ -14,9 +14,10 @@ Run::
 
 stakeholder_map_nodes.csv has one row per box and one per lane (fill
 "lane", a dotted frame whose members name it in `lane`). x, y are the
-centre and w, h the size in layout units (CANVAS_W x CANVAS_H); "|" breaks
-a line. stakeholder_map_edges.csv has one row per arrow. `route` is the
-polyline "x y; x y; ...", from the source's border to the target's (the
+centre and w, h the size in layout units (CANVAS_W x CANVAS_H), one unit
+being one centimetre in print; "|" breaks a line, in a lane title too.
+stakeholder_map_edges.csv has one row per arrow. `route` is the polyline
+"x y; x y; ...", from the source's border to the target's (the
 arrowhead); `label_x`, `label_y`, `label_ha` place the label, in which "|"
 breaks a line too; `note` glosses an edge. The leading "#" lines are the
 caption footnote.
@@ -71,8 +72,12 @@ MANIFEST_PATH = os.path.join(BASE_DIR, "output", "tables", "provenance",
                              "stakeholder_map_manifest.json")
 
 # The canvas in layout units (the nodes file's x, y, w, h) and its size on paper.
-CANVAS_W, CANVAS_H = 16.4, 10.55
-INCH_PER_UNIT = 13.0 / 16.4
+# One unit is one centimetre: the canvas is drawn at the text width, so it
+# prints at 100 % and every point size below is the size in print. Drawn at
+# 13 in and set to the text width, the earlier map printed its box titles at
+# about 4 pt (author, 2026-11-04: labels and legend larger).
+CANVAS_W, CANVAS_H = 16.0, 12.2
+INCH_PER_UNIT = GL.PRINT_WIDTH_IN / CANVAS_W
 # The figure has no title: the thesis caption carries it in the text's own type.
 PT_PER_UNIT = 72.0 * INCH_PER_UNIT
 
@@ -88,9 +93,14 @@ GREY = "#999999"
 # Text sizes (points): edge labels and the legend take their role's size in
 # labels; box titles, subtitles and lane titles have no role there and stay
 # literal.
-SIZE_TITLE, SIZE_SUB, SIZE_LANE = 8.5, 6.8, 7.5
+SIZE_TITLE, SIZE_SUB, SIZE_LANE = 7.5, 6.5, 6.5
 SIZE_EDGE, SIZE_LEGEND = GL.STYLE_ANNOT, GL.STYLE_LEGEND
-PAD_X_PT, PAD_Y_PT, GAP_PT = 7.0, 5.0, 3.0      # text to box border; title to subtitle
+PAD_X_PT, PAD_Y_PT, GAP_PT = 5.0, 3.5, 1.5      # text to box border; title to subtitle
+# Line widths (points) and the arrowhead size, in print.
+LW_BOX, LW_LANE, LW_EDGE, LW_HANDLE, ARROW_SCALE = 0.6, 0.6, 0.9, 1.2, 7.0
+# The legend's upper right corner, as a fraction of the canvas: top right,
+# above Congress and Treasury.
+LEGEND_ANCHOR = (0.99, 0.99)
 
 
 def _read_csv(path: str) -> pd.DataFrame:
@@ -256,16 +266,16 @@ def draw(nodes: pd.DataFrame, edges: pd.DataFrame):
         x0, y0 = n["x"] - n["w"] / 2, n["y"] - n["h"] / 2
         if n["fill"] == "lane":
             ax.add_patch(Rectangle((x0, y0), n["w"], n["h"], fc="none", ec=GREY,
-                                   lw=0.8, ls=":"))
+                                   lw=LW_LANE, ls=":"))
             rec["lane_titles"][n["id"]] = ax.text(
-                x0 + 0.12, y0 + n["h"] - 0.1, n["title"], ha="left", va="top",
+                x0 + 0.12, y0 + n["h"] - 0.1, _lines(n["title"]), ha="left", va="top",
                 fontsize=SIZE_LANE, color="#666666", style="italic")
             continue
         hist = bool(n["historical"])
         ax.add_patch(FancyBboxPatch((x0, y0), n["w"], n["h"],
                                     boxstyle="round,pad=0,rounding_size=0.05",
                                     fc=FILL[n["fill"]], ec=GREY if hist else "#444444",
-                                    lw=1.0, ls="--" if hist else "-"))
+                                    lw=LW_BOX, ls="--" if hist else "-"))
         title, sub = _node_texts(ax, n)
         rec["needed"][n["id"]] = _place_node_texts(fig, n, title, sub)
 
@@ -275,29 +285,30 @@ def draw(nodes: pd.DataFrame, edges: pd.DataFrame):
         ls = "--" if e["historical"] else "-"
         alpha = 0.55 if e["historical"] else 1.0
         for p, q in zip(pts[:-2], pts[1:-1], strict=True):
-            ax.plot([p[0], q[0]], [p[1], q[1]], color=colour, lw=1.3, ls=ls, alpha=alpha,
-                    solid_capstyle="butt")
-        ax.add_patch(FancyArrowPatch(pts[-2], pts[-1], arrowstyle="-|>", mutation_scale=10,
-                                     color=colour, lw=1.3, ls=ls, shrinkA=0, shrinkB=0,
-                                     alpha=alpha))
+            ax.plot([p[0], q[0]], [p[1], q[1]], color=colour, lw=LW_EDGE, ls=ls,
+                    alpha=alpha, solid_capstyle="butt")
+        ax.add_patch(FancyArrowPatch(pts[-2], pts[-1], arrowstyle="-|>",
+                                     mutation_scale=ARROW_SCALE, color=colour, lw=LW_EDGE,
+                                     ls=ls, shrinkA=0, shrinkB=0, alpha=alpha))
         if e["label"]:
             rec["labels"][i] = ax.text(e["label_x"], e["label_y"], _lines(e["label"]),
                                        ha=e["label_ha"] or "center", va="center",
                                        fontsize=SIZE_EDGE, color=colour)
 
-    handles = [Line2D([0], [0], color=KIND_COLOUR[k], lw=1.6, label=KIND_LEGEND[k])
+    handles = [Line2D([0], [0], color=KIND_COLOUR[k], lw=LW_HANDLE, label=KIND_LEGEND[k])
                for k in ("rules", "money", "risk", "information")]
-    handles.append(Line2D([0], [0], color=GREY, lw=1.0, ls="--",
+    handles.append(Line2D([0], [0], color=GREY, lw=LW_BOX, ls="--",
                           label="historical (dashed box)"))
-    rec["legend"] = ax.legend(handles=handles, loc="lower left",
-                              bbox_to_anchor=(0.01, 0.005), fontsize=SIZE_LEGEND, ncol=2,
+    rec["legend"] = ax.legend(handles=handles, loc="upper right",
+                              bbox_to_anchor=LEGEND_ANCHOR, fontsize=SIZE_LEGEND, ncol=2,
                               frameon=False, title="Relationship",
-                              title_fontsize=SIZE_LEGEND)
+                              title_fontsize=SIZE_LEGEND, borderaxespad=0.0,
+                              borderpad=0.2)
     return fig, rec
 
 
 def save(fig, out_dir: str) -> list[str]:
-    """Save the figure as PNG (150 dpi) and PDF, with no date in either.
+    """Save the figure as PNG (GL.PRINT_DPI) and PDF, with no date in either.
 
     Parameters
     ----------
@@ -314,7 +325,7 @@ def save(fig, out_dir: str) -> list[str]:
     os.makedirs(out_dir, exist_ok=True)
     png = os.path.join(out_dir, FIG_STEM + ".png")
     pdf = os.path.join(out_dir, FIG_STEM + ".pdf")
-    fig.savefig(png, dpi=150, metadata={"Software": None})
+    fig.savefig(png, dpi=GL.PRINT_DPI, metadata={"Software": None})
     fig.savefig(pdf, metadata={"Creator": None, "Producer": None, "CreationDate": None})
     return [png, pdf]
 
@@ -536,7 +547,7 @@ def fitted_sizes(rec, nodes) -> dict[str, tuple[float, float]]:
     -------
     dict
         Node id mapped to (w, h): the text plus padding, rounded up to
-        0.05. The boxes of the delivery lane (one per era) share the
+        0.05. The boxes of a lane, stacked in one column, share the
         widest one's width.
     """
     def up(v):
@@ -544,10 +555,9 @@ def fitted_sizes(rec, nodes) -> dict[str, tuple[float, float]]:
     size = {i: (up(w), up(h)) for i, (w, h) in rec["needed"].items()}
     for lane in {n for n in nodes["lane"] if n}:
         members = [i for i in size if nodes.loc[i, "lane"] == lane]
-        if lane == "delivery":
-            wmax = max(size[i][0] for i in members)
-            for i in members:
-                size[i] = (wmax, size[i][1])
+        wmax = max(size[i][0] for i in members)
+        for i in members:
+            size[i] = (wmax, size[i][1])
     return size
 
 

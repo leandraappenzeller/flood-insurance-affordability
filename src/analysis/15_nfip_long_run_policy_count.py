@@ -1306,6 +1306,9 @@ def gate_verdicts(bridge: pd.DataFrame) -> dict[int, bool | None]:
 #: sit at the policies figure's shares of the axis (LONG_RUN_LABEL_Y).
 SFH_PREMIUM_XLIM: tuple[str, str] = ("2009-07-01", "2026-07-01")
 SFH_PREMIUM_Y_MAX: float = 1200.0
+#: The premium figure's event labels hang from this share of the y-axis, all
+#: at one height: the premium line stays below them until 2022.
+SFH_PREMIUM_LABEL_TOP: float = 0.97
 # Short enough for the axis at the text width; the caption names the universe.
 SFH_PREMIUM_YLABEL: str = f"Median premium (USD {SFH_PREMIUM_REAL_YEAR})"
 SFH_PREMIUM_NOTE: str = (
@@ -1340,30 +1343,33 @@ def write_sfh_premium_figure(tbl: pd.DataFrame, events: pd.DataFrame, path: str)
     return write_long_run_figure(
         obs, events, path, note=SFH_PREMIUM_NOTE, xlim=SFH_PREMIUM_XLIM, no_data_note=None,
         tick_years=None, year_end_step=2, column=SFH_PREMIUM_REAL_COLUMN, scale=1.0,
-        y_max=SFH_PREMIUM_Y_MAX,
-        label_y=tuple(v / LONG_RUN_Y_MAX * SFH_PREMIUM_Y_MAX for v in LONG_RUN_LABEL_Y),
-        ylabel=SFH_PREMIUM_YLABEL)
+        y_max=SFH_PREMIUM_Y_MAX, label_y=(SFH_PREMIUM_LABEL_TOP * SFH_PREMIUM_Y_MAX,),
+        label_va="top", label_wrap=EVENT_LABEL_WRAP, ylabel=SFH_PREMIUM_YLABEL)
 
 
 # --- policies in force 1978-2025 (chapter 2 background) ---------------------
 #: The three narrative periods of the chapter: (title, start, end).
 LONG_RUN_PERIODS: tuple[tuple[str, str, str], ...] = (
-    ("Part 1: 1968-2012", "1968-01-01", "2012-07-06"),
-    ("Part 2: 2012-2021", "2012-07-06", "2021-10-01"),
-    ("Part 3: 2021-present", "2021-10-01", "2026-01-01"))
+    ("Part 1\n1968\u20132012", "1968-01-01", "2012-07-06"),
+    ("Part 2\n2012\u20132021", "2012-07-06", "2021-10-01"),
+    ("Part 3\n2021\u2013", "2021-10-01", "2026-01-01"))
 #: Height of the header strip that holds the period titles, as a share of the
 #: figure, directly on top of the plot.
 LONG_RUN_HEADER_FRAC: float = 0.08
-#: The x-limits: half a year of margin either side.
-LONG_RUN_XLIM: tuple[str, str] = ("1967-07-01", "2026-07-01")
+#: The x-limits: room left of the NFIA 1968 line for its label, which sits
+#: beside the line, and half a year after the last year-end.
+LONG_RUN_XLIM: tuple[str, str] = ("1966-07-01", "2026-07-01")
 #: The policies figure's y-axis top (millions) and the two heights its event
 #: labels alternate between; the SFH premium figure keeps the same shares.
 LONG_RUN_Y_MAX: float = 6.5
 LONG_RUN_LABEL_Y: tuple[float, float] = (0.12, 1.55)
+#: In the premium figure, an event label longer than this many characters is
+#: set in two lines, so that it ends above the premium line.
+EVENT_LABEL_WRAP: int = 18
 #: The last year drawn from FEMA's published counts; the stage's series follows.
 LONG_RUN_FEMA_LAST_YEAR: int = 2008
 #: The header note over the no-data span.
-LONG_RUN_NO_DATA_NOTE: str = "no published annual series before 1978"
+LONG_RUN_NO_DATA_NOTE: str = "no published annual\nseries before 1978"
 LONG_RUN_SOURCE_FEMA: str = "FEMA"
 LONG_RUN_SOURCE_OWN: str = "OpenFEMA reconstruction"
 LONG_RUN_NOTE: str = (
@@ -1440,14 +1446,38 @@ def long_run_table(fema: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("year", ignore_index=True)
 
 
-def draw_reform_events(ax, events: pd.DataFrame, label_y: tuple[float, float],
-                       xlim: tuple[str, str]) -> None:
+def wrap_event_label(label: str, width: int | None) -> str:
+    """Return a label longer than `width` in two lines, split at its middle space.
+
+    Parameters
+    ----------
+    label : str
+        The short label of an event.
+    width : int or None
+        Longest label kept in one line; None keeps every label in one line.
+
+    Returns
+    -------
+    str
+        The label, with a line break at the space nearest its middle when it
+        is too long and has a space.
+    """
+    if width is None or len(label) <= width or " " not in label:
+        return label
+    mid = len(label) / 2
+    cut = min((k for k, c in enumerate(label) if c == " "), key=lambda k: abs(k - mid))
+    return label[:cut] + "\n" + label[cut + 1:]
+
+
+def draw_reform_events(ax, events: pd.DataFrame, label_y: tuple[float, ...],
+                       xlim: tuple[str, str], *, va: str = "bottom",
+                       wrap: int | None = None) -> None:
     """Draw the reform lines of the long-run layout for both figures.
 
     Each event inside `xlim` gets a thin vertical line, the period
     boundaries (BW-12, Risk Rating 2.0) a heavier one. Each short label is
-    rotated and right-aligned against its line, alternating between the
-    two heights of `label_y` in date order.
+    rotated and right-aligned against its line, cycling through the heights
+    of `label_y` in date order.
 
     Parameters
     ----------
@@ -1456,27 +1486,37 @@ def draw_reform_events(ax, events: pd.DataFrame, label_y: tuple[float, float],
     events : pandas.DataFrame
         Output of `read_reform_events`.
     label_y : tuple of float
-        The two label heights in data units.
+        The label heights in data units, used in turn; one height puts every
+        label at the same place.
     xlim : tuple of str
         The x-limits as ISO dates.
+    va : str, default "bottom"
+        "bottom" starts each label at its height, "top" hangs it from there.
+    wrap : int or None, default None
+        Set labels longer than this many characters in two lines.
     """
+    import matplotlib.transforms as mtransforms
     x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
     inside = [e for _, e in events.iterrows() if x_lo <= event_date(e["date"]) <= x_hi]
+    # 2 pt between a label and its line
+    shift = mtransforms.offset_copy(ax.transData, fig=ax.figure, x=-2, units="points")
     for i, e in enumerate(inside):
         d = event_date(e["date"])
         boundary = bool(e["period_boundary"])
         ax.axvline(d, color="#444444" if boundary else "#666666",
                    lw=1.3 if boundary else 0.7, zorder=2)
-        ax.text(d, label_y[i % 2], f"{e['short_label']} ", rotation=90, ha="right",
-                va="bottom", fontsize=7.0, color="#333333", zorder=5)
+        ax.text(d, label_y[i % len(label_y)], wrap_event_label(e["short_label"], wrap),
+                rotation=90, ha="right", va=va, fontsize=GL.STYLE_ANNOT, color="#333333",
+                zorder=5, transform=shift)
 
 
 def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame,
                   column: str = "policies_in_force", scale: float = 1e6,
                   y_max: float = LONG_RUN_Y_MAX,
-                  label_y: tuple[float, float] = LONG_RUN_LABEL_Y,
+                  label_y: tuple[float, ...] = LONG_RUN_LABEL_Y,
                   ylabel: str = "Policies in force (millions)",
-                  xlim: tuple[str, str] = LONG_RUN_XLIM, shade_no_data: bool = True) -> None:
+                  xlim: tuple[str, str] = LONG_RUN_XLIM, shade_no_data: bool = True, *,
+                  label_va: str = "bottom", label_wrap: int | None = None) -> None:
     """Draw the plot of the long-run figure.
 
     The plot shows one line of the series at each year-end, the reform
@@ -1501,13 +1541,17 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame,
     y_max : float, default LONG_RUN_Y_MAX
         Top of the y-axis.
     label_y : tuple of float, default LONG_RUN_LABEL_Y
-        The two event-label heights in data units.
+        The event-label heights in data units, used in turn.
     ylabel : str, default "Policies in force (millions)"
         The y-axis label.
     xlim : tuple of str, default LONG_RUN_XLIM
         The x-limits as ISO dates.
     shade_no_data : bool, default True
         Whether to shade the no-data span.
+    label_va : str, default "bottom"
+        Vertical alignment of the event labels at those heights.
+    label_wrap : int or None, default None
+        Event labels longer than this many characters take two lines.
     """
     x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
     x = [pd.Timestamp(int(y), 12, 31) for y in table["year"]]
@@ -1516,28 +1560,30 @@ def draw_long_run(ax, table: pd.DataFrame, events: pd.DataFrame,
                    lw=0)
     ax.plot(x, table[column].astype(float) / scale, "-", color="#1f4e79",
             lw=1.8, marker="o", ms=3, zorder=3, gid=column)
-    draw_reform_events(ax, events, label_y, xlim)
+    draw_reform_events(ax, events, label_y, xlim, va=label_va, wrap=label_wrap)
     # Half a year of margin: the 2025 marker clears the right spine, NFIA 1968
     # the left one.
     ax.set_xlim(x_lo, x_hi)
     ax.set_ylim(0, y_max)
     ax.set_ylabel(ylabel, fontsize=GL.STYLE_AXIS_LABEL)
+    # Each point is a 31 December snapshot and each tick sits on one, so the
+    # point of a year stands at that year's tick.
+    ax.set_xlabel("Year-end (31 December)", fontsize=GL.STYLE_AXIS_LABEL)
     ax.tick_params(labelsize=GL.STYLE_TICK)
     ax.grid(axis="y", alpha=0.3)
     ax.grid(axis="x", visible=False)
 
 
-def draw_period_header(fig, ax, table: pd.DataFrame,
-                       xlim: tuple[str, str] = LONG_RUN_XLIM,
-                       no_data_note: str | None = LONG_RUN_NO_DATA_NOTE) -> list[tuple]:
+def draw_period_header(fig, ax, xlim: tuple[str, str] = LONG_RUN_XLIM,
+                       no_data_note: str | None = LONG_RUN_NO_DATA_NOTE) -> None:
     """Draw the header strip with the period titles above the plot.
 
     The strip is a thin axes of LONG_RUN_HEADER_FRAC of the figure's height
     on top of `ax`, sharing its x-axis, without gap, ticks or spines. It
-    holds one light grey box per period with the title centred in one line
-    at GL.STYLE_ANNOT; the outer boxes run to the x-limits. Inside the
-    Part 1 box, above the grey no-data span, the pre-1978 note sits
-    left-aligned at 7 pt.
+    holds one light grey box per period with its two-line title centred at
+    GL.STYLE_ANNOT, the same in every box; the outer boxes run to the
+    x-limits. Inside the Part 1 box, above the grey no-data span, the
+    pre-1978 note sits left-aligned at the same size.
 
     Parameters
     ----------
@@ -1545,18 +1591,10 @@ def draw_period_header(fig, ax, table: pd.DataFrame,
         The figure.
     ax : matplotlib.axes.Axes
         The plot, already laid out.
-    table : pandas.DataFrame
-        The plotted table; its first year-end bounds the note.
     xlim : tuple of str, default LONG_RUN_XLIM
         The plot's x-limits as ISO dates.
     no_data_note : str or None, default LONG_RUN_NO_DATA_NOTE
         The note; None draws none, for a figure without a no-data span.
-
-    Returns
-    -------
-    list of tuple
-        One (text, x0, x1, fallback text, fallback size) per label, x in
-        date numbers, for `fit_period_titles`.
     """
     import matplotlib.dates as mdates
     import matplotlib.transforms as mtransforms
@@ -1566,7 +1604,6 @@ def draw_period_header(fig, ax, table: pd.DataFrame,
     hax.set_ylim(0, 1)
     hax.set_axis_off()
     x_lo, x_hi = (pd.Timestamp(d) for d in xlim)
-    out = []
     for k, (title, start, end) in enumerate(LONG_RUN_PERIODS):
         last = k == len(LONG_RUN_PERIODS) - 1
         # The outer boxes run to the x-limits, so the strip spans the plot's
@@ -1575,40 +1612,15 @@ def draw_period_header(fig, ax, table: pd.DataFrame,
         x1 = mdates.date2num(x_hi if last else pd.Timestamp(end))
         hax.add_patch(Rectangle((x0, 0), x1 - x0, 1, facecolor="#e8e8e8",
                                 edgecolor="#333333", lw=0.8, clip_on=False))
-        text = hax.text(x0 + (x1 - x0) / 2, 0.5, title.replace(": ", "  "), ha="center",
-                        va="center", fontsize=GL.STYLE_ANNOT, color="#333333")
-        out.append((text, x0, x1, title.replace(": ", "\n"), 7.0))
+        hax.text(x0 + (x1 - x0) / 2, 0.5, title, ha="center", va="center",
+                 fontsize=GL.STYLE_ANNOT, color="#333333", linespacing=1.1)
     if no_data_note is None:
-        return out
+        return
     # the pre-1978 note, left-aligned 3 pt inside the box, over the no-data span
     x0 = mdates.date2num(x_lo)
-    x1 = mdates.date2num(pd.Timestamp(int(table["year"].min()), 12, 31))
     pad = mtransforms.ScaledTranslation(3 / 72, 0, fig.dpi_scale_trans)
-    note = hax.text(x0, 0.5, no_data_note, ha="left", va="center", fontsize=7.0,
-                    color="#555555", transform=hax.transData + pad)
-    out.append((note, x0, x1, no_data_note.replace(" series", "\nseries"), 7.0))
-    return out
-
-
-def fit_period_titles(header: list[tuple]) -> None:
-    """Switch header labels that do not fit their span to the two-line form.
-
-    A label falls back when its one-line width, measured on the drawn
-    figure after layout, exceeds its span less a 3 pt pad on either side.
-
-    Parameters
-    ----------
-    header : list of tuple
-        Output of `draw_period_header`.
-    """
-    for text, x0, x1, fallback, fallback_size in header:
-        fig = text.figure
-        r = fig.canvas.get_renderer()
-        hax = text.axes
-        box = abs(hax.transData.transform((x1, 0))[0] - hax.transData.transform((x0, 0))[0])
-        if text.get_window_extent(renderer=r).width > box - 2 * 3 * fig.dpi / 72:
-            text.set_text(fallback)
-            text.set_fontsize(fallback_size)
+    hax.text(x0, 0.5, no_data_note, ha="left", va="center", fontsize=GL.STYLE_ANNOT,
+             color="#555555", transform=hax.transData + pad, linespacing=1.1)
 
 
 def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
@@ -1639,7 +1651,8 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
     no_data_note : str or None, default LONG_RUN_NO_DATA_NOTE
         Header note over the grey no-data span; None draws neither.
     tick_years : int or None, default 5
-        X-tick step in years; None puts the ticks on the plotted year-ends.
+        X-tick step in years, on the year-ends of the multiples of the step;
+        None puts the ticks on the plotted year-ends.
     year_end_step : int, default 1
         With tick_years None, label every year_end_step-th year-end, from the
         first.
@@ -1667,14 +1680,16 @@ def write_long_run_figure(table: pd.DataFrame, events: pd.DataFrame, path: str,
         ax.set_xticks([pd.Timestamp(int(y), 12, 31)
                        for y in table["year"].iloc[::year_end_step]])
     else:
-        ax.xaxis.set_major_locator(mdates.YearLocator(tick_years))
+        # every tick_years-th year-end, so the ticks are the points' own dates
+        lo, hi = (pd.Timestamp(d).year for d in xlim)
+        ax.set_xticks([pd.Timestamp(y, 12, 31) for y in range(lo, hi + 1)
+                       if y % tick_years == 0 and pd.Timestamp(y, 12, 31) <= pd.Timestamp(xlim[1])])
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     print("  caption note: " + " ".join(note.split()))
     # Lay out the plot first, leaving the strip's height free at the top; then
     # place the strip on the plot's top spine.
     fig.tight_layout(rect=(0, 0, 1, 1 - LONG_RUN_HEADER_FRAC))
-    fit_period_titles(draw_period_header(fig, ax, table, xlim=xlim,
-                                         no_data_note=no_data_note))
+    draw_period_header(fig, ax, xlim=xlim, no_data_note=no_data_note)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fig.savefig(path, dpi=GL.PRINT_DPI)
     plt.close(fig)
