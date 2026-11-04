@@ -1799,7 +1799,12 @@ _COLUMN_NAMES: tuple[LedgerEntry, ...] = (
             "moved to one DuckDB thread (DUCKDB-THREADS), and input tables carry the renamed "
             "columns")),
 )
-LEDGER: tuple[LedgerEntry, ...] = _COLUMN_NAMES
+RETIRED = RETIRED + _retire(
+    _COLUMN_NAMES,
+    on="2026-11-04",
+    reason="spent: the baseline was re-frozen from the Batch A run (author environment)",
+)
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
