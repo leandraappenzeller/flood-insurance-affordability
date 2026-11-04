@@ -449,10 +449,6 @@ drawn by hand and has no file here.
 | Figure G1 | `sq2/sq2_raw_by_poverty.png` | 13 |
 | Figure G2 | `sq3/sq3_misclassification.png` | 11 |
 
-13 also draws `sq1/tract_corr_income_vs_fiar_choi.png` and
-`sq1/tract_corr_income_vs_fiar_choi_by_contents.png` (`FIAR_mean` against
-income); they are not figures of the thesis.
-
 ## 10. AI assistance
 
 The code, its tests and this documentation were written with Claude

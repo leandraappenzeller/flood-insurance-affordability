@@ -106,8 +106,6 @@ output/figures/data/nfip_sample_flow.png
 output/figures/sq1/fiar_benchmark_<year>_<year>_<year>.png
 output/figures/sq1/fiar_benchmark_<year>_vs_<year>.png
 output/figures/sq1/h1_fiar_policies_by_band.png
-output/figures/sq1/tract_corr_income_vs_fiar_choi.png
-output/figures/sq1/tract_corr_income_vs_fiar_choi_by_contents.png
 output/figures/sq2/h2_per_policy_coverage_deductible_<year>_<year>.png
 output/figures/sq2/h2_policies_and_coverage_<year>_<year>.png
 output/figures/sq2/sq2_raw_by_fiar.png
@@ -156,7 +154,6 @@ import numpy as np
 import pandas as pd
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.lines import Line2D
-from scipy import stats
 
 import core_geo
 import core_io
@@ -354,11 +351,6 @@ class Figure:
 def _cols(inp: Input, *columns: str) -> Input:
     """Return a copy of an input that declares the given columns."""
     return replace(inp, columns=tuple(columns))
-
-
-def _per_year(key: str, inp: Input) -> dict[str, Input]:
-    """Return one input per year of YEARS, with {year} filled in its path."""
-    return {f"{key}_{y}": replace(inp, path=inp.path.format(year=y)) for y in YEARS}
 
 
 # #####################################################################
@@ -787,132 +779,6 @@ def draw_nfip_sample_flow(inputs: dict, out_path: str) -> None:
 # #####################################################################
 # 8  SQ1 FIGURES (group sq1): the static affordability burden
 # #####################################################################
-
-#: The source line of the two FIAR_mean-against-income figures, printed
-#: with their caption note.
-_CHOI_SOURCE_NOTE: str = ("One dot is one Census tract; income is the ACS 5-year "
-                          "median household income (table B19013).")
-
-
-def draw_income_vs_fiar(inputs: dict, out_path: str, *, fiar_col: str, color: str,
-                        legend_size: float, ylabel: str, title: str) -> None:
-    """Draw tract median income against FIAR, one panel per year.
-
-    Each panel shows an OLS line with Pearson r and p.
-
-    Parameters
-    ----------
-    inputs : dict
-        Absolute path of each declared input ("fiar_<year>" per year).
-    out_path : str
-        PNG to write.
-    fiar_col : str
-        FIAR column to plot.
-    color : str
-        Scatter colour.
-    legend_size : float
-        Legend font size.
-    ylabel : str
-        Y-axis label.
-    title : str
-        Figure title, printed as a caption note.
-    """
-    fig, axes = plt.subplots(1, len(YEARS), figsize=GL.print_size(6 * len(YEARS), 6), sharey=True)
-    if len(YEARS) == 1:
-        axes = [axes]
-
-    for ax, year in zip(axes, YEARS, strict=False):
-        fiar = pd.read_parquet(inputs[f"fiar_{year}"],
-                               columns=["fips11", "median_hh_income", fiar_col])
-        fiar = fiar.dropna(subset=["median_hh_income", fiar_col])
-        fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar[fiar_col] > 0)]
-        x = fiar["median_hh_income"].to_numpy(dtype=float) / 1_000
-        y = fiar[fiar_col].to_numpy(dtype=float) * 100
-
-        r, p = stats.pearsonr(x, y)
-        ax.scatter(x, y, alpha=0.06, s=3, rasterized=True, color=color)
-        m, b = np.polyfit(x, y, 1)
-        x_range = np.linspace(x.min(), x.max(), 200)
-        p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-        ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5,
-                label=f"OLS  r = {r:.2f}, {p_label}")
-
-        ax.set_xlabel(f"{GL.label('income', False)} ({GL.USD_THOUSAND})")
-        ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts")
-        ax.legend(loc="upper right", fontsize=legend_size)
-        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
-        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
-
-    axes[0].set_ylabel(ylabel)
-    _caption_note(title)
-    _caption_note(_CHOI_SOURCE_NOTE)
-    fig.tight_layout()
-    _save(fig, out_path)
-
-
-def draw_income_vs_fiar_by_contents(inputs: dict, out_path: str, *, fiar_col: str,
-                                    ylabel: str, title: str) -> None:
-    """Draw income against FIAR, split by contents coverage.
-
-    As `draw_income_vs_fiar`, with building-only tracts and tracts with any
-    contents coverage drawn apart, each with its own OLS line.
-
-    Parameters
-    ----------
-    inputs : dict
-        Absolute path of each declared input ("fiar_<year>" per year).
-    out_path : str
-        PNG to write.
-    fiar_col : str
-        FIAR column to plot.
-    ylabel : str
-        Y-axis label.
-    title : str
-        Figure title, printed as a caption note.
-    """
-    palette = {
-        "has_contents": (f"{GL.label('contents', False)} > 0", "#e07b39", 0.05),
-        "no_contents":  (f"{GL.label('contents', False)} = 0", "steelblue", 0.45),
-    }
-    fig, axes = plt.subplots(1, len(YEARS), figsize=GL.print_size(7 * len(YEARS), 6), sharey=True)
-    if len(YEARS) == 1:
-        axes = [axes]
-
-    for ax, year in zip(axes, YEARS, strict=False):
-        fiar = pd.read_parquet(inputs[f"fiar_{year}"],
-                               columns=["fips11", "median_hh_income", fiar_col,
-                                        "share_with_contents"])
-        fiar = fiar.dropna(subset=["median_hh_income", fiar_col, "share_with_contents"])
-        fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar[fiar_col] > 0)]
-        subsets = {"has_contents": fiar[fiar["share_with_contents"] > 0],
-                   "no_contents":  fiar[fiar["share_with_contents"] == 0]}
-
-        for key, (label, color, alpha) in palette.items():
-            sub = subsets[key]
-            if len(sub) < 2:
-                continue
-            x = sub["median_hh_income"].to_numpy(dtype=float) / 1_000
-            y = sub[fiar_col].to_numpy(dtype=float) * 100
-            r, p = stats.pearsonr(x, y)
-            p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-            ax.scatter(x, y, alpha=alpha, s=3, rasterized=True, color=color)
-            m, b = np.polyfit(x, y, 1)
-            x_range = np.linspace(x.min(), x.max(), 200)
-            ax.plot(x_range, m * x_range + b, color=color, linewidth=1.8,
-                    label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
-
-        ax.set_xlabel(f"{GL.label('income', False)} ({GL.USD_THOUSAND})")
-        ax.set_title(f"NFIP/ACS {year}  —  n = {len(fiar):,} tracts")
-        ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
-        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
-        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
-
-    axes[0].set_ylabel(ylabel)
-    _caption_note(title)
-    _caption_note(_CHOI_SOURCE_NOTE)
-    fig.tight_layout()
-    _save(fig, out_path)
-
 
 #: The FIAR bands of h1_fiar_policies_by_band, in % of household income: bands
 #: H1_BAND_WIDTH_PCT wide from 0 up to H1_BAND_TOP_PCT, everything above in one
@@ -2451,22 +2317,6 @@ FIGURES: tuple[Figure, ...] = (
             "bench_2024": _cols(_BENCH, "benchmark_id", "benchmark_value"),
             "attrition": _ATTR_2020},
            draw_benchmark_2020_vs_2024),
-    # FIAR_mean against income; not figures of the thesis.
-    Figure("tract_corr_income_vs_fiar_choi", "sq1",
-           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean")),
-           functools.partial(draw_income_vs_fiar, fiar_col="FIAR_mean", color="darkorange",
-                             legend_size=9,
-                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
-                             title=f"Tract-level correlation: {GL.label('income', False)} "
-                                   f"vs the {GL.label('FIAR', False)}, mean premium")),
-    Figure("tract_corr_income_vs_fiar_choi_by_contents", "sq1",
-           _per_year("fiar", _cols(_FIAR, "fips11", "median_hh_income", "FIAR_mean",
-                                   "share_with_contents")),
-           functools.partial(draw_income_vs_fiar_by_contents, fiar_col="FIAR_mean",
-                             ylabel=f"{GL.label('FIAR_axis')}, {GL.label('premium_mean', False)}",
-                             title=f"Tract-level correlation: {GL.label('income', False)} "
-                                   f"vs the {GL.label('FIAR', False)} (mean premium), by "
-                                   f"contents cover")),
 
     # ---------------- sq2 --------------------------------------------------
     # Section 4.2: H2 context, universe totals and per-policy margins at three year-ends.
