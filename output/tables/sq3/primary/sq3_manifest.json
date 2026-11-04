@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T14:04:44+00:00",
-  "runtime_seconds": 73.41,
+  "executed_utc": "2026-11-04T15:04:43+00:00",
+  "runtime_seconds": 78.064,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,17 +19,15 @@
     }
   },
   "git": {
-    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
+    "commit": "1f7ed766d7b4c7e493f300da6d4bdf2293d25e32",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      " M output/tables/sq2/primary/sq2_indicators_manifest.json"
-    ],
+    "working_tree_dirty": false,
+    "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 1,
+    "artefacts_modified": 0,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 1 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
     {
@@ -1026,7 +1024,7 @@
       "state_fixed_effects": true,
       "family": "fractional logit (Papke-Wooldridge)",
       "sample": "observed",
-      "registration": "thesis H7; preregistered as H9 in docs/preregistration_sq4.md; estimated by author decision 2026-10-09"
+      "registration": "preregistered in docs/preregistration_sq4.md under an earlier number (see README); estimated by author decision 2026-10-09"
     },
     {
       "hypothesis": "H7b",
@@ -1045,7 +1043,7 @@
       "state_fixed_effects": true,
       "family": "OLS",
       "sample": "observed_crs",
-      "registration": "thesis H7; preregistered as H9 in docs/preregistration_sq4.md; estimated by author decision 2026-10-09"
+      "registration": "preregistered in docs/preregistration_sq4.md under an earlier number (see README); estimated by author decision 2026-10-09"
     },
     {
       "hypothesis": "H7b-5",
@@ -1064,7 +1062,7 @@
       "state_fixed_effects": true,
       "family": "OLS",
       "sample": "observed_crs5",
-      "registration": "thesis H7; preregistered as H9 in docs/preregistration_sq4.md; estimated by author decision 2026-10-09"
+      "registration": "preregistered in docs/preregistration_sq4.md under an earlier number (see README); estimated by author decision 2026-10-09"
     },
     {
       "hypothesis": "H5a",
@@ -1458,7 +1456,7 @@
     "fixed_effects": "state_fips",
     "h4a_d": "B1 + State FE, the recorded specification (D1; preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
     "h5a_d_h6a_d": "B1 + State FE; an author choice, not preregistered",
-    "h7": "B1 + State FE as for H4a-d; an author choice, since the preregistration (D-SPEC H9) names no controls",
+    "h7": "B1 + State FE as for H4a-d; an author choice, since the preregistration (D-SPEC) names no controls",
     "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize without it); an author choice, not preregistered"
   },
   "h7_crs": {

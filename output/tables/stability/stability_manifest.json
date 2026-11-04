@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T14:18:03+00:00",
-  "runtime_seconds": 775.615,
+  "executed_utc": "2026-11-04T15:19:05+00:00",
+  "runtime_seconds": 859.799,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,15 +19,15 @@
     }
   },
   "git": {
-    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
+    "commit": "1f7ed766d7b4c7e493f300da6d4bdf2293d25e32",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
-      " M output/tables/sq3/primary/sq3_group_means_majority.csv",
-      " M output/tables/sq3/primary/sq3_group_means_manifest.json",
-      " M output/tables/sq3/primary/sq3_group_means_terciles.csv",
-      " M output/tables/sq3/primary/sq3_manifest.json"
+      " M output/tables/sq3/primary/sq3_coefficients.csv",
+      " M output/tables/sq3/primary/sq3_diagnostics.csv",
+      " M output/tables/sq3/primary/sq3_manifest.json",
+      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
+      " M output/tables/sq3/primary/sq3_verdicts.csv"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
@@ -121,11 +121,11 @@
     },
     {
       "path": "output/tables/sq3/primary/sq3_coefficients.csv",
-      "sha256": "29efc59cb66cfb7de1eea8eb22526509adb9e64713b18444243c9664f2e33e1f"
+      "sha256": "e522719c5c1df3abaf2dfec63d85d8927e29d06544d5cc8c1f2678359a4a14f2"
     },
     {
       "path": "output/tables/sq3/primary/sq3_verdicts.csv",
-      "sha256": "661de1636b6f880bdcbf6cbfc638e145426e67723af3ef3a43a9f5050f6af618"
+      "sha256": "4a9d5330c67ecbf1840ba7dd1c310ab382cc1f1a808099173287d58af02c66cc"
     }
   ],
   "provenance": {
@@ -269,16 +269,16 @@
       },
       {
         "path": "output/tables/sq3/primary/sq3_coefficients.csv",
-        "sha256": "29efc59cb66cfb7de1eea8eb22526509adb9e64713b18444243c9664f2e33e1f",
-        "size_bytes": 63426,
-        "modified_utc": "2026-11-04T14:04:40+00:00",
+        "sha256": "e522719c5c1df3abaf2dfec63d85d8927e29d06544d5cc8c1f2678359a4a14f2",
+        "size_bytes": 64446,
+        "modified_utc": "2026-11-04T15:04:39+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq3/primary/sq3_verdicts.csv",
-        "sha256": "661de1636b6f880bdcbf6cbfc638e145426e67723af3ef3a43a9f5050f6af618",
-        "size_bytes": 9482,
-        "modified_utc": "2026-11-04T14:04:41+00:00",
+        "sha256": "4a9d5330c67ecbf1840ba7dd1c310ab382cc1f1a808099173287d58af02c66cc",
+        "size_bytes": 9542,
+        "modified_utc": "2026-11-04T15:04:39+00:00",
         "status": "read"
       }
     ],
@@ -1085,9 +1085,9 @@
     }
   ],
   "output_sha256": {
-    "output/tables/stability/stability_estimates.csv": "f3400104b1d8b756ab1221c91d19fd9a1c74acf03b5e0bc6549f07f7398b82f9",
-    "output/tables/stability/stability_summary.csv": "4445c001da3a9654033c7da3f365d5ebf1547622f9b53cfdf2f7343169dd21be",
-    "output/figures/stability/stability_forest.png": "e7989d28dbb5cb27275b8dbb2f89747750e274de9891918cd4ccf0c440b69f74"
+    "output/tables/stability/stability_estimates.csv": "2bf5a331aadb6330874e0b4fd1395fe931343c7034f5a79ea86934ce5985d9a0",
+    "output/tables/stability/stability_summary.csv": "160f6f1b0c5f2ea972f2f0997dcba07a37037d6ae8921f28bfcb45394586d2b6",
+    "output/figures/stability/stability_forest.png": "00d7f50fcb9e1616b0c4d7c9109066a3ce3ed20dc3e58e8b2fdcfac3d150ea9a"
   },
   "run_mode": "final",
   "valid_for_inference": true,
@@ -1165,7 +1165,7 @@
   "ct_retired_county_rows": {
     "H1": 3
   },
-  "full_pass_seconds": 5.6,
+  "full_pass_seconds": 4.9,
   "guard": [
     {
       "sample_id": "H1",
@@ -1188,7 +1188,7 @@
       "match": true
     },
     {
-      "sample_id": "H2-CER",
+      "sample_id": "H2a",
       "key": "mean_change",
       "published": 0.0136654635054877,
       "source": "output\\tables\\sq2\\robustness\\threshold_h2_year_change.csv: mean_change [CER]",
@@ -1198,7 +1198,7 @@
       "match": true
     },
     {
-      "sample_id": "H2-CDI",
+      "sample_id": "H2b",
       "key": "mean_change",
       "published": -0.0053279625261789,
       "source": "output\\tables\\sq2\\robustness\\threshold_h2_year_change.csv: mean_change [CDI]",
@@ -1208,7 +1208,7 @@
       "match": true
     },
     {
-      "sample_id": "H2-DII",
+      "sample_id": "H2c",
       "key": "mean_change",
       "published": 0.0157859422068167,
       "source": "output\\tables\\sq2\\robustness\\threshold_h2_year_change.csv: mean_change [DII]",
@@ -1543,15 +1543,15 @@
       "n_rows": 25483,
       "n_counties": 2011
     },
-    "H2-CER": {
+    "H2a": {
       "n_rows": 20522,
       "n_counties": 2041
     },
-    "H2-CDI": {
+    "H2b": {
       "n_rows": 19607,
       "n_counties": 1986
     },
-    "H2-DII": {
+    "H2c": {
       "n_rows": 19607,
       "n_counties": 1986
     },

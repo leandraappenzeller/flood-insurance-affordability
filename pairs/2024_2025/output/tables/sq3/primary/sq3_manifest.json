@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-11-04T14:20:01+00:00",
-  "runtime_seconds": 16.079,
+  "executed_utc": "2026-11-04T15:19:25+00:00",
+  "runtime_seconds": 17.993,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,25 +19,24 @@
     }
   },
   "git": {
-    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
+    "commit": "1f7ed766d7b4c7e493f300da6d4bdf2293d25e32",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/provenance/figures_manifest.json",
-      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
-      " M output/tables/sq3/primary/sq3_group_means_majority.csv",
-      " M output/tables/sq3/primary/sq3_group_means_manifest.json",
-      " M output/tables/sq3/primary/sq3_group_means_terciles.csv",
+      " M output/tables/sq3/primary/sq3_coefficients.csv",
+      " M output/tables/sq3/primary/sq3_diagnostics.csv",
       " M output/tables/sq3/primary/sq3_manifest.json",
+      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
+      " M output/tables/sq3/primary/sq3_verdicts.csv",
+      " M output/tables/stability/stability_estimates.csv",
       " M output/tables/stability/stability_manifest.json",
-      " M output/tables/stability/stability_summary.csv",
-      " M pairs/2024_2025/output/tables/sq2/primary/sq2_indicators_manifest.json"
+      " M output/tables/stability/stability_summary.csv"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 9,
+    "artefacts_modified": 8,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 9 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 8 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -954,7 +953,7 @@
     "fixed_effects": "state_fips",
     "h4a_d": "B1 + State FE, the recorded specification (D1; preregistration_sq4.md A5, A8-A10; decisions_sq4.md:825-826, 1135, 1338)",
     "h5a_d_h6a_d": "B1 + State FE; an author choice, not preregistered",
-    "h7": "B1 + State FE as for H4a-d; an author choice, since the preregistration (D-SPEC H9) names no controls",
+    "h7": "B1 + State FE as for H4a-d; an author choice, since the preregistration (D-SPEC) names no controls",
     "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize without it); an author choice, not preregistered"
   },
   "h7_crs": {
