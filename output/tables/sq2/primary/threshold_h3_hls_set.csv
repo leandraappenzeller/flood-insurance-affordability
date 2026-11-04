@@ -1,6 +1,6 @@
 # threshold_h3_hls_set.csv - Hidalgo, Lee & Seo (2019) grid-bootstrap 95 % confidence set for the threshold, one row per cell.
 # Definitions:
-#   hls_set_low / hls_set_high  outer hull: min and max of the accepted gamma, the Hansen LR convention already used by tau_ci_low/high. When hls_n_components > 1 some gamma between them was rejected.
+#   hls_set_low / hls_set_high  outer hull: min and max of the accepted gamma, the Hansen LR convention already used by hansen_lr_set_low/high. When hls_n_components > 1 some gamma between them was rejected.
 #   hls_set_width               measure of the accepted region, in the units of the threshold variable (a ratio; x 100 for pp): the sum of the component widths, not hls_set_high - hls_set_low. The two differ on a disconnected set, where only the measure leaves out the rejected gaps.
 #   hls_n_components            number of connected components of the set accepted on the full Stage-2 grid. The components come from that acceptance (the route of 13_figures and sq2_slopes); threshold_h3_hls_grid.csv holds only the bootstrap grid points, a reporting view that reproduces none of the components, the hull and the measure.
 #   mandatory_points_coincident survivors that coincide with a reference-grid point (or with each other) and are counted once in the union, so that G = n_reference + n_survivors - mandatory_points_coincident exactly.

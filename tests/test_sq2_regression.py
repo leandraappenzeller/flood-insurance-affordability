@@ -1701,7 +1701,105 @@ RETIRED = RETIRED + _retire(
     on="2026-10-29",
     reason="spent: the baseline was re-frozen from the CL-7 run (author environment)",
 )
-LEDGER: tuple[LedgerEntry, ...] = ()
+
+# COLUMN-NAMES (2026-11-04, docs/decisions_sq1.md): Batch A renames the result
+# columns whose names said something their values are not, and 07b adds its
+# float sums on one DuckDB thread (DUCKDB-THREADS). No value moves.
+_COLUMN_NAMES_TASK: str = "COLUMN-NAMES (Batch A, 2026-11-04)"
+_COLUMN_NAMES: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/threshold_h2_year_change.csv",
+        columns=
+            ("ci_high_pp", "ci_high_x100", "ci_low_pp", "ci_low_x100", "mean_change_pp",
+             "mean_change_x100", "unit"),
+        change="restructured",
+        task=_COLUMN_NAMES_TASK,
+        reason=(
+            "mean_change_pp, ci_low_pp and ci_high_pp are renamed *_x100, because they are "
+            "percent for CER, CDI and DII and percentage points only for CTU; the new column "
+            "unit says which")),
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
+        columns=
+            ("/inputs[*]/content_sha256", "/inputs[*]/sha256",
+             "/provenance/inputs[*]/content_sha256", "/provenance/inputs[*]/sha256",
+             "/provenance/inputs[*]/size_bytes"),
+        change="modified",
+        task=_COLUMN_NAMES_TASK,
+        reason=(
+            "input digests move: 07b's float sums changed once in the last bit when they "
+            "moved to one DuckDB thread (DUCKDB-THREADS), and input tables carry the renamed "
+            "columns")),
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
+        columns=
+            ("/inputs[*]/content_sha256", "/inputs[*]/sha256",
+             "/provenance/inputs[*]/content_sha256", "/provenance/inputs[*]/sha256",
+             "/provenance/inputs[*]/size_bytes"),
+        change="modified",
+        task=_COLUMN_NAMES_TASK,
+        reason=(
+            "input digests move: 07b's float sums changed once in the last bit when they "
+            "moved to one DuckDB thread (DUCKDB-THREADS), and input tables carry the renamed "
+            "columns")),
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/threshold_h3_summary.csv",
+        columns=
+            ("beta_above_per_0p1pp_fiar", "beta_above_per_0p1pp_q", "beta_below_per_0p1pp_fiar",
+             "beta_below_per_0p1pp_q", "delta_beta_p_one_sided", "delta_beta_per_0p1pp_fiar",
+             "delta_beta_per_0p1pp_q", "delta_beta_supported", "fitted_above_at_tau_pct",
+             "fitted_above_at_tau_pp", "fitted_below_at_tau_pct", "fitted_below_at_tau_pp",
+             "hansen_lr_set_components", "hansen_lr_set_confidence_level",
+             "hansen_lr_set_covers_full_support", "hansen_lr_set_disconnected",
+             "hansen_lr_set_failure_reason", "hansen_lr_set_high", "hansen_lr_set_high_pct",
+             "hansen_lr_set_is_set_not_interval", "hansen_lr_set_low", "hansen_lr_set_low_pct",
+             "hansen_lr_set_method", "hansen_lr_set_n_accepted", "hansen_lr_set_n_candidates",
+             "hansen_lr_set_n_components", "hansen_lr_set_ok", "hansen_lr_set_readout",
+             "hansen_lr_set_touches_grid_bound", "hls_set_high_pct", "hls_set_low_pct",
+             "iut_p_one_sided", "slope_increase_supported", "slope_p_one_sided",
+             "tau_ci_components", "tau_ci_confidence_level", "tau_ci_covers_full_support",
+             "tau_ci_disconnected", "tau_ci_failure_reason", "tau_ci_high", "tau_ci_high_pct",
+             "tau_ci_is_set_not_interval", "tau_ci_low", "tau_ci_low_pct", "tau_ci_method",
+             "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components", "tau_ci_ok",
+             "tau_ci_readout", "tau_ci_touches_grid_bound"),
+        change="restructured",
+        task=_COLUMN_NAMES_TASK,
+        reason=(
+            "tau_ci_* is renamed hansen_lr_set_* (Hansen's LR set is a comparison, the thesis "
+            "set is the HLS set), slope_p_one_sided and slope_increase_supported delta_beta_* "
+            "(they test H3c alone), *_per_0p1pp_fiar *_per_0p1pp_q and fitted_*_at_tau_pp "
+            "*_pct; new hls_set_low_pct, hls_set_high_pct and iut_p_one_sided")),
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/threshold_h3_robustness.csv",
+        columns=
+            ("delta_beta_p_one_sided", "delta_beta_supported", "hansen_lr_set_confidence_level",
+             "hansen_lr_set_covers_full_support", "hansen_lr_set_disconnected",
+             "hansen_lr_set_failure_reason", "hansen_lr_set_high", "hansen_lr_set_high_pct",
+             "hansen_lr_set_low", "hansen_lr_set_low_pct", "hansen_lr_set_method",
+             "hansen_lr_set_n_accepted", "hansen_lr_set_n_components", "hansen_lr_set_ok",
+             "iut_p_one_sided", "slope_increase_supported", "slope_p_one_sided",
+             "tau_ci_confidence_level", "tau_ci_covers_full_support", "tau_ci_disconnected",
+             "tau_ci_failure_reason", "tau_ci_high", "tau_ci_high_pct", "tau_ci_low",
+             "tau_ci_low_pct", "tau_ci_method", "tau_ci_n_accepted", "tau_ci_n_components",
+             "tau_ci_ok"),
+        change="restructured",
+        task=_COLUMN_NAMES_TASK,
+        reason=(
+            "the renames of the summary; new iut_p_one_sided")),
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/threshold_h3_manifest.json",
+        columns=
+            ("/inputs[*]/content_sha256", "/inputs[*]/sha256",
+             "/provenance/inputs[*]/content_sha256", "/provenance/inputs[*]/sha256",
+             "/provenance/inputs[*]/size_bytes"),
+        change="modified",
+        task=_COLUMN_NAMES_TASK,
+        reason=(
+            "input digests move: 07b's float sums changed once in the last bit when they "
+            "moved to one DuckDB thread (DUCKDB-THREADS), and input tables carry the renamed "
+            "columns")),
+)
+LEDGER: tuple[LedgerEntry, ...] = _COLUMN_NAMES
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

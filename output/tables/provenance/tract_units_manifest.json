@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-03T17:10:58+00:00",
-  "runtime_seconds": 52.27,
+  "executed_utc": "2026-11-04T06:31:42+00:00",
+  "runtime_seconds": 74.394,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
+    "commit": "72b4e382412aea7bb6162a521efb55cad3746727",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
@@ -28,16 +28,24 @@
       " M output/tables/provenance/acs_nfip_match_manifest.json",
       " M output/tables/provenance/nfip_data_load_manifest.json",
       " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
       " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
+      " M output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
+      " M output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
       " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+      " M output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
       " M output/tables/sq1/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/robustness/r06_robustness_summary.csv",
+      " M output/tables/sq1/robustness/r07_burden_band_robustness.csv",
+      " M output/tables/sq1/robustness/r08_income_denominator_precision.csv",
       " M output/tables/sq1/robustness/sq1_robustness_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 9,
+    "artefacts_modified": 17,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 9 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 17 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -80,7 +88,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-11-03T17:06:41+00:00",
+        "modified_utc": "2026-11-04T06:26:54+00:00",
         "status": "read",
         "content_sha256": "content-v1:a1785efcc64712ef69695710d85e108c512ab2d4ab65e585985feaafeb93f8c3"
       },
@@ -88,7 +96,7 @@
         "path": "data/processed/acs_analysis_2023.parquet",
         "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
         "size_bytes": 9508481,
-        "modified_utc": "2026-11-03T17:06:47+00:00",
+        "modified_utc": "2026-11-04T06:27:02+00:00",
         "status": "read",
         "content_sha256": "content-v1:744106b7bb0843116d76cba74fdfbf3cdb0fa4525986c02020d20d445db7530b"
       },
@@ -96,7 +104,7 @@
         "path": "data/processed/acs_analysis_2024.parquet",
         "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
         "size_bytes": 9457683,
-        "modified_utc": "2026-11-03T17:06:48+00:00",
+        "modified_utc": "2026-11-04T06:27:02+00:00",
         "status": "read",
         "content_sha256": "content-v1:92e419da451f3f958ca03ebf1e328c9d28d203c31dfc9d62483cee6469dd3d12"
       },
@@ -104,7 +112,7 @@
         "path": "data/processed/matched_tract_B19013_2023.parquet",
         "sha256": "92e06ce88063d1e5f40b11bc9bda7729e002abd1cf5613bfc55d64cf96161a4a",
         "size_bytes": 1401336,
-        "modified_utc": "2026-11-03T17:06:53+00:00",
+        "modified_utc": "2026-11-04T06:27:08+00:00",
         "status": "read",
         "content_sha256": "content-v1:49d5573a3b34f6072d4ad8efb99153e8d82caeb6156d72c88f0fec19b3249cb1"
       },
@@ -112,7 +120,7 @@
         "path": "data/processed/nri_flood_index_tract.parquet",
         "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
         "size_bytes": 5054745,
-        "modified_utc": "2026-11-03T17:07:08+00:00",
+        "modified_utc": "2026-11-04T06:27:23+00:00",
         "status": "read",
         "content_sha256": "content-v1:cf1aa4060d3460b3f6c86b7715ea78bc8acdcc04440d4cd9d1bfbe7187aaf45f"
       },

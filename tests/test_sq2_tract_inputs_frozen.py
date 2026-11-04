@@ -3,14 +3,14 @@
 The tests freeze the estimation input of H3: which units are estimated on
 and their FIAR and outcome values. They ignore every estimated quantity
 (tau_hat, p-values, coefficients), which may move. Per outcome they pin
-the unit count, a SHA-256 over the sorted (unit_id, fiar, outcome_value)
+the unit count, a SHA-256 over the sorted (unit_id, q, outcome_value)
 triples, and the sum, minimum and maximum of FIAR and of the outcome; the
 moments show which way the data moved when the digest fails.
 
 Notes
 -----
 Reads the final-mode H3 panels of 10_SQ2_threshold.py, skips when they
-are absent and writes nothing. Only unit_id, fiar and outcome_value are
+are absent and writes nothing. Only unit_id, q and outcome_value are
 pinned. The key is the tract unit of
 07b_tract_units.py: a retired 2010 code that carries policies is merged
 with its 2020 successors, and every other tract is its own unit.
@@ -73,33 +73,36 @@ class _Frozen:
 
 
 # ===================================================================
-# Measured by the author on the final-mode unit panels with a script that
-# imports _panel_path, _load and _digest from this file; pasted verbatim.
-# DII is the building deductible change. Panel file SHA-256:
+# Measured on the final-mode unit panels with a script that imports
+# _panel_path, _load and _digest from this file; pasted verbatim. DII is the
+# building deductible change. Re-measured 2026-11-04 on the author's panels
+# after Batch A renamed the panel column fiar to q (COLUMN-NAMES): the digest
+# covers the CSV header and moved, the earlier digests are reproduced exactly
+# when the column is named fiar again, and counts and moments are unchanged.
+# Panel file SHA-256:
 # CDI threshold_h3_panel_CDI_FIAR_bivariate.parquet
-# 439ac2744f62cccd2887e7dc3ce9146907921aa5428c00723f136d8997f702b6
-# CER threshold_h3_panel_CER_FIAR_bivariate.parquet (re-measured 2026-11-03,
-# after the CER baseline floor; digests re-pinned with LF line ends)
-# 3c9bce21508f8795a641c44f19effc7c806c80ba34b29b7dc8ee3297332151b6
+# 42a948d98c765b505ecd1f399b7ad87f76485fe38519c94d3513b880e37e5e4f
+# CER threshold_h3_panel_CER_FIAR_bivariate.parquet
+# be32a70123c96d378f3fc967deeef397bfac496614e781b5a841ab98d2cd0ea8
 # DII threshold_h3_panel_DII_FIAR_bivariate.parquet
-# 24cccf8d516eefb825e409fb16caa1f955418753f53c91dda7220fd98793c146
+# 9d19ec423b5ca162efa1c8055c31a13a85e238386f2228c6887cbc9f8a97e961
 # ===================================================================
 FROZEN: dict[str, _Frozen] = {
     "CDI": _Frozen(
         n_units=19607,
-        sha256="e9c48e94523aa7376671a43a69df79203a34fce9b008ce3d5d7a89a10897d6c8",
+        sha256="79bc051e973ccdd18c21a539e88476f8bd7ce90d866a341034a3260d1f4ff998",
         fiar_sum=221.5713087429766, outcome_sum=-232.72541789494352,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-0.6682667358588479, outcome_max=0.3621716751470881),
     "CER": _Frozen(
         n_units=20522,
-        sha256="3d2171da641ece56ee7dad35d9c94936d49457361a708031205983f7dfdf7a88",
+        sha256="3106cbb8976f3870302d5cbdc7833a14b1f742c9297dc8504af8519e5528919b",
         fiar_sum=231.1084130622042, outcome_sum=474.983831090612,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-13.404255319148936, outcome_max=1.0),
     "DII": _Frozen(
         n_units=19607,
-        sha256="3a9c66109fe02e0b1abe4f3cafa9c7dd175a770407fecf711d116d43584c523c",
+        sha256="527f34b68824df7d74f9abc3522f73dc5dec809cb5183c73f38f13611e7f3274",
         fiar_sum=221.5713087429766, outcome_sum=269.8266212230788,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-0.44175422567382366, outcome_max=0.997835497835498),

@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-03T18:09:17+00:00",
-  "runtime_seconds": 2.592,
+  "executed_utc": "2026-11-04T07:43:59+00:00",
+  "runtime_seconds": 3.074,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "49d9eb6bc2899d67ad90d58a8d4dc1a03a299f50",
+    "commit": "72b4e382412aea7bb6162a521efb55cad3746727",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
@@ -31,12 +31,22 @@
       " M output/tables/provenance/nfip_data_load_manifest.json",
       " M output/tables/provenance/nfip_filters_applied_manifest.json",
       " M output/tables/provenance/tract_units_manifest.json",
+      " M output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
+      " M output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
       " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
       " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
       " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
       " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
+      " M output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
+      " M output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
       " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
+      " M output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
       " M output/tables/sq1/primary/sq1_primary_manifest.json",
+      " M output/tables/sq1/robustness/r06_robustness_summary.csv",
+      " M output/tables/sq1/robustness/r07_burden_band_robustness.csv",
+      " M output/tables/sq1/robustness/r08_income_denominator_precision.csv",
       " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
       " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
       " M output/tables/sq2/diagnostics/hansen_replication/hansen_replication.manifest.json",
@@ -44,17 +54,28 @@
       " M output/tables/sq2/primary/sq2_indicators_manifest.json",
       " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
       " M output/tables/sq2/primary/sq2_slopes_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
       " M output/tables/sq2/primary/threshold_h3_manifest.json",
+      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/primary/threshold_h3_summary.csv",
       " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
       " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
+      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
+      " M output/tables/sq3/primary/sq3_coefficients.csv",
       " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
+      " M output/tables/sq3/primary/sq3_diagnostics.csv",
       " M output/tables/sq3/primary/sq3_group_means_manifest.json",
       " M output/tables/sq3/primary/sq3_manifest.json",
-      " M output/tables/stability/stability_manifest.json"
+      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
+      " M output/tables/sq3/primary/sq3_verdicts.csv",
+      " M output/tables/sq3/primary/sq3_zero_policy_logit.csv",
+      " M output/tables/stability/stability_manifest.json",
+      " M output/tables/stability/stability_summary.csv"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 28
+    "artefacts_modified": 49
   },
   "inputs": [
     {
@@ -72,7 +93,7 @@
         "path": "data/reference/dur_john_python.csv",
         "sha256": "62c0795991da43c5775c1697d7183c3efbe864d48e3eed9fbe18d6d82ea93f99",
         "size_bytes": 15294,
-        "modified_utc": "2026-11-03T18:09:09+00:00",
+        "modified_utc": "2026-11-04T07:43:49+00:00",
         "status": "read"
       },
       {

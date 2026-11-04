@@ -1,3 +1,3 @@
-year,P10,P25,P50,P75,P90,P95,P99,FIAR_cbo_ew_median,n_tracts,n_policies_total,weighting_percentiles,weighting_ew_medians,fiar_definition_percentiles
+year,P10_policy_weighted,P25_policy_weighted,P50_policy_weighted,P75_policy_weighted,P90_policy_weighted,P95_policy_weighted,P99_policy_weighted,FIAR_cbo_ew_median,n_tracts,n_policies_total,weighting_percentiles,weighting_ew_medians,fiar_definition_percentiles
 2023,0.004393138536490247,0.005758558558558558,0.007701608751212541,0.0106733440731863,0.015083367654422782,0.019016793288373194,0.029774001027583204,0.00810676904017392,24642,2239878,policy_count,equal_tract,FIAR_median
 2024,0.004609521966639906,0.0060778825192145175,0.008366803773794925,0.011583116852232112,0.01635873353912882,0.021236218380033815,0.033388898642931535,0.008628569115345172,24618,2285526,policy_count,equal_tract,FIAR_median

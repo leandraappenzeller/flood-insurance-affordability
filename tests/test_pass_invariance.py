@@ -152,11 +152,11 @@ PINS: dict[str, _Pin] = {
         file_sha256_at_capture="31ce98acd088e658ef3afaf1953d9e8450b2e216feffe49a1b5a69503728a263",
         mtime_at_capture="2026-11-03 14:06:25"),   # re-pinned after the restructure (fc692f2): supplementary_appendix names src/analysis/
     "output/tables/sq2/primary/threshold_h3_summary.csv": _Pin(
-        key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
-        columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
-        values_sha256="ff579b4c1b7b8d627cb1ea5608f05a90d70d74316b0e5e4bdb23ece1fa53e6dd",
-        file_sha256_at_capture="42ba6e0565d032f668280b7ce35408cd37b192271ffc0e8918afccb774c9437c",
-        mtime_at_capture="2026-11-03 11:47:46"),   # re-pinned after the CER baseline floor
+        key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=105,
+        columns_sha256="6d41f167742c1019e289118e1738347f4db2fd7cbdec262bd71a76dd65ae8e01",
+        values_sha256="07e96cebd154944b9fa30de043c07732bc60b8d27140f27787e1bf0f208af916",
+        file_sha256_at_capture="74d1a1307b6df760c7faeda937b115cef6aaaa1bcb95c7e77dc7c6052292d750",
+        mtime_at_capture="2026-11-04 08:12:58"),   # re-pinned after Batch A: renamed columns
 }
 # ------------------------------------------------------------------------------
 
