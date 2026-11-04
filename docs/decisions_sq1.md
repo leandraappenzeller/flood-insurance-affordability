@@ -6535,3 +6535,29 @@ two. No result value changes.
    API would rewrite.
 
 Re-run: 11 (also in the 2024_2025 pass) and 12_stability.
+
+## BATCH-E (2026-11-04): a platform-neutral environment.yml
+
+Author decision of 2026-11-04, from the code check before the hand-in.
+
+1. environment.yml was a full `conda env export` of the author's Windows
+   environment (212 lines, with Windows-only packages such as ucrt,
+   vc14_runtime and pywin32), so it did not solve on Linux or macOS. It now
+   lists Python 3.12.13 and the packages the code imports, pytest and ruff
+   included, at the author's versions: through conda the ones she installed
+   with conda, through pip the ones she installed with pip. The environment
+   is named flood-affordability. requirements.lock.txt, the exact win-64
+   record of her environment, is unchanged.
+2. Checks: micromamba 2.10.0 solves the file for win-64, linux-64, osx-64
+   and osx-arm64; PyPI has wheels of every pip pin for the four platforms;
+   in a fresh linux-64 environment the suite on a clean checkout of e487a36
+   gives 1635 passed and 218 skipped (no data/ files); in a fresh win-64
+   environment built from the file the author's full suite passes.
+3. Every manifest records the sha256 of environment.yml. The manifests
+   written before this entry record the former full export, which the git
+   history keeps. No stage is re-run: the package versions are the same,
+   and requirements.lock.txt did not change. A stage re-run after this entry
+   changes /provenance/environment_files in its manifest, which a ledger
+   entry must then declare.
+4. core_io's note for a missing environment file no longer says to
+   regenerate environment.yml with `conda env export`.

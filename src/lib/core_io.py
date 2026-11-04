@@ -1130,10 +1130,10 @@ def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, obj
     for name in ENVIRONMENT_FILES:
         rec = file_provenance(os.path.join(base_dir, name), base_dir)
         if rec.get("status") == "absent":
-            rec["note"] = ("not captured; write the two files with `conda env export "
-                           "--no-builds > environment.yml` (then delete its prefix "
-                           "line) and `conda list --explicit > requirements.lock.txt`, "
-                           "so the manifest can identify the package versions used")
+            rec["note"] = ("not captured; restore environment.yml from the repository "
+                           "and write requirements.lock.txt with `conda list --explicit "
+                           "> requirements.lock.txt`, so the manifest can identify the "
+                           "package versions used")
         env.append(rec)
 
     upstream_path = os.path.join(base_dir, PROVENANCE_FILE)

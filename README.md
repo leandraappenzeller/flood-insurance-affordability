@@ -143,11 +143,19 @@ no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
 ## 4. How to run
 
 **Environment.** Create the conda environment from `environment.yml`
-(Python 3.12). The file is a full export for Windows (win-64) and includes
-Windows-only packages, so it does not solve on Linux or macOS;
-`requirements.lock.txt` is the exact package lock of the same platform. Every
-manifest records the sha256 of both files, except the legacy
-`hansen_replication.manifest.json` and `data/reference/dur_john_python.manifest.json`. Copy `config_template.py` to
+(`conda env create -f environment.yml`, then `conda activate
+flood-affordability`). It pins Python 3.12.13 and the packages the code imports
+to the versions the committed artefacts were produced with; conda resolves their
+dependencies for the platform. It solves on win-64, linux-64, osx-64 and
+osx-arm64 (checked 2026-11-04), and the test suite passes in a fresh
+environment on win-64 and linux-64. `requirements.lock.txt` is the author's
+exact Windows (win-64) environment, every package and build included
+(`conda create -n <name> --file requirements.lock.txt` rebuilds it on win-64).
+Every manifest records the sha256 of both files, except the legacy
+`hansen_replication.manifest.json` and
+`data/reference/dur_john_python.manifest.json`; manifests written before
+2026-11-04 record the former full export of `environment.yml` (BATCH-E in
+`docs/decisions_sq1.md`). Copy `config_template.py` to
 `config.py` in the repository root and enter a Census API key; `config.py` is
 never committed. Place under `data/raw/` (`data/README.md` lists the
 paths): `FimaNfipPoliciesV2.parquet`, the NRI tract table, the Census
