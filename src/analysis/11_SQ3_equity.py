@@ -234,8 +234,9 @@ OUT_MANIFEST = "sq3_manifest.json"
 #            has_policy. H7a: class 1-9 policies over policies in force (NULL
 #            and class 10 = no discount), fractional logit. H7b: the
 #            policy-weighted mean class among class 1-9 policies (lower =
-#            deeper, class units, no percentage mapping), OLS. SQ4's
-#            preregistered H9 (D-SPEC, D-M1, A2); 11c reports its tercile
+#            deeper, class units, no percentage mapping), OLS.
+#            Preregistered in docs/preregistration_sq4.md (D-SPEC, D-M1, A2;
+#            earlier numbering, see README); 11c reports its tercile
 #            descriptives.
 #   MIS      the tract-median affordability rule against the household
 #            brackets (see misclassification); descriptive, the preregistered
@@ -391,8 +392,8 @@ ROLE: dict[str, str] = {
 #: hypothesis -> its registration status, written into the coefficient,
 #: diagnostic, AME and verdict rows (column registration; empty for every
 #: other model).
-H7_REGISTRATION: str = ("thesis H7; preregistered as H9 in docs/preregistration_sq4.md; "
-                         "estimated by author decision 2026-10-09")
+H7_REGISTRATION: str = ("preregistered in docs/preregistration_sq4.md under an earlier "
+                         "number (see README); estimated by author decision 2026-10-09")
 EXIT_REGISTRATION: str = "not preregistered (author decision 2026-10-09)"
 REGISTRATION: dict[str, str] = {
     **{h: H7_REGISTRATION for h in ("H7a", "H7b", "H7b-5")},
@@ -2383,7 +2384,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                          "1135, 1338)",
                 "h5a_d_h6a_d": "B1 + State FE; an author choice, not preregistered",
                 "h7": "B1 + State FE as for H4a-d; an author choice, since the "
-                      "preregistration (D-SPEC H9) names no controls",
+                      "preregistration (D-SPEC) names no controls",
                 "exit": "B1 + State FE + log_n_policies_y0 (book size; EXIT-nosize "
                         "without it); an author choice, not preregistered"},
             "h7_crs": {

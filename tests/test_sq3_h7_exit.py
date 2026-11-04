@@ -1,6 +1,6 @@
 """Tests for H7 (the CRS class used to rate the policy) and EXIT.
 
-H7 is SQ4's preregistered H9; EXIT, presence exit, is not preregistered.
+H7 is preregistered (docs/preregistration_sq4.md); EXIT, presence exit, is not.
 The tests pin the project's own parts: the CRS counts come from the same
 query and in-force predicate as n_policies; NULL and class 10 form the
 no-discount group; the depth is the mean class among class 1-9 policies,
@@ -167,7 +167,8 @@ def test_exit_runs_in_the_pass_and_h7_does_not():
 def test_every_h7_and_exit_model_states_its_registration():
     for h in BY:
         if h.startswith("H7"):
-            assert SQ3.REGISTRATION[h].startswith("thesis H7; preregistered as H9")
+            assert SQ3.REGISTRATION[h].startswith(
+                "preregistered in docs/preregistration_sq4.md")
         elif h.startswith("EXIT"):
             assert SQ3.REGISTRATION[h] == "not preregistered (author decision 2026-10-09)"
         else:

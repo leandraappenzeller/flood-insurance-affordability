@@ -5,11 +5,11 @@ regression models", Journal of Econometrics 210(2), 291-309.
 
 The module provides the Stage-2b confidence set of 10_SQ2_threshold.py in
 three parts. Part A holds the primitives (A.3): the Epanechnikov kernel,
-the rule-of-thumb bandwidth, the retained leave-one-out CV bandwidth and
-the scale estimator xi_hat of eq. 16. Part B holds the CLSE gamma_tilde
-(A.2), the strict local minima and the bootstrap grid (A.6), and writes the
-mandatory points per cell. Stage 2b, `hls_confidence_set`, builds the set
-for one cell (A.4, A.5, A.6) and is called by 10.
+the rule-of-thumb bandwidth and the scale estimator xi_hat of eq. 16. Part
+B holds the CLSE gamma_tilde (A.2), the strict local minima and the
+bootstrap grid (A.6), and writes the mandatory points per cell. Stage 2b,
+`hls_confidence_set`, builds the set for one cell (A.4, A.5, A.6) and is
+called by 10.
 
 Notes
 -----
@@ -85,25 +85,15 @@ import core_io
 # tests/test_sq2_hls.py asserts the kernel's moments (kappa_2 = 1/5, on which
 # A.3 Remark 2 turns, and kappa_4 = 3/35) numerically; no constant holds them.
 
-#: Silverman-type constant for the Epanechnikov kernel, used only to place the
-#: CV search grid (A.3): a_c = c * 2.344 * s_q * n^(-1/5).
-CV_CONSTANT: float = 2.344
-CV_C_LOW: float = 0.1
-CV_C_HIGH: float = 5.0
-CV_N_POINTS: int = 40
+#: Silverman-type constant of the Epanechnikov rule of thumb (A.3):
+#: a = c * 2.344 * s_q * n^(-1/5).
+ROT_CONSTANT: float = 2.344
 
-#: A.3: the production bandwidth is the Epanechnikov rule of thumb at its
-#: nominal constant, a = c * 2.344 * s_q * n^(-1/5) with c = 1 chosen a
-#: priori; it replaces the CV deviation. K4 (n a^3 -> inf) then holds by
-#: construction, since a ~ n^(-1/5) gives n a^3 ~ n^(2/5).
+#: A.3: the production bandwidth is the rule of thumb at its nominal
+#: constant, c = 1, chosen a priori. It replaced the leave-one-out CV rule
+#: on 2026-08-21. K4 (n a^3 -> inf) holds by construction, since
+#: a ~ n^(-1/5) gives n a^3 ~ n^(2/5).
 ROT_C: float = 1.0
-
-#: `_nw_loo_fitted` recomputes windows with at most this many other points
-#: from the kernel directly, because the prefix-sum expansion cancels
-#: catastrophically on tiny windows. Any value that covers the
-#: isolated-point case works; the exact and fast paths agree to 1e-15
-#: wherever both are well conditioned.
-SMALL_WINDOW: int = 8
 
 
 def epanechnikov(u: np.ndarray | float) -> np.ndarray:
@@ -132,220 +122,12 @@ def epanechnikov(u: np.ndarray | float) -> np.ndarray:
     return out
 
 
-# --- Leave-one-out CV bandwidth (A.3 DEVIATION) ---
-def cv_grid(q: np.ndarray, c_low: float = CV_C_LOW, c_high: float = CV_C_HIGH,
-            n_points: int = CV_N_POINTS) -> np.ndarray:
-    """Return the candidate CV bandwidths c * 2.344 * s_q * n^(-1/5).
-
-    A.3 fixes the constant, the range of c and the number of points. s_q
-    is the full-sample standard deviation of q, not the one inside the
-    admissible support.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        The threshold variable.
-    c_low : float, default CV_C_LOW
-        Smallest c.
-    c_high : float, default CV_C_HIGH
-        Largest c.
-    n_points : int, default CV_N_POINTS
-        Number of log-spaced values of c.
-
-    Returns
-    -------
-    numpy.ndarray
-        The bandwidths, ascending.
-
-    Raises
-    ------
-    ValueError
-        If q has fewer than two values or no finite positive dispersion.
-    """
-    q = np.asarray(q, dtype=float)
-    n = q.size
-    if n < 2:
-        raise ValueError("cv_grid needs at least two observations")
-    s_q = float(np.std(q, ddof=1))
-    if not np.isfinite(s_q) or s_q <= 0:
-        raise ValueError("cv_grid: the threshold variable has zero or "
-                         "non-finite dispersion, so no bandwidth scale exists")
-    base = CV_CONSTANT * s_q * n ** (-1.0 / 5.0)
-    return base * np.geomspace(c_low, c_high, n_points)
-
-
-def _nw_loo_fitted(q_sorted: np.ndarray, r_sorted: np.ndarray,
-                   a: float) -> tuple[np.ndarray, np.ndarray]:
-    """Compute leave-one-out Nadaraya-Watson fitted values on a sorted q.
-
-    Notes
-    -----
-    The kernel has compact support, so only the window [q_t - a, q_t + a]
-    contributes. Expanding K((q_s - q_t)/a) = 0.75 (1 - (q_s - q_t)^2 / a^2)
-    turns every sum into windowed sums of 1, r, q, q r, q^2 and q^2 r, each
-    a difference of two prefix sums: O(n log n) per bandwidth instead of
-    O(n^2). tests/test_sq2_hls.py checks the result against an explicit
-    double loop at n = 200 to 1e-10.
-    """
-    n = q_sorted.size
-    # window [q_t - a, q_t + a] as half-open index bounds
-    lo = np.searchsorted(q_sorted, q_sorted - a, side="left")
-    hi = np.searchsorted(q_sorted, q_sorted + a, side="right")
-
-    def pre(v: np.ndarray) -> np.ndarray:
-        return np.concatenate(([0.0], np.cumsum(v)))
-
-    one, qq, q2 = np.ones(n), q_sorted, q_sorted ** 2
-    P1, Pq, Pq2 = pre(one), pre(qq), pre(q2)
-    Pr, Pqr, Pq2r = pre(r_sorted), pre(qq * r_sorted), pre(q2 * r_sorted)
-
-    def win(P: np.ndarray) -> np.ndarray:
-        return P[hi] - P[lo]
-
-    n_w, s_q1, s_q2 = win(P1), win(Pq), win(Pq2)
-    s_r, s_qr, s_q2r = win(Pr), win(Pqr), win(Pq2r)
-
-    inv_a2 = 1.0 / (a * a)
-    # sum_s K_ts  and  sum_s K_ts r_s, expanding (q_s - q_t)^2
-    S0 = 0.75 * (n_w - inv_a2 * (s_q2 - 2.0 * q_sorted * s_q1 + n_w * q_sorted ** 2))
-    S1 = 0.75 * (s_r - inv_a2 * (s_q2r - 2.0 * q_sorted * s_qr + q_sorted ** 2 * s_r))
-
-    # drop the own observation: K(0) = 0.75
-    S0 -= 0.75
-    S1 -= 0.75 * r_sorted
-
-    # Exact recomputation where the expansion can cancel. For a point whose
-    # window holds only itself, sum q_s^2 - 2 q_t sum q_s + n_w q_t^2 is zero
-    # mathematically but leaves a floating-point residue of order eps q_t^2,
-    # which 1/a^2 magnifies. At small bandwidths it survives `S0 -= 0.75` with
-    # the wrong sign, and an isolated point gets an estimate it does not have
-    # (at n = 200, a = 0.075 this moved the CV score by 3.6e-3). Small windows
-    # are therefore recomputed from the kernel directly; this is O(window) on
-    # a few points and leaves the whole CV O(n log n).
-    n_others = n_w - 1.0
-    suspect = (n_others <= SMALL_WINDOW) | (
-        S0 <= 1e-8 * 0.75 * np.maximum(n_others, 1.0))
-    for t in np.flatnonzero(suspect):
-        lo_t, hi_t = int(lo[t]), int(hi[t])
-        k = epanechnikov((q_sorted[lo_t:hi_t] - q_sorted[t]) / a)
-        rr = r_sorted[lo_t:hi_t]
-        own = t - lo_t                              # index of t inside its window
-        k[own] = 0.0                                # leave one out, exactly
-        S0[t] = float(k.sum())
-        S1[t] = float((k * rr).sum())
-
-    usable = S0 > 0
-    fitted = np.full(n, np.nan)
-    fitted[usable] = S1[usable] / S0[usable]
-    return fitted, usable
-
-
-def cv_bandwidth(q: np.ndarray, r2: np.ndarray,
-                 c_grid: np.ndarray | None = None) -> dict[str, Any]:
-    """Choose the leave-one-out CV bandwidth for the r2 regression (A.3).
-
-    The rule is superseded: the production bandwidth is `rot_bandwidth`,
-    and no production path calls this function. It is retained for
-    tests/test_sq2_hls.py, which checks it against an independent O(n^2)
-    reference.
-
-    Parameters
-    ----------
-    q : numpy.ndarray
-        The threshold variable, one-dimensional.
-    r2 : numpy.ndarray
-        The response r_{2t} = (delta_hat' x_t)^2, aligned with `q`.
-    c_grid : numpy.ndarray or None, optional
-        Candidate bandwidths; `cv_grid(q)` when None.
-
-    Returns
-    -------
-    dict
-        The bandwidth `a`, its constant `c`, `ok`, `failure_reason`,
-        `at_edge`, `i_min`, the grid, the CV scores, `n_usable`, `n` and a
-        `warning`. A dict, because whether the minimum sits on a grid edge
-        (A.3 says warn, A.10 says report) and how many points had no
-        leave-one-out estimate must travel with the number.
-
-    Raises
-    ------
-    ValueError
-        If q and r2 differ in shape or q is not one-dimensional.
-
-    Notes
-    -----
-    Where q_t is a regressor, the response is an exact function of q_t, so
-    the criterion is minimised at the grid floor and n a^3 falls to about
-    0.13, which fails K4 in practice (the dated A.3 paragraph). "The r2
-    regression" is the Nadaraya-Watson regression of r_{2t} on q_t, the
-    denominator kernel sum of eq. 16; its one bandwidth serves both sums of
-    eq. 16 and every bootstrap draw. Criterion (Haerdle & Linton 1994,
-    eq. 40 / Thm. 5), unweighted:
-
-        CV(a) = (1/n) sum_t ( r_{2t} - mhat_{-t}(q_t; a) )^2
-    """
-    q = np.asarray(q, dtype=float)
-    r2 = np.asarray(r2, dtype=float)
-    if q.shape != r2.shape:
-        raise ValueError("cv_bandwidth: q and r2 must have the same shape")
-    if q.ndim != 1:
-        raise ValueError("cv_bandwidth: q must be one-dimensional")
-
-    grid = cv_grid(q) if c_grid is None else np.asarray(c_grid, dtype=float)
-    order = np.argsort(q, kind="mergesort")
-    qs, rs = q[order], r2[order]
-
-    scores = np.full(grid.size, np.inf)
-    n_usable = np.zeros(grid.size, dtype=int)
-    for i, a in enumerate(grid):
-        if not (a > 0):
-            continue
-        fitted, usable = _nw_loo_fitted(qs, rs, float(a))
-        k = int(usable.sum())
-        n_usable[i] = k
-        if k == 0:
-            continue
-        scores[i] = float(np.mean((rs[usable] - fitted[usable]) ** 2))
-
-    if not np.isfinite(scores).any():
-        return {"a": float("nan"), "ok": False,
-                "failure_reason": ("no bandwidth on the c-grid yielded a single "
-                                   "leave-one-out estimate"),
-                "cv_scores": scores, "grid": grid, "i_min": -1,
-                "at_edge": False, "c": float("nan"), "n_usable": 0,
-                "n": int(q.size), "warning": ""}
-
-    i = int(np.nanargmin(scores))
-    # The c unit of `cv_grid`, computed directly so that a caller's c_grid
-    # does not change it.
-    base = CV_CONSTANT * float(np.std(q, ddof=1)) * q.size ** (-1.0 / 5.0)
-    at_edge = bool(i == 0 or i == grid.size - 1)
-    return {
-        "a": float(grid[i]),
-        "c": float(grid[i] / base),
-        "ok": True,
-        "failure_reason": "",
-        "at_edge": at_edge,
-        "i_min": i,
-        "grid": grid,
-        "cv_scores": scores,
-        "n_usable": int(n_usable[i]),
-        "n": int(q.size),
-        "warning": ("CV minimum at the c-grid edge (c = "
-                    f"{grid[i] / base:.4g}); A.10 requires this to be reported "
-                    "before the bandwidth is used in a production cell"
-                    if at_edge else ""),
-    }
-
-
 # --- Scale estimator xi_hat (A.3, eq. 16) ---
 def rot_bandwidth(q: np.ndarray, c: float = ROT_C) -> float:
     """Return the production bandwidth a = c * 2.344 * s_q * n^(-1/5) (A.3).
 
-    The scale is the one `cv_grid` uses, at a constant fixed a priori
-    instead of chosen by the data. Sharing CV_CONSTANT and the s_q
-    convention keeps the two rules in the same c units, in which the A.10
-    sensitivity is expressed.
+    The constant c is fixed a priori instead of chosen by the data; the
+    A.10 sensitivity varies it.
 
     Parameters
     ----------
@@ -375,7 +157,7 @@ def rot_bandwidth(q: np.ndarray, c: float = ROT_C) -> float:
                          "non-finite dispersion, so no bandwidth scale exists")
     if not (c > 0) or not np.isfinite(c):
         raise ValueError("rot_bandwidth: c must be a positive finite number")
-    return float(c) * CV_CONSTANT * s_q * n ** (-1.0 / 5.0)
+    return float(c) * ROT_CONSTANT * s_q * n ** (-1.0 / 5.0)
 
 
 def threshold_design(q: np.ndarray, W: np.ndarray, gamma: float) -> np.ndarray:
@@ -573,36 +355,6 @@ def xi_hat(q: np.ndarray, x: np.ndarray, delta_hat: np.ndarray,
                 "failure_reason": ("xi_hat is non-positive or non-finite; NOT "
                                    "repaired (A.10)")}
     return {"xi_hat": float(val), "ok": True, "failure_reason": "", **common}
-
-
-def r2_from_fit(x: np.ndarray, delta_hat: np.ndarray) -> np.ndarray:
-    """Return the response r_{2t} = (delta_hat' x_t)^2 of the CV regression.
-
-    Only the tests use it; `xi_hat` forms the same
-    expression inline, and tests/test_sq2_hls.py pins the two together.
-
-    Parameters
-    ----------
-    x : numpy.ndarray
-        The full regressor, (n, k).
-    delta_hat : numpy.ndarray
-        The estimated regime difference, length k.
-
-    Returns
-    -------
-    numpy.ndarray
-        The value r_{2t} per observation.
-
-    Raises
-    ------
-    ValueError
-        If the columns of `x` do not match `delta_hat`.
-    """
-    x = np.asarray(x, dtype=float)
-    delta_hat = np.asarray(delta_hat, dtype=float).ravel()
-    if x.ndim != 2 or x.shape[1] != delta_hat.size:
-        raise ValueError("r2_from_fit: x columns must match delta_hat")
-    return (x @ delta_hat) ** 2
 
 
 # #####################################################################

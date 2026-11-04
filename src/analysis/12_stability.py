@@ -164,6 +164,8 @@ LABEL_WIDTH: int = 40             # characters per line of a figure row label
 
 # --- the results ----------------------------------------------------------------
 H2_OUTCOMES: tuple[str, ...] = tuple(E10B.H2_FAMILY)          # CER, CDI, DII
+#: The thesis names the three H2 margins: policies, coverage, deductible.
+H2_PART: dict[str, str] = {"CER": "H2a", "CDI": "H2b", "DII": "H2c"}
 H3_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 SQ3_HYPS: tuple[str, ...] = ("H4a", "H4b", "H4c", "H4d", "H5a", "H5b", "H5c", "H5d",
                              "H6a", "H6b", "H6c", "H6d", "H7a", "H7b")
@@ -797,13 +799,13 @@ def sq2_samples(base_dir: str, run_root: str) -> tuple[list[Sample], list[Result
     samples, results, guard, meta = [], [], [], {}
     for outcome in H2_OUTCOMES:
         sub, _ = TR.prepare_outcome_sample(df, outcome, q_col)
-        sid = f"H2-{outcome}"
+        sid = H2_PART[outcome]
         frame = sub[[outcome, "weight"]].reset_index(drop=True)
         samples.append(Sample(sid, frame, sub["cluster"].astype(str).to_numpy(dtype=object),
                               h2_estimator(outcome)))
         row = h2_pub.loc[outcome]
         results.append(Result(sid, "SQ2", "H2", sid, "mean_change",
-                              f"H2  {GL.label(outcome, False)}: mean change",
+                              f"{sid}  {GL.label(outcome, False)}: mean change",
                               "fraction (x 100 = %)"))
         guard.append({"sample_id": sid, "key": "mean_change",
                       "published": float(row["mean_change"]),

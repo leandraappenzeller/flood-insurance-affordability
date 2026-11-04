@@ -6497,3 +6497,41 @@ result value changes; the re-run is checked against the committed tables.
 
 Re-run: 10_SQ2_indicators, 11 and 13, each also in the 2024_2025 pass; 11c
 and 12_stability; then the SQ2 baseline is re-captured.
+
+## BATCH-D (2026-11-04): thesis hypothesis numbering, CV bandwidth removed
+
+Author decisions of 2026-11-04. Code, tables and figures use the thesis
+numbering only (SQ1-SQ3, H1-H7); the preregistrations and registers keep
+the numbering under which they were written, and README section 6 maps the
+two. No result value changes.
+
+1. sq2_hls: the leave-one-out CV bandwidth (cv_grid, _nw_loo_fitted,
+   cv_bandwidth) and r2_from_fit are removed, about 250 lines, with their
+   tests. The rule was withdrawn on 2026-08-21 and no production path
+   called it; the decision of 2026-09-16 to keep it is reversed for
+   readability. CV_CONSTANT becomes ROT_CONSTANT, the constant of the
+   rule-of-thumb bandwidth every cell uses (its comment said "used only to
+   place the CV search grid").
+2. 11_SQ3_equity: the registration text of H7a, H7b and H7b-5 reads
+   "preregistered in docs/preregistration_sq4.md under an earlier number
+   (see README)" (it read "thesis H7; preregistered as H9 in ..."), and the
+   control-set note no longer names H9.
+3. 12_stability: the H2 rows carry the thesis ids H2a (CER), H2b (CDI) and
+   H2c (DII); they were H2-CER, H2-CDI and H2-DII.
+4. tests/test_sq2_regression.py keeps live ledger entries only, as
+   tests/test_sq1_regression.py does: the archive of spent entries
+   (RETIRED, about 1,700 lines, with the former labels "SQ4 H8a/H8c") is
+   removed. No test read it; the git history keeps it.
+5. docs/decisions_sq3.md, the record of the coastal/inland analysis retired
+   on 2026-08-14 (not the thesis SQ3), is removed; the git history keeps
+   it. Its D-E28 (2026-08-11) holds for the current analysis and is carried
+   over here: the NFIP `id` is regenerated per record and the 2023 and 2024
+   in-force sets share no value, so premium change is a repeated
+   cross-section, never a within-policy change.
+6. Left as they are: "H0: ... vs H1: ..." in the test descriptions of the
+   threshold tables (null and alternative of the test; README section 6
+   says so; changing the text needs a re-run of 10 and 10b), and "H9" in
+   acs_race_load_manifest.json, which only a 04b re-run against the Census
+   API would rewrite.
+
+Re-run: 11 (also in the 2024_2025 pass) and 12_stability.

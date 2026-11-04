@@ -43,12 +43,9 @@ class TestRotBandwidth:
         expected = 2.344 * np.std(q, ddof=1) * 400 ** (-1.0 / 5.0)
         assert H.rot_bandwidth(q) == pytest.approx(expected, rel=0, abs=1e-15)
 
-    def test_default_c_is_one_and_shares_the_cv_constant(self):
+    def test_default_c_is_one_and_the_constant_is_2_344(self):
         assert H.ROT_C == 1.0
-        # the two rules must not drift: same constant, same s_q convention
-        q = np.random.default_rng(1).normal(0.0, 1.0, 300)
-        assert H.rot_bandwidth(q, 0.1) == pytest.approx(float(H.cv_grid(q)[0]))
-        assert H.rot_bandwidth(q, 5.0) == pytest.approx(float(H.cv_grid(q)[-1]))
+        assert H.ROT_CONSTANT == 2.344
 
     def test_c_scales_the_bandwidth_linearly(self):
         q = np.random.default_rng(2).normal(0.0, 1.0, 300)
@@ -57,7 +54,7 @@ class TestRotBandwidth:
         assert H.rot_bandwidth(q, 2.0) == pytest.approx(2.0 * base)
 
     def test_K4_holds_by_construction(self):
-        """Check that n a^3 ~ n^(2/5) grows without bound, unlike the CV rule."""
+        """Check that n a^3 ~ n^(2/5) grows without bound (K4)."""
         rng = np.random.default_rng(3)
         na3 = [n * H.rot_bandwidth(rng.normal(0.0, 1.0, n)) ** 3
                for n in (250, 1000, 4000, 16000)]
@@ -248,7 +245,7 @@ class TestDeterminism:
         res = M.run_cell(cell, seed=1, r=5, n_boot=39)
         assert res["c"] == H.ROT_C
         assert res["production_structure"] is False
-        assert res["median_n_a3"] > 1.0              # K4, unlike the CV rule
+        assert res["median_n_a3"] > 1.0              # K4
 
 
 

@@ -318,8 +318,7 @@ a session cache outside the tree instead.
 |---|---|
 | `docs/decisions_sq1.md` | SQ1 decisions, and since CL-2 every new entry: the rebuilt SQ3, the counting-unit correction (C20), the cleanup batches (CL-3 to CL-7, D1-D4) and their findings (F-1 onwards). |
 | `docs/decisions_sq2.md` | SQ2 threshold decisions. |
-| `docs/decisions_sq3.md` | The retired coastal/inland SQ3. |
-| `docs/decisions_sq4.md` | The equity analysis, which became today's SQ3 on 2026-08-14. |
+| `docs/decisions_sq4.md` | The distribution analysis (thesis SQ3), recorded while it was numbered SQ4 (until 2026-08-14). |
 | `docs/raw_inputs_provenance.md` | Where every raw input came from, with checksums. |
 | `docs/data_flow.md` | The generated data-flow diagram and edge list (section 3). |
 
@@ -329,6 +328,30 @@ of an old one. The preregistrations (`docs/preregistration_sq1.md`, `_sq2.md`,
 that tracked files cite. `docs/sq2_hls_grid_bootstrap_algorithm.md` governs the
 SQ2 method: `sq2_hls.py` and `10_SQ2_threshold.py` cite its sections for every
 equation of the confidence set.
+
+**Hypothesis numbering.** Code, tables and figures use the thesis numbering
+(SQ1-SQ3, H1-H7). The preregistrations and registers keep the numbering under
+which they were written:
+
+| Thesis | Preregistration |
+|---|---|
+| H1 | `docs/preregistration_sq1.md`, H1 |
+| H2, H3 | `docs/preregistration_sq2.md`, H2 and H3 |
+| H4a | `docs/preregistration_sq4.md`, H6a (A5) |
+| H4b-d, H5, H6 | not preregistered in this form (`docs/preregistration_sq4.md`, A6-A10) |
+| H7 | `docs/preregistration_sq4.md`, H9 (section 1, A2) |
+
+The other hypotheses of `docs/preregistration_sq4.md` (H6c, H7a-b, H8a-c) are
+not thesis hypotheses; the tract-median misclassification of its H7a-b is
+reported descriptively only (`MIS` in `11_SQ3_equity.py`). Suffixes in the SQ3
+tables mark sensitivity variants of a thesis hypothesis: `-USD` coverage in
+dollars, `-MAX` the share of the program maximum, `-P` with poverty as a
+control, `H7b-5` a floor of five class 1-9 policies per tract; `EXIT` (tracts
+losing every policy) is the robustness check of H5a. In the test descriptions of
+the threshold tables, `H0` and `H1` are the null and the alternative of the
+statistical test, not the thesis H1. `docs/decisions_sq3.md`, the record of the
+coastal/inland analysis retired on 2026-08-14, was removed on 2026-11-04
+(BATCH-D in `docs/decisions_sq1.md`); the git history keeps it.
 
 ## 7. What is deliberately not done
 
@@ -361,7 +384,7 @@ are left as they are on purpose:
 - **Policy-level linkage across snapshots.** The NFIP `id` is regenerated per
   record and the 2023 and 2024 in-force sets share no value, so premium change
   is a repeated cross-section, never a within-policy change
-  (`docs/decisions_sq3.md`, D-E28).
+  (D-E28 of 2026-08-11, carried over in BATCH-D of `docs/decisions_sq1.md`).
 
 ## 8. Conventions
 

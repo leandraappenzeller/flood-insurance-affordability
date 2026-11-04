@@ -568,8 +568,7 @@ def one_replication(design: str, phi: str | None, gamma0_pos: str, n: int,
     coef_hat, delta_hat, resid, _ = _fit_full(q, W, y, gamma_hat)
 
     # One bandwidth (A.3): the rule of thumb, computed once on the original
-    # sample and reused unchanged in every draw. sq2_hls.cv_bandwidth is not
-    # called here.
+    # sample and reused unchanged in every draw.
     a = H.rot_bandwidth(q, c)
     if scale == "none":
         xi_hat_val = float("nan")

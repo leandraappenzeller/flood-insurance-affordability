@@ -161,7 +161,8 @@ class TestTheTable:
         assert j.loc["H6b-USD", "role"] == "sensitivity"
         main = v[v["term"] != "JOINT"].drop_duplicates("hypothesis").set_index("hypothesis")
         assert main.loc["EXIT", "role"] == "robustness"
-        assert main.loc["H7a", "registration"].startswith("thesis H7; preregistered as H9")
+        assert main.loc["H7a", "registration"].startswith(
+            "preregistered in docs/preregistration_sq4.md")
         assert set(v["rule"]) == {SQ3.VERDICT_RULE}
 
     def test_a_joint_p_that_disagrees_with_the_h6_table_stops(self):

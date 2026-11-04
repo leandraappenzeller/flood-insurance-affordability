@@ -1,13 +1,8 @@
-"""Tests for the HLS kernel, the bandwidth rules and xi_hat in sq2_hls.
+"""Tests for the HLS kernel and xi_hat in sq2_hls.
 
 The tests assert the kernel moments kappa_2 = 1/5 and kappa_4 = 3/35
-numerically, because they make the kernel second-order. The production
-bandwidth is the rule of thumb `rot_bandwidth`. The leave-one-out CV
-bandwidth is the withdrawn rule, kept as a reference: the tests compare its
-fast form, which replaces the O(n^2) kernel matrix with windowed prefix
-sums, with a brute-force double loop to 1e-10 at n = 200; only an
-independent implementation can catch a slip there. Both rules must scale
-as n^(-1/5).
+numerically, because they make the kernel second-order. The bandwidth
+rule `rot_bandwidth` is tested in tests/test_sq2_hls_mc.py.
 
 Notes
 -----
@@ -68,113 +63,6 @@ class TestKernel:
         for ell in (1, 3):
             assert np.trapezoid(u ** ell * H.epanechnikov(u), u) == pytest.approx(
                 0.0, abs=1e-9)
-
-
-# ===========================================================================
-# CV bandwidth
-# ===========================================================================
-def _brute_force_cv(q: np.ndarray, r2: np.ndarray, a: float) -> float:
-    """Compute the leave-one-out CV score by its O(n^2) definition.
-
-    The helper shares no code with `cv_bandwidth`, so it checks it
-    independently.
-    """
-    n = q.size
-    num_terms, used = 0.0, 0
-    for t in range(n):
-        w = H.epanechnikov((q - q[t]) / a)
-        w[t] = 0.0                                  # leave one out
-        den = w.sum()
-        if den > 0:
-            m = float((w * r2).sum() / den)
-            num_terms += (r2[t] - m) ** 2
-            used += 1
-    return num_terms / used if used else float("inf")
-
-
-class TestCVBandwidth:
-    @staticmethod
-    def _data(n=200, seed=11):
-        rng = np.random.default_rng(seed)
-        q = rng.normal(0.0, 1.0, n)
-        r2 = 1.0 + 0.5 * q ** 2 + rng.normal(0.0, 0.2, n)
-        return q, r2
-
-    def test_grid_shape_and_range(self):
-        q, _ = self._data()
-        g = H.cv_grid(q)
-        assert g.size == H.CV_N_POINTS == 40
-        s_q = float(np.std(q, ddof=1))
-        base = H.CV_CONSTANT * s_q * q.size ** (-1 / 5)
-        assert g[0] == pytest.approx(H.CV_C_LOW * base, rel=1e-12)
-        assert g[-1] == pytest.approx(H.CV_C_HIGH * base, rel=1e-12)
-        assert np.all(np.diff(g) > 0)
-        ratios = g[1:] / g[:-1]
-        assert np.allclose(ratios, ratios[0], rtol=1e-12)   # log-spaced
-
-    def test_matches_brute_force_leave_one_out(self):
-        """Match the brute force to 1e-10 at n = 200 on every grid bandwidth."""
-        q, r2 = self._data(n=200)
-        res = H.cv_bandwidth(q, r2)
-        worst = 0.0
-        for i, a in enumerate(res["grid"]):
-            fast = res["cv_scores"][i]
-            slow = _brute_force_cv(q, r2, float(a))
-            if np.isfinite(fast) or np.isfinite(slow):
-                worst = max(worst, abs(fast - slow))
-        assert worst < 1e-10, f"fast CV departs from brute force by {worst:.3e}"
-
-    def test_minimum_is_interior_on_well_posed_data(self):
-        q, r2 = self._data(n=400, seed=3)
-        res = H.cv_bandwidth(q, r2)
-        assert res["ok"]
-        assert not res["at_edge"], (
-            f"CV minimum at a c-grid edge (c = {res['c']:.4g}); A.3 says warn. "
-            f"warning={res['warning']!r}")
-        assert res["warning"] == ""
-
-    def test_edge_minimum_is_reported_not_hidden(self):
-        """Flag and report a minimum forced onto the edge of a truncated grid."""
-        q, r2 = self._data(n=200)
-        full = H.cv_bandwidth(q, r2)
-        i = full["i_min"]
-        # A grid that starts at the interior optimum puts it on edge 0.
-        res = H.cv_bandwidth(q, r2, c_grid=full["grid"][i:])
-        assert res["at_edge"] is True
-        assert "c-grid edge" in res["warning"]
-
-    def test_chosen_bandwidth_is_in_the_grid_and_positive(self):
-        q, r2 = self._data()
-        res = H.cv_bandwidth(q, r2)
-        assert res["a"] > 0
-        assert np.isclose(res["a"], res["grid"][res["i_min"]], rtol=0, atol=0)
-
-    def test_shape_mismatch_raises(self):
-        q, r2 = self._data(n=50)
-        with pytest.raises(ValueError):
-            H.cv_bandwidth(q, r2[:-1])
-
-    def test_zero_dispersion_raises_rather_than_returning_a_bandwidth(self):
-        q = np.full(100, 2.0)
-        with pytest.raises(ValueError):
-            H.cv_grid(q)
-
-    def test_both_bandwidth_rules_scale_as_n_to_the_minus_one_fifth(self):
-        """Shrink the bandwidth by 32^(1/5) = 2 when n grows 32-fold at fixed s_q.
-
-        Both bandwidth rules, the CV grid and `rot_bandwidth`, scale as
-        n^(-1/5) and so satisfy K4 (algorithm document, A.3).
-        """
-        rng = np.random.default_rng(5)
-        small = rng.normal(0, 1, 1000)
-        big = np.repeat(small, 32)                  # same dispersion, 32x the n
-        s_small = float(np.std(small, ddof=1))
-        s_big = float(np.std(big, ddof=1))
-        g_small = H.cv_grid(small) / s_small
-        g_big = H.cv_grid(big) / s_big
-        assert np.allclose(g_small / g_big, 32 ** (1 / 5), rtol=1e-12)
-        rot_ratio = (H.rot_bandwidth(small) / s_small) / (H.rot_bandwidth(big) / s_big)
-        assert rot_ratio == pytest.approx(32 ** (1 / 5), rel=1e-12)
 
 
 # ===========================================================================
@@ -267,11 +155,3 @@ class TestXiHat:
         for bad in (0.0, -1.0, float("nan"), float("inf")):
             with pytest.raises(ValueError):
                 H.xi_hat(q, X, dh, resid, sse, 0.0, bad)
-
-    def test_r2_definition_is_shared_with_the_denominator(self):
-        """Use the same r2 for the CV response and eq. 16's denominator.
-
-        Otherwise the bandwidth is chosen for a different regression.
-        """
-        q, X, dh, resid, sse = self._cell(n=300)
-        assert np.allclose(H.r2_from_fit(X, dh), (X @ dh) ** 2, rtol=0, atol=0)
