@@ -731,20 +731,6 @@ def build_distribution_table(
 # Choi et al. 2024, p. 6, and personal communication, 16 July 2026), so it cannot
 # bear inferential weight and cannot reach the H1 verdict.
 
-def _equal_weighted_median(values: np.ndarray) -> float:
-    """Return the equally-weighted median across tracts.
-
-    Notes
-    -----
-    Box 3 (p. 20) does record a policy weighting, but for a different
-    quantity — the comparison of NFIP household income against all
-    single-family households. The premium-to-income ratio, which is where
-    the 0.8% headline comes from, is described as computed per tract with
-    no weighting stated. See core.CBO_AGGREGATION_JUSTIFICATION.
-    """
-    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
-
-
 def _pct_diff_vs(project: object, reference: float) -> object:
     """Return the percent difference of a project value from a reference."""
     if project is pd.NA or not reference:
@@ -962,7 +948,7 @@ def _benchmark_interval(bid: str, year: int, counties: np.ndarray, values: np.nd
         If fewer than MIN_VALID_DRAW_SHARE of the draws are finite.
     """
     boot = core.county_block_bootstrap(
-        counties, lambda idx: _equal_weighted_median(values[idx]), n_boot, seed)
+        counties, lambda idx: core.equal_weighted_median(values[idx]), n_boot, seed)
     n_valid = core.valid_draws(boot)
     if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
         raise ValueError(
@@ -1139,7 +1125,7 @@ def build_benchmark_comparison(
         core.assert_benchmark_definition(bid, definition)
 
         values = df[definition].to_numpy(dtype=float)
-        estimate = _equal_weighted_median(values)
+        estimate = core.equal_weighted_median(values)
 
         n_valid, ci_lo, ci_hi = _benchmark_interval(bid, year, counties, values, n_boot, seed)
 
@@ -1858,7 +1844,7 @@ def build_context_table(
             "n_tracts": int(len(df)),
             "n_policies": int(w.sum()),
             "share_policies_rr2": share_rr2,
-            "fiar_cbo_equal_weighted_median": _equal_weighted_median(cbo_vals),
+            "fiar_cbo_equal_weighted_median": core.equal_weighted_median(cbo_vals),
             "fiar_cbo_policy_weighted_p50": core_stats.weighted_quantiles(cbo_vals, w, [50])[0],
             "policy_level_median_premium_nominal": nominal_median,
             "policy_level_median_premium_real": nominal_median * deflator,
@@ -2082,7 +2068,7 @@ def build_percentiles_by_year(df_fiar_by_year: dict[int, pd.DataFrame]) -> pd.Da
         rec: dict[str, object] = {"year": year}
         for q in core.DISTRIBUTION_PERCENTILES:
             rec[f"P{q}_policy_weighted"] = core_stats.weighted_quantiles(cbo_vals, w, [q])[0]
-        rec["FIAR_cbo_ew_median"]  = _equal_weighted_median(cbo_vals)
+        rec["FIAR_cbo_ew_median"]  = core.equal_weighted_median(cbo_vals)
         rec["n_tracts"]            = int(len(df))
         rec["n_policies_total"]    = int(w.sum())
         rec["weighting_percentiles"] = core.WEIGHT_POLICY

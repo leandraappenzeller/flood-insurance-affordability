@@ -577,7 +577,7 @@ def h1_estimator(col: str, benchmark: float) -> Callable[[pd.DataFrame], dict[st
         frame -> {"fiar_median", "diff_vs_cbo"}.
     """
     def est(d: pd.DataFrame) -> dict[str, float]:
-        m = float(E09._equal_weighted_median(d[col].to_numpy(dtype=float)))
+        m = float(E09.core.equal_weighted_median(d[col].to_numpy(dtype=float)))
         if not np.isfinite(m):
             raise PartFailed("median not finite")
         return {"fiar_median": m, "diff_vs_cbo": m - benchmark}

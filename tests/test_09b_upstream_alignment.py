@@ -578,7 +578,7 @@ class TestRob2UsesThePrimaryGeography:
         """
         d = rebuilt_T[year]
         indep = d["full"][d["full"]["fips11"].isin(set(d["T"]))]
-        expected = ROB.equal_weighted_median(
+        expected = ROB.core.equal_weighted_median(
             indep[ROB.core.FIAR_DEF_CBO].to_numpy(dtype=float))
         got = float(rob2[(rob2["year"] == year)
                          & (rob2["robustness_id"] == "ROB2b")]["estimate"].iloc[0])

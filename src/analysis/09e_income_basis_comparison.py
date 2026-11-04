@@ -403,15 +403,6 @@ def join_bases(df_ref: pd.DataFrame, df_alt: pd.DataFrame) -> pd.DataFrame:
     return joined
 
 
-def _equal_weighted_median(values: np.ndarray) -> float:
-    """Return the equally weighted median across tracts.
-
-    It is the aggregate the benchmark comparison uses, computed with
-    core_stats.weighted_quantiles.
-    """
-    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
-
-
 def _paired_medians(ref: np.ndarray, alt: np.ndarray, idx: np.ndarray) -> tuple[float, float,
                                                                                 float]:
     """Return both medians and their difference on one index set.
@@ -419,8 +410,8 @@ def _paired_medians(ref: np.ndarray, alt: np.ndarray, idx: np.ndarray) -> tuple[
     One bootstrap replicate serves all three values, so the interval on
     the difference reflects that both medians use the same drawn counties.
     """
-    m_ref = _equal_weighted_median(ref[idx])
-    m_alt = _equal_weighted_median(alt[idx])
+    m_ref = core.equal_weighted_median(ref[idx])
+    m_alt = core.equal_weighted_median(alt[idx])
     return (m_ref, m_alt, m_alt - m_ref)
 
 

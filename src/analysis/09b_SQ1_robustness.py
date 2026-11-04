@@ -747,25 +747,6 @@ def primary_distribution_stat(primary: dict[str, object], weighting: str,
 # 3  SHARED HELPERS
 # =============================================================
 
-def equal_weighted_median(values: np.ndarray) -> float:
-    """Return the equally weighted median, the benchmark-aligned aggregate.
-
-    It equals the primary analysis's, because both call
-    core_stats.weighted_quantiles.
-
-    Parameters
-    ----------
-    values : numpy.ndarray
-        FIAR values, one per tract.
-
-    Returns
-    -------
-    float
-        The median.
-    """
-    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
-
-
 def concentration_ratios(values: np.ndarray, weights: np.ndarray) -> tuple[float, float]:
     """Return P90/P50 and P95/P50 under the given weights.
 
@@ -1084,9 +1065,9 @@ def _rob1b_estimates(
     # The reference is the current vintage on the common support, not the
     # full-sample primary estimate, so a composition difference cannot be
     # read as a vintage effect.
-    est_common_current = equal_weighted_median(med_prem / inc_now)
-    est_prior_real = equal_weighted_median(med_prem / inc_prior_real)
-    est_prior_nominal = equal_weighted_median(med_prem / inc_prior_nominal)
+    est_common_current = core.equal_weighted_median(med_prem / inc_now)
+    est_prior_real = core.equal_weighted_median(med_prem / inc_prior_real)
+    est_prior_nominal = core.equal_weighted_median(med_prem / inc_prior_nominal)
     abs_d, rel_d, within = compare_to_primary(est_common_current, est_prior_real)
     return est_common_current, est_prior_real, est_prior_nominal, abs_d, rel_d, within
 
@@ -1341,8 +1322,8 @@ def _rob2_intervals(
     counties_T = core.county_codes(pd.Series(T))
 
     def _within_T(idx: np.ndarray) -> tuple[float, float, float]:
-        a = equal_weighted_median(v_a[idx])
-        b = equal_weighted_median(v_b[idx])
+        a = core.equal_weighted_median(v_a[idx])
+        b = core.equal_weighted_median(v_b[idx])
         return (a, b, a - b)
 
     boot_T = core.county_block_bootstrap(counties_T, _within_T, N_BOOT, RANDOM_SEED)
@@ -1361,8 +1342,8 @@ def _rob2_intervals(
 
     def _selection(idx: np.ndarray) -> tuple[float, float]:
         sel = idx[in_T[idx]]
-        b = equal_weighted_median(v_p[sel]) if len(sel) else float("nan")
-        return (b, equal_weighted_median(v_p[idx]))
+        b = core.equal_weighted_median(v_p[sel]) if len(sel) else float("nan")
+        return (b, core.equal_weighted_median(v_p[idx]))
 
     boot_sel = core.county_block_bootstrap(counties_full, _selection, N_BOOT, RANDOM_SEED)
     boot_b, boot_p = boot_sel[:, 0], boot_sel[:, 1]
@@ -1383,7 +1364,7 @@ def _rob2_shared_columns(year: int, T: list[str], full: pd.DataFrame) -> dict[st
         "fiar_mean_analog_definition": FIAR_MEAN_ANALOG_DEFINITION,
         # The mean-premium analog of the full primary sample; 09d reads the
         # pair (…_primary / …_robust).
-        "fiar_mean_analog_primary": equal_weighted_median(
+        "fiar_mean_analog_primary": core.equal_weighted_median(
             full[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
         "premium_definition": (
             "total policyCost (unchanged; no building/contents split exists)"),
@@ -1418,7 +1399,7 @@ def _rob2_rows(
         "estimate": est_a,
         "n_tracts": int(len(sub_T)),
         "n_policies": int(sub_T["n_policies"].sum()),
-        "fiar_mean_analog_robust": equal_weighted_median(
+        "fiar_mean_analog_robust": core.equal_weighted_median(
             sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
         "policy_weighted_p50": core_stats.weighted_quantiles(
             v_a, sub_T["n_policies"].to_numpy(dtype=float), [50])[0],
@@ -1433,7 +1414,7 @@ def _rob2_rows(
         "estimate": est_b,
         "n_tracts": int(len(full_T)),
         "n_policies": int(full_T["n_policies"].sum()),
-        "fiar_mean_analog_robust": equal_weighted_median(
+        "fiar_mean_analog_robust": core.equal_weighted_median(
             full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
         "policy_weighted_p50": core_stats.weighted_quantiles(
             v_b, full_T["n_policies"].to_numpy(dtype=float), [50])[0],
@@ -1523,9 +1504,9 @@ def run_rob2_no_contents(
         v_b = full_T[core.FIAR_DEF_CBO].to_numpy(dtype=float)    # T, all policies
         v_p = full[core.FIAR_DEF_CBO].to_numpy(dtype=float)      # full sample, all policies
 
-        est_a = equal_weighted_median(v_a)
-        est_b = equal_weighted_median(v_b)
-        est_p = equal_weighted_median(v_p)
+        est_a = core.equal_weighted_median(v_a)
+        est_b = core.equal_weighted_median(v_b)
+        est_p = core.equal_weighted_median(v_p)
 
         n_valid_T, ci_comp, boot_b, boot_p, ci_sel = _rob2_intervals(
             T, full, v_a, v_b, v_p, year)
@@ -1610,8 +1591,8 @@ def _sample_summary(df: pd.DataFrame) -> dict[str, float]:
     w      = df["n_policies"].to_numpy(dtype=float)
     p90_p50, p95_p50 = concentration_ratios(values, w)
     return {
-        "cbo_analog": equal_weighted_median(values),
-        "fiar_mean_analog": equal_weighted_median(means),
+        "cbo_analog": core.equal_weighted_median(values),
+        "fiar_mean_analog": core.equal_weighted_median(means),
         "policy_weighted_p50": core_stats.weighted_quantiles(values, w, [50])[0],
         "p90_p50": p90_p50,
         "p95_p50": p95_p50,
@@ -2240,7 +2221,7 @@ def _rob7_no_moe_row(
 ) -> None:
     """Append the row that excludes the tracts with no published MOE."""
     n_no_cv = int((~has_cv).sum())
-    est_with_cv = equal_weighted_median(fiar[has_cv])
+    est_with_cv = core.equal_weighted_median(fiar[has_cv])
     abs_d, rel_d, within = compare_to_primary(est_primary, est_with_cv)
     rows.append({**shared,
         "cv_threshold": pd.NA,
@@ -2262,7 +2243,7 @@ def _rob7_grid_rows(
     """Append one row per threshold of ROB7_CV_GRID."""
     for thr in ROB7_CV_GRID:
         keep = has_cv & (cv <= thr)
-        est = equal_weighted_median(fiar[keep])
+        est = core.equal_weighted_median(fiar[keep])
         abs_d, rel_d, within = compare_to_primary(est_primary, est)
         n_excl = n_all - int(keep.sum())
         rows.append({**shared,
@@ -2330,7 +2311,7 @@ def run_rob7_income_precision(
         cv = (moe / ACS_MOE_Z_90) / inc
     has_cv = np.isfinite(cv) & (cv >= 0)
 
-    est_primary = equal_weighted_median(fiar)
+    est_primary = core.equal_weighted_median(fiar)
     n_all = int(len(df))
 
     shared = _rob7_shared_columns(est_primary, n_all)

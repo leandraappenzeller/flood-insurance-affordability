@@ -119,8 +119,8 @@ class TestAppendixMeasure:
         assert core.BENCHMARK_DEFINITION["Choi"] == "FIAR_mean"
 
         tr = pd.read_parquet(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet"))
-        got  = app._equal_weighted_median(tr["FIAR_mean"].to_numpy(float))
-        cbo  = app._equal_weighted_median(tr["FIAR_median"].to_numpy(float))
+        got  = core.equal_weighted_median(tr["FIAR_mean"].to_numpy(float))
+        cbo  = core.equal_weighted_median(tr["FIAR_median"].to_numpy(float))
         assert got != pytest.approx(cbo), "the appendix collapsed onto the CBO measure"
 
         a02 = pd.read_csv(A02) if os.path.exists(A02) else None
@@ -137,7 +137,7 @@ class TestAppendixMeasure:
         w = tr["n_policies"].to_numpy(float)
         equal  = core_stats.weighted_quantiles(v, core.equal_weights(len(v)), [50])[0]
         policy = core_stats.weighted_quantiles(v, w, [50])[0]
-        assert app._equal_weighted_median(v) == pytest.approx(equal, rel=1e-12)
+        assert core.equal_weighted_median(v) == pytest.approx(equal, rel=1e-12)
         assert equal != pytest.approx(policy), "the two estimands collapsed into one"
 
     @needs_appendix

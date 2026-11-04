@@ -840,6 +840,29 @@ def equal_weights(n: int) -> np.ndarray:
     return np.ones(int(n), dtype=float)
 
 
+def equal_weighted_median(values: np.ndarray) -> float:
+    """Return the median across tracts, every tract weighted equally.
+
+    It is the aggregate of H1 and of every SQ1 comparison with CBO (2017).
+    Box 3 (p. 20) of CBO (2017) records a policy weighting, but for a
+    different quantity, the comparison of NFIP household income with all
+    single-family households. The premium-to-income ratio, the source of
+    the 0.8% figure, is described as computed per tract with no weighting
+    stated. See CBO_AGGREGATION_JUSTIFICATION.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        One value per tract.
+
+    Returns
+    -------
+    float
+        The median, interpolated as core_stats.weighted_quantiles does.
+    """
+    return core_stats.weighted_quantiles(values, equal_weights(len(values)), [50])[0]
+
+
 def weighted_share_above(
     values: np.ndarray,
     weights: np.ndarray,

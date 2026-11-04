@@ -494,15 +494,6 @@ def robustness_manifest_entries(
     return pairs
 
 
-def _equal_weighted_median(values: np.ndarray) -> float:
-    """Return the equally-weighted median across tracts.
-
-    The primary CBO comparison uses the same function and interpolation
-    rule, so the comparison isolates the premium statistic.
-    """
-    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
-
-
 def load_tract_year(proc_dir: str, year: int,
                     validation: list[dict[str, object]]) -> pd.DataFrame:
     """Read one tract file and validate the invariants the appendix needs.
@@ -874,7 +865,7 @@ def build_definition_comparison(df_by_year: dict[int, pd.DataFrame]) -> pd.DataF
         n_tracts   = int(len(df))
         n_policies = int(df["n_policies"].sum())
         for def_id, def_label, column, premium_stat in DEFINITIONS:
-            estimate = _equal_weighted_median(df[column].to_numpy(dtype=float))
+            estimate = core.equal_weighted_median(df[column].to_numpy(dtype=float))
             rows.append({
                 "year": year,
                 "definition_id": def_id,
@@ -980,10 +971,10 @@ def build_benchmark_comparison(
 
     values   = df[core.FIAR_DEF_CHOI].to_numpy(dtype=float)
     counties = core.county_codes(df["fips11"])
-    estimate = _equal_weighted_median(values)
+    estimate = core.equal_weighted_median(values)
 
     boot = core.county_block_bootstrap(
-        counties, lambda idx: _equal_weighted_median(values[idx]), n_boot, seed)
+        counties, lambda idx: core.equal_weighted_median(values[idx]), n_boot, seed)
     n_valid = core.valid_draws(boot)
     if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
         raise ValueError(
