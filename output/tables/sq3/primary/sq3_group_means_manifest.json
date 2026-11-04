@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T12:03:27+00:00",
-  "runtime_seconds": 23.906,
+  "executed_utc": "2026-11-04T14:05:05+00:00",
+  "runtime_seconds": 19.13,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,20 +19,18 @@
     }
   },
   "git": {
-    "commit": "d1502ae97af2f50f1f37fa34236057dfa1eb54a1",
+    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
-      " M output/tables/provenance/stakeholder_map_manifest.json",
-      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
       " M output/tables/sq3/primary/sq3_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 4,
+    "artefacts_modified": 2,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 4 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 2 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -122,7 +120,7 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-11-04T06:35:08+00:00",
+        "modified_utc": "2026-11-04T14:03:29+00:00",
         "status": "read",
         "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
       },
@@ -130,7 +128,7 @@
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-11-04T06:35:08+00:00",
+        "modified_utc": "2026-11-04T14:03:29+00:00",
         "status": "read",
         "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
       },
@@ -943,8 +941,8 @@
     }
   ],
   "output_sha256": {
-    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "47c223a07700f7a6a9a430cb0bf65a04c6b10f45a87fe534cbb4e1583de42953",
-    "output/tables/sq3/primary/sq3_group_means_majority.csv": "4d4e52b9273679b13db2c4d4f502b6dc750db0d5058bf7f552129898c926d2ef",
+    "output/tables/sq3/primary/sq3_group_means_terciles.csv": "f2e3871a15a6b6a5091db93eaee4e5d0f426df2a4e873063d78fff7e4874d457",
+    "output/tables/sq3/primary/sq3_group_means_majority.csv": "e64fe8d0207279631783cc82fe39a4ca210c83e85da05045cfa363cdaeb31c6e",
     "output/tables/sq3/primary/sq3_raw_bins.csv": "2a4293c92f3bd1910084e0aba9aadea5ea0c13ee9fc686933ae9c7e353ae55a6",
     "output/tables/sq3/primary/sq3_raw_lowess.csv": "d2141bce6c07b6dc44e2332888d2169b3f447a352f11b123e2d3d6530ab5e813",
     "output/figures/sq3/sq3_map_majority_2024.png": "51da1ee44894e9b5267648c0a0378b4eae087bdcf9c21df16604b2719efb7381",

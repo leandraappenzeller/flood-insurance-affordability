@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T12:02:28+00:00",
-  "runtime_seconds": 76.884,
+  "executed_utc": "2026-11-04T14:04:44+00:00",
+  "runtime_seconds": 73.41,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,18 +19,17 @@
     }
   },
   "git": {
-    "commit": "d1502ae97af2f50f1f37fa34236057dfa1eb54a1",
+    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
-      " M output/tables/provenance/stakeholder_map_manifest.json"
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 2,
+    "artefacts_modified": 1,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 2 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 1 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -112,7 +111,7 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-11-04T06:35:08+00:00",
+        "modified_utc": "2026-11-04T14:03:29+00:00",
         "status": "read",
         "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
       },
@@ -120,7 +119,7 @@
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-11-04T06:35:08+00:00",
+        "modified_utc": "2026-11-04T14:03:29+00:00",
         "status": "read",
         "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
       },
@@ -1586,8 +1585,8 @@
     0.1
   ],
   "figure_sha256": {
-    "output/figures/sq3/sq3_misclassification.png": "2b54aa38612d80be891cb5e6dbd4aa5a6f8d8341a7c7d5940081127506eb0e8e",
-    "output/figures/sq3/sq3_H4_poverty.png": "45c1651e7d7cd8d575a248b65b99936715af7953d3ff4d454ac6b33f4a1763bd"
+    "output/figures/sq3/sq3_misclassification.png": "100df3197a00373f7be7217f0a4a485ab8588ee6542daf46e97000533afc0822",
+    "output/figures/sq3/sq3_H4_poverty.png": "0152a96eb047d314f77144ae72970311902c06fc359d5d7da2613fab7297c3fe"
   },
   "manifest_path": "output/tables/sq3/primary/sq3_manifest.json"
 }

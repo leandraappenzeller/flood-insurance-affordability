@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T07:42:57+00:00",
-  "runtime_seconds": 839.913,
+  "executed_utc": "2026-11-04T14:18:03+00:00",
+  "runtime_seconds": 775.615,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,60 +19,21 @@
     }
   },
   "git": {
-    "commit": "72b4e382412aea7bb6162a521efb55cad3746727",
+    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/provenance/tract_units_manifest.json",
-      " M output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
-      " M output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
-      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
-      " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
-      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
       " M output/tables/sq2/primary/sq2_indicators_manifest.json",
-      " M output/tables/sq2/primary/sq2_regime_coefficients_manifest.json",
-      " M output/tables/sq2/primary/sq2_slopes_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      " M output/tables/sq2/primary/threshold_h3_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_slopes_over_set.parquet",
-      " M output/tables/sq2/primary/threshold_h3_summary.csv",
-      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
-      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
-      " M output/tables/sq2/robustness/threshold_h2_year_change.csv",
-      " M output/tables/sq2/robustness/threshold_h3_robustness.csv",
-      " M output/tables/sq3/primary/sq3_coefficients.csv",
-      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
-      " M output/tables/sq3/primary/sq3_diagnostics.csv",
+      " M output/tables/sq3/primary/sq3_group_means_majority.csv",
       " M output/tables/sq3/primary/sq3_group_means_manifest.json",
-      " M output/tables/sq3/primary/sq3_manifest.json",
-      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
-      " M output/tables/sq3/primary/sq3_verdicts.csv",
-      " M output/tables/sq3/primary/sq3_zero_policy_logit.csv"
+      " M output/tables/sq3/primary/sq3_group_means_terciles.csv",
+      " M output/tables/sq3/primary/sq3_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 44,
+    "artefacts_modified": 5,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 44 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 5 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -250,7 +211,7 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-11-04T06:35:08+00:00",
+        "modified_utc": "2026-11-04T14:03:29+00:00",
         "status": "read",
         "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
       },
@@ -258,7 +219,7 @@
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-11-04T06:35:08+00:00",
+        "modified_utc": "2026-11-04T14:03:29+00:00",
         "status": "read",
         "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
       },
@@ -310,14 +271,14 @@
         "path": "output/tables/sq3/primary/sq3_coefficients.csv",
         "sha256": "29efc59cb66cfb7de1eea8eb22526509adb9e64713b18444243c9664f2e33e1f",
         "size_bytes": 63426,
-        "modified_utc": "2026-11-04T07:27:49+00:00",
+        "modified_utc": "2026-11-04T14:04:40+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq3/primary/sq3_verdicts.csv",
         "sha256": "661de1636b6f880bdcbf6cbfc638e145426e67723af3ef3a43a9f5050f6af618",
         "size_bytes": 9482,
-        "modified_utc": "2026-11-04T07:27:49+00:00",
+        "modified_utc": "2026-11-04T14:04:41+00:00",
         "status": "read"
       }
     ],
@@ -1125,8 +1086,8 @@
   ],
   "output_sha256": {
     "output/tables/stability/stability_estimates.csv": "f3400104b1d8b756ab1221c91d19fd9a1c74acf03b5e0bc6549f07f7398b82f9",
-    "output/tables/stability/stability_summary.csv": "1a37d86e109b1cf45be2ed2331d59dd25b42dc10cce520c79244cdbb58bbae1c",
-    "output/figures/stability/stability_forest.png": "e03039fa9094c0e61d009c425381708483211b96d343349a9663293616d93229"
+    "output/tables/stability/stability_summary.csv": "4445c001da3a9654033c7da3f365d5ebf1547622f9b53cfdf2f7343169dd21be",
+    "output/figures/stability/stability_forest.png": "e7989d28dbb5cb27275b8dbb2f89747750e274de9891918cd4ccf0c440b69f74"
   },
   "run_mode": "final",
   "valid_for_inference": true,
@@ -1204,7 +1165,7 @@
   "ct_retired_county_rows": {
     "H1": 3
   },
-  "full_pass_seconds": 5.1,
+  "full_pass_seconds": 5.6,
   "guard": [
     {
       "sample_id": "H1",

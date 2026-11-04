@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T12:10:17+00:00",
-  "runtime_seconds": 30.567,
+  "executed_utc": "2026-11-04T14:18:28+00:00",
+  "runtime_seconds": 22.844,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,25 +19,23 @@
     }
   },
   "git": {
-    "commit": "d1502ae97af2f50f1f37fa34236057dfa1eb54a1",
+    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
-      " M output/tables/provenance/stakeholder_map_manifest.json",
-      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
-      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
+      " M output/tables/sq3/primary/sq3_group_means_majority.csv",
       " M output/tables/sq3/primary/sq3_group_means_manifest.json",
+      " M output/tables/sq3/primary/sq3_group_means_terciles.csv",
       " M output/tables/sq3/primary/sq3_manifest.json",
-      " M pairs/2024_2025/output/tables/provenance/figures_manifest.json",
-      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_segmented_manifest.json",
-      " M pairs/2024_2025/output/tables/sq3/primary/sq3_manifest.json"
+      " M output/tables/stability/stability_manifest.json",
+      " M output/tables/stability/stability_summary.csv"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 9,
+    "artefacts_modified": 7,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 9 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 7 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -1252,7 +1250,7 @@
     "output/figures/sq2/sq2_raw_by_poverty.png": "db52930e89fbe19c0245390a1c29bfae3ded2449efe10a772aa626c7ba9c6ba5",
     "output/figures/sq2/sq2_raw_zoom_by_fiar.png": "4aedbaa44419940ceca3a082af6326d6d74decd80dd529f98db24fcc7b69a19e",
     "output/figures/sq2/sq2t_fig2_cer_regime_level_shift.png": "d1df80109e23bdabe0a6515697c4eaf74e9f53697da2b33cef74b4c1b7194db2",
-    "output/figures/sq2/sq2t_hls_sets_primary.png": "e970dc234c77c79a63a47cffaa810962d91b848fdeb6f96549b7cc55a20bd447",
+    "output/figures/sq2/sq2t_hls_sets_primary.png": "2109d790eac46b81b650fdba1f913807a1064f4b61dc11a4e67b1f6f74f77972",
     "output/figures/sq2/sq2t_regime_fits_primary.png": "8f215acc6f2f9720497e98f0c78bd2835ffbb962b3b0021b8503117e80dce193"
   },
   "figures_not_drawn": {},

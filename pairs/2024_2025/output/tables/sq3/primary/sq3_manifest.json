@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-11-04T12:05:26+00:00",
-  "runtime_seconds": 16.831,
+  "executed_utc": "2026-11-04T14:20:01+00:00",
+  "runtime_seconds": 16.079,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,22 +19,25 @@
     }
   },
   "git": {
-    "commit": "d1502ae97af2f50f1f37fa34236057dfa1eb54a1",
+    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nfip_long_run/nfip_long_run_policy_count_manifest.json",
-      " M output/tables/provenance/stakeholder_map_manifest.json",
-      " M output/tables/sq2/robustness/sq2_segmented_manifest.json",
-      " M output/tables/sq3/primary/sq3_coverage_gaps_manifest.json",
+      " M output/tables/provenance/figures_manifest.json",
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
+      " M output/tables/sq3/primary/sq3_group_means_majority.csv",
       " M output/tables/sq3/primary/sq3_group_means_manifest.json",
-      " M output/tables/sq3/primary/sq3_manifest.json"
+      " M output/tables/sq3/primary/sq3_group_means_terciles.csv",
+      " M output/tables/sq3/primary/sq3_manifest.json",
+      " M output/tables/stability/stability_manifest.json",
+      " M output/tables/stability/stability_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/primary/sq2_indicators_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "code_dirty": false,
-    "artefacts_modified": 6,
+    "artefacts_modified": 9,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 6 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 9 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -54,7 +57,7 @@
         "path": "pairs/2024_2025/data/processed/dyn_panel_unit.parquet",
         "sha256": "ed4c5ec2062cc82901a32e6d68e677f14e40766b037791f9047099dbbaaa48c9",
         "size_bytes": 2211795,
-        "modified_utc": "2026-11-04T07:50:10+00:00",
+        "modified_utc": "2026-11-04T14:19:44+00:00",
         "status": "read",
         "content_sha256": "content-v1:08001e53d061c1749fcd8c5ed332aa6801129a59bfec424b725b4ba89493912a"
       },
