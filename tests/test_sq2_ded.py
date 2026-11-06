@@ -1,6 +1,6 @@
 """Tests that the DII of H2 and H3 is the building deductible change.
 
-H2 (10b) and H3 (10) conclude on the change in the mean building
+H2 (10_SQ2_indicators) and H3 (10) conclude on the change in the mean building
 deductible. The combined (building + contents) deductible falls when a
 household drops its contents cover, which reads as less retained risk
 although the household is worse insured; it stays as the 10b robustness
@@ -26,6 +26,7 @@ import pandas as pd
 import pytest
 
 import helpers  # noqa: E402
+import sq2_core  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
@@ -44,6 +45,7 @@ def _load(filename: str, alias: str):
 
 tr = _load("10_SQ2_threshold.py", "_tr_for_sq2_ded")
 rob = _load("10b_SQ2_robustness.py", "_rob_for_sq2_ded")
+ind = _load("10_SQ2_indicators.py", "_ind_for_sq2_ded")
 
 
 # =============================================================
@@ -204,7 +206,7 @@ class TestRobustnessBattery:
 
 
 # =============================================================
-# 10b: H2
+# 10_SQ2_indicators: H2
 # =============================================================
 
 class TestH2CombinedRow:
@@ -233,9 +235,9 @@ class TestH2CombinedRow:
             "q": rng.uniform(0, 0.03, n)})
 
     def test_the_family_is_unchanged_and_the_combined_row_is_robustness(self) -> None:
-        assert rob.H2_FAMILY == ["CER", "CDI", "DII"]
-        assert rob.H2_ROBUSTNESS == ["DII_combined"]
-        h2 = rob.h2_year_change(self._tr_stub(), self._panel(), "q", 99, 3, "final")
+        assert sq2_core.H2_FAMILY == ["CER", "CDI", "DII"]
+        assert sq2_core.H2_ROBUSTNESS == ["DII_combined"]
+        h2 = ind.h2_year_change(self._tr_stub(), self._panel(), "q", 99, 3, "final")
         assert list(h2["outcome"]) == ["CER", "CDI", "DII", "CTU", "DII_combined"]
         assert list(h2["role"]) == ["confirmatory"] * 3 + ["descriptive", "robustness"]
 
@@ -250,19 +252,19 @@ class TestH2CombinedRow:
             return df[np.isfinite(df[outcome].to_numpy(dtype=float))].copy(), {}
         stub.prepare_outcome_sample = prepare
         stub.CER_NO_FLOOR = 1
-        h2 = rob.h2_year_change(stub, self._panel(), "q", 99, 3, "final", self._panel())
+        h2 = ind.h2_year_change(stub, self._panel(), "q", 99, 3, "final", self._panel())
         assert list(h2["outcome"]).count("CER") == 1
-        row = h2[h2["outcome"] == rob.H2_CER_NO_FLOOR].iloc[0]
+        row = h2[h2["outcome"] == sq2_core.H2_CER_NO_FLOOR].iloc[0]
         assert row["role"] == "robustness"
         assert floors[-1] == 1
 
     def test_the_robustness_row_takes_a_verdict_by_the_same_rule(self) -> None:
-        h2 = rob.h2_year_change(self._tr_stub(), self._panel(), "q", 99, 3, "final")
+        h2 = ind.h2_year_change(self._tr_stub(), self._panel(), "q", 99, 3, "final")
         row = h2[h2["outcome"] == "DII_combined"].iloc[0]
-        assert row["verdict"] == rob.assign_h2_verdict(row["p_two_raw"], row["mean_change"],
+        assert row["verdict"] == sq2_core.assign_h2_verdict(row["p_two_raw"], row["mean_change"],
                                                        tr.H3_ALPHA)
-        assert row["verdict"] == rob.H2_VERDICT_CONTRADICTED       # mean -0.02, n 400
-        assert h2[h2["outcome"] == "CTU"].iloc[0]["verdict"] == rob.H2_VERDICT_DESCRIPTIVE
+        assert row["verdict"] == sq2_core.H2_VERDICT_CONTRADICTED       # mean -0.02, n 400
+        assert h2[h2["outcome"] == "CTU"].iloc[0]["verdict"] == sq2_core.H2_VERDICT_DESCRIPTIVE
 
 
 # =============================================================

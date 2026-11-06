@@ -1,14 +1,14 @@
-"""Tests that the console reporting of 10b_SQ2_robustness runs.
+"""Tests that the console reporting of 10b_SQ2_robustness and of H2 runs.
 
-The other SQ2 tests import 10b_SQ2_robustness but never call its
-reporting functions, and an import does not prove that a function body
-can run: Python resolves a global name only at call time. These tests
-call _print_robustness, _print_h2 and any other single-argument reporter
-on frames with the schemas 10b writes and assert that they complete. They
-check no threshold, p-value or verdict, so a legitimate change of results
-does not break them. A last test checks, with the builders stubbed, that
-10's build_analysis_frame keeps the weight and cluster columns that 10b's
-H2 reads.
+The other SQ2 tests import the stages but never call their reporting
+functions, and an import does not prove that a function body can run:
+Python resolves a global name only at call time. These tests call 10b's
+_print_robustness and any other single-argument reporter of 10b, and the
+_print_h2 of 10_SQ2_indicators, on frames with the schemas the stages
+write and assert that they complete. They check no threshold, p-value or
+verdict, so a legitimate change of results does not break them. A last
+test checks, with the builders stubbed, that 10's build_analysis_frame
+keeps the weight and cluster columns that H2 reads.
 
 Notes
 -----
@@ -43,6 +43,7 @@ def _load(name: str, alias: str):
 
 
 rob = _load("10b_SQ2_robustness.py", "_rob_reporting_test")
+ind = _load("10_SQ2_indicators.py", "_ind_reporting_test")
 
 
 # The seven variants, in the order 10b runs them.
@@ -81,7 +82,7 @@ def _frame() -> pd.DataFrame:
 
 
 def _h2_frame() -> pd.DataFrame:
-    """Build a synthetic frame with the columns 10b's H2 reporter reads.
+    """Build a synthetic frame with the columns the H2 reporter reads.
 
     Nineteen draws put the resolution floor 2 / (1 + 19) = 0.1 above
     alpha, and valid_for_inference is False, so every branch of _print_h2
@@ -102,8 +103,8 @@ def _h2_frame() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-#: The frame each known reporter takes.
-_REPORTER_FRAMES = {"_print_robustness": _frame, "_print_h2": _h2_frame}
+#: The frame each known reporter of 10b takes.
+_REPORTER_FRAMES = {"_print_robustness": _frame}
 
 
 class TestTheReportingPathExecutes:
@@ -135,9 +136,9 @@ class TestTheReportingPathExecutes:
 
     def test_print_h2_runs_to_its_last_line(self, capsys):
         """Run the H2 reporter on an H2-shaped frame, without suppression."""
-        rob._print_h2(_h2_frame())
+        ind._print_h2(_h2_frame())
         out = capsys.readouterr().out
-        assert rob.H2_CAVEAT in out
+        assert ind.sq2_core.H2_CAVEAT in out
         assert "%.4f" % (2.0 / (1.0 + 19)) in out, "the resolution floor was not printed"
 
     def test_every_single_argument_reporter_can_be_called(self, capsys):
@@ -168,8 +169,9 @@ class TestTheReportingPathExecutes:
 def test_the_analysis_frame_carries_the_weight_h2_reads(monkeypatch):
     """Check that 10's analysis frame has the weight and cluster columns.
 
-    10b's policy-weighted H2 reads both from the frame it gets from
-    build_analysis_frame; the builders are stubbed, so no data is needed.
+    The policy-weighted H2 test of 10_SQ2_indicators reads both from the
+    frame it gets from build_analysis_frame; the builders are stubbed, so no
+    data is needed.
     """
     tr = _load("10_SQ2_threshold.py", "_tr_for_frame_columns")
     panel = pd.DataFrame({"n_policies": [3, 7], "county5": ["01001", "01003"]})

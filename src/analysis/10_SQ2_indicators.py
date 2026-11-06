@@ -1,14 +1,17 @@
-"""Compute the SQ2 coverage-erosion indicators CER, CDI, DII and CTU.
+"""Compute the SQ2 coverage-erosion indicators CER, CDI, DII and CTU, and test H2.
 
-The stage measures the margins H2 concludes on, from Y0 = min(YEARS) to
-Y1 = max(YEARS) (2023 to 2024 on the primary pass), per merged tract unit.
-Around the six indicators it computes their distributions, the
-extensive-versus-intensive dollar decomposition, a county-cluster bootstrap,
-Moran's I, the income split and levels, and a robustness grid. The stage
-states no verdict: H2
-is decided in 10b_SQ2_robustness.py under docs/preregistration_sq2.md
-Entry 5 (fixed before the null was computed), and H3 in 10_SQ2_threshold.py,
-so no number produced here may be quoted as an H2 estimate.
+The stage measures the margins of H2 from Y0 = min(YEARS) to Y1 = max(YEARS)
+(2023 to 2024 on the primary pass), per merged tract unit. Around the six
+indicators it computes their distributions, the extensive-versus-intensive
+dollar decomposition, a county-cluster bootstrap, Moran's I, the income split
+and levels, and a robustness grid; these are descriptive.
+
+It then tests H2 under docs/preregistration_sq2.md, Entry 5 (fixed before
+the null was computed): the policy-weighted mean change per outcome, on the
+estimation samples of the H3 analysis, which 10_SQ2_threshold builds, so H2
+and H3 describe the same tract units (section 9). The H2 estimate is
+h2_year_change.csv; the descriptive indicators rest on this stage's own panel
+and are not H2 estimates. H3 is tested in 10_SQ2_threshold.py.
 
 Notes
 -----
@@ -94,6 +97,8 @@ data/processed/dyn_robustness_grid_national.csv
     Read by no stage (inspection file).
 data/processed/dyn_spatial_tract_national.csv
     Read by no stage (inspection file).
+output/tables/sq2/primary/h2_year_change.csv
+    Read by 12_stability, sq2_h2a_breadth.
 output/tables/sq2/primary/sq2_indicators_manifest.json
 
 dyn_panel_tract is the level panel (H4b-d, H6b-d) and dyn_panel_unit the
@@ -308,6 +313,14 @@ def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.Sta
         inputs.append(core_io.StageInput(
             path=os.path.join(proc, tmpl.format(pair=pair)),
             produced_by="07b_tract_units.py", depends_on=(nfip,)))
+    # H2 runs on 10_SQ2_threshold's panel, which also reads the FIAR tract
+    # file of the run's baseline year; in a pass that is not the cut file.
+    fiar_y0 = _shared_input(proc, core_io.FIAR_TRACT_FILENAME_TMPL.format(
+        basis="B19013", year=min(YEARS)))
+    if fiar_y0 not in {i.path for i in inputs}:
+        inputs.append(core_io.StageInput(
+            path=fiar_y0, produced_by="09_SQ1_national.py --income-basis B19013",
+            depends_on=(nfip,) if primary else ()))
     return inputs
 
 
@@ -2012,7 +2025,217 @@ def robustness_grid(panel_by_scope: dict[tuple[str, str], pd.DataFrame],
 
 
 # #####################################################################
-# 9  MAIN
+# 9  H2: THE YEAR-CHANGE TEST
+# #####################################################################
+# H2 runs on the per-outcome estimation samples of the H3 analysis, built by
+# 10_SQ2_threshold, so H2 and H3 describe the same tract units. The rule and
+# its words are in sq2_core (section 9), the samples in 10_SQ2_threshold.
+#: County-block draws of the H2 test: 500, the number 10b gave it (its
+#: ROB_N_BOOT_DEFAULT) before the test moved here.
+H2_N_BOOT: int = 500
+
+
+def h2_year_change(
+    tr, df: pd.DataFrame, q_col: str, n_boot: int, seed: int, mode: str,
+    df_no_floor: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Test per outcome whether the policy-weighted year change is zero.
+
+    Parameters
+    ----------
+    tr : module
+        The loaded 10_SQ2_threshold module.
+    df : pandas.DataFrame
+        The panel from 10_SQ2_threshold.build_analysis_frame.
+    q_col : str
+        The FIAR column passed to tr.prepare_outcome_sample.
+    n_boot : int
+        County-block bootstrap draws.
+    seed : int
+        Seed of the bootstrap.
+    mode : str
+        "final" or "smoke"; only "final" is valid for inference.
+    df_no_floor : pandas.DataFrame or None, optional
+        The frame of build_analysis_frame(universe=tr.PANEL_ANY_BASELINE);
+        when given, CER is also tested without a baseline floor.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per outcome present in `df`; the function writes nothing.
+
+    Notes
+    -----
+    Each outcome runs on tr.prepare_outcome_sample(), its H3 estimation
+    sample (CTU takes the intensive-margin sample of CDI and DII), with
+    weights and clusters from the same panel, so H2 and H3 describe the
+    same tracts. The headline is the two-sided plus-one p of
+    tr._plus_one_bootstrap_p; the one-sided adverse p is reported and never
+    decisive. H2 stays two-sided: the one-sided H3 slope test
+    (docs/decisions_sq2.md, D3) changed nothing else.
+    """
+    alpha = tr.H3_ALPHA
+    rows: list[dict[str, Any]] = []
+    raw_two: dict[str, float] = {}
+
+    # (row label, column, frame, CER floor); the sensitivity row reads CER
+    # from the no-floor frame and is labelled so that no reader of the
+    # outcome column mistakes it for the confirmatory CER row.
+    jobs = [(o, o, df, None) for o in
+            sq2_core.H2_FAMILY + sq2_core.H2_DESCRIPTIVE + sq2_core.H2_ROBUSTNESS]
+    if df_no_floor is not None:
+        jobs.append((sq2_core.H2_CER_NO_FLOOR, "CER", df_no_floor, tr.CER_NO_FLOOR))
+    for outcome, column, frame_o, cer_floor in jobs:
+        confirmatory = outcome in sq2_core.H2_FAMILY
+        role = ("confirmatory" if confirmatory
+                else "robustness" if outcome in sq2_core.H2_ROBUSTNESS + [sq2_core.H2_CER_NO_FLOOR]
+                else "descriptive")
+        if column not in frame_o.columns:
+            print(f"  H2: column {column} absent from the panel -- skipped.")
+            continue
+        if cer_floor is None:
+            sub, _meta = tr.prepare_outcome_sample(frame_o, column, q_col)
+        else:
+            sub, _meta = tr.prepare_outcome_sample(frame_o, column, q_col, cer_floor)
+        sub = sub.copy()
+        sub[outcome] = sub[column]
+        v = sub[outcome].to_numpy(dtype=float)
+        w = sub["weight"].to_numpy(dtype=float)
+        clu = sub["cluster"].to_numpy()
+
+        point = sq2_core.h2_weighted_mean(v, w)
+        boot = sq2_core.h2_cluster_bootstrap(v, w, clu, n_boot, seed)
+        finite = boot[np.isfinite(boot)]
+        ci_lo = float(np.percentile(finite, 2.5)) if len(finite) else float("nan")
+        ci_hi = float(np.percentile(finite, 97.5)) if len(finite) else float("nan")
+        p_two = tr._plus_one_bootstrap_p(boot, 0.0)   # default side: two_sided
+        # One-sided, adverse (H1: mean change > 0), same plus-one estimator.
+        p_one = (float((1 + int(np.sum(finite <= 0.0))) / (1 + len(finite)))
+                 if len(finite) else float("nan"))
+        if confirmatory:
+            raw_two[outcome] = p_two
+
+        rows.append({
+            "outcome": outcome,
+            "role": role,
+            "n_tracts": int(len(v)),
+            "n_counties": int(len(np.unique(clu))),
+            "total_weight": float(w.sum()),
+            "mean_change": point,
+            "mean_change_x100": tr.outcome_ratio_to_pp(point),
+            "ci_low_x100": tr.outcome_ratio_to_pp(ci_lo),
+            "ci_high_x100": tr.outcome_ratio_to_pp(ci_hi),
+            "unit": "pp" if outcome in sq2_core.H2_UNIT_PP_OUTCOMES else "%",
+            "p_two_raw": p_two,
+            "p_one_adverse": p_one,
+            "verdict": sq2_core.H2_VERDICT_DESCRIPTIVE,
+            "caveat": sq2_core.H2_CAVEAT,
+            # The caveat keeps Entry 5's preregistered ranges verbatim; the
+            # sample this row actually used stands beside it.
+            "caveat_realised_sample": (
+                f"realised for this outcome: {len(v):,} tract units in "
+                f"{len(np.unique(clu)):,} county clusters"),
+            "multiplicity_correction": tr.MULTIPLICITY_CORRECTION,
+            "alpha": alpha,
+            "bootstrap_draws": n_boot,
+            "seed": seed,
+            # H2 is policy-weighted, so it must not take tr.REGRESSION_WEIGHTING, which
+            # describes the equal-tract H3 fits.
+            "weighting": "policy (w = baseline in-force policies)",
+            "weight_variable": "n_policies (baseline in-force policies)",
+            "run_mode": mode,
+            "valid_for_inference": (mode == "final"),
+        })
+
+    # CTU takes no verdict because of what the margin means, not because of
+    # multiplicity.
+    for r in rows:
+        if r["role"] not in ("confirmatory", "robustness"):
+            continue
+        r["verdict"] = sq2_core.assign_h2_verdict(r["p_two_raw"], r["mean_change"], alpha)
+    return pd.DataFrame(rows)
+
+
+def _print_h2(frame: pd.DataFrame) -> None:
+    """Print the H2 table, its resolution floor and the caveat."""
+    y0, y1 = sorted(core_io.run_context().years)          # the run's pair
+    print(f"\n{'=' * 78}\nH2 -- do the coverage outcomes change {y0} -> {y1}?\n{'=' * 78}")
+    if frame.empty:
+        print("  No outcome column present on the panel; nothing tested.")
+        return
+    print("  Preregistered rule: docs/preregistration_sq2.md, Entry 5. Positive = adverse.")
+    print("  Verdicts are PER OUTCOME; there is no aggregate H2 verdict.")
+    print(f"  Weighting: {frame['weighting'].iloc[0]} (w = {frame['weight_variable'].iloc[0]}); "
+          f"{int(frame['bootstrap_draws'].iloc[0])} county-block draws, seed "
+          f"{int(frame['seed'].iloc[0])}.")
+    if not bool(frame["valid_for_inference"].iloc[0]):
+        print(f"  *** run_mode={frame['run_mode'].iloc[0]} -- NOT valid for inference. ***")
+    print(f"\n  {'outcome':<8} {'role':<13} {'n':>7} {'change (pp)':>12} "
+          f"{'95% CI (pp)':>22} {'p 2-sided':>10}  verdict")
+    print(f"  {'-' * 94}")
+    for _, r in frame.iterrows():
+        ci = f"[{r['ci_low_x100']:.4f}, {r['ci_high_x100']:.4f}]"
+        print(f"  {r['outcome']:<8} {r['role']:<13} {r['n_tracts']:>7,} "
+              f"{r['mean_change_x100']:>12.4f} {ci:>22} {r['p_two_raw']:>10.4f}  {r['verdict']}")
+    print(f"  {'-' * 94}")
+    # Resolution floor: the plus-one estimator cannot return a two-sided p
+    # below 2/(1+n_boot). When that floor is >= alpha, no outcome can be
+    # "supported", and every "not supported" reflects the draw count, not the
+    # data. The note is printed so the table is not read as a result.
+    n_boot = int(frame["bootstrap_draws"].iloc[0])
+    alpha = float(frame["alpha"].iloc[0])
+    p_floor = 2.0 / (1.0 + n_boot)
+    if p_floor >= alpha:
+        print(f"\n  *** RESOLUTION FLOOR: with {n_boot} draws the smallest attainable two-sided p "
+              f"is")
+        print(f"      {p_floor:.4f} >= alpha={alpha}.")
+        print("      NO outcome can be 'supported' at this draw count. The verdict column above is")
+        print("      uninformative about the data; the effect sizes and intervals are not.")
+    print(f"\n  {sq2_core.H2_CAVEAT}")
+    # The caveat's ranges are Entry 5's wording and stay verbatim; the
+    # realised n per outcome is printed beside them.
+    print("  Realised: " + "; ".join(
+        f"{r['outcome']} {int(r['n_tracts']):,} units / {int(r['n_counties']):,} counties"
+        for _, r in frame.iterrows()) + ".")
+
+
+
+
+def run_h2() -> str:
+    """Build the H3 samples, test H2, print the table and write it.
+
+    Returns
+    -------
+    str
+        Absolute path of the H2 table.
+
+    Notes
+    -----
+    The panel is 10_SQ2_threshold.build_analysis_frame, once as H3 uses it
+    and once without the CER baseline floor for the sensitivity row. The
+    seed is 10's RANDOM_SEED.
+    """
+    tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_h2")
+    proc_dir = os.path.join(RUN_ROOT, tr.PROCESSED_DATA_DIR)
+    nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
+    _banner("H2: the year-change test",
+            f"on the H3 estimation samples (baseline {tr.BASELINE_YEAR})")
+    df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
+    df_no_floor = tr.build_analysis_frame(proc_dir, nfip_path, announce=False,
+                                          universe=tr.PANEL_ANY_BASELINE)
+    h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"], H2_N_BOOT,
+                        tr.RANDOM_SEED, "final", df_no_floor)
+    path = os.path.join(RUN_ROOT, os.path.dirname(OUT_MANIFEST), sq2_core.H2_FILENAME)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    h2.to_csv(path, index=False, lineterminator="\n")
+    print(f"\nSaved {sq2_core.H2_FILENAME} ({len(h2)} rows) to "
+          f"{core_io.project_relative(path, os.fspath(REPO_ROOT))}")
+    _print_h2(h2)
+    return path
+
+
+# #####################################################################
+# 10  MAIN
 # #####################################################################
 
 # --- MAIN ---
@@ -2539,8 +2762,10 @@ def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
         seed=RANDOM_SEED,
         stale_inputs=stale,
         extra={
-            "role": "SQ2 descriptive indicators",
-            "states_hypothesis_verdict": False,
+            "role": "SQ2 indicators and the H2 year-change test",
+            "states_hypothesis_verdict": True,
+            "hypothesis_verdicts_stated": [
+                "H2 (per outcome; docs/preregistration_sq2.md, Entry 5)"],
             "declared_inputs": declared,
             **core_io.primary_reads_extra(
                 [i.path for i in inputs if os.path.exists(i.path)]),   # primary-tree reads
@@ -2558,6 +2783,7 @@ def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
                 "bootstrap_draws_grid": N_BOOT_GRID,
                 "permutations": N_PERM,
                 "min_policies_per_tract": MIN_POLICIES_PER_TRACT,
+                "h2_bootstrap_draws": H2_N_BOOT,
             },
         },
     )
@@ -2596,6 +2822,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     con.execute("SET threads=2")
     results = _run_pipeline(con, paths)
     written = _write_outputs(results, paths)
+    written.append(run_h2())
 
     outputs = [core_io.project_relative(p, base_dir) for p in written]
     outputs.append(LOG_PATH.replace(os.sep, "/"))

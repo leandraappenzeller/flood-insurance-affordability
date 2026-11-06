@@ -14,14 +14,15 @@ Run::
 
     python src/analysis/sq2_h2a_breadth.py [--allow-dirty]
 
-Run after 10b. Under FIA_PAIR=2024_2025 the script reads and writes the
-pass tree.
+Run after 10_SQ2_indicators and 10_SQ2_threshold. Under FIA_PAIR=2024_2025
+the script reads and writes the pass tree.
 
 The sample, weights, clusters, draw count and seed are H2's own: the CER
 panel of 10, weighted by baseline in-force policies, with county clusters
-and the bootstrap_draws and seed that 10b recorded; the bootstrap is 10b's
-own function. The script first reproduces 10b's CER mean and interval and
-stops if it cannot, so every number it adds describes the tested sample.
+and the bootstrap_draws and seed that 10_SQ2_indicators recorded; the
+bootstrap is H2's own (sq2_core). The script first reproduces the H2 CER
+mean and interval and stops if it cannot, so every number it adds describes
+the tested sample.
 
 Inputs:
 
@@ -29,8 +30,8 @@ data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet
     From 10_SQ2_threshold.
 data/processed/unit_panel_<year>_<year>.parquet
     From 07b.
-output/tables/sq2/robustness/threshold_h2_year_change.csv
-    From 10b.
+output/tables/sq2/primary/h2_year_change.csv
+    From 10_SQ2_indicators.
 
 Outputs:
 
@@ -65,6 +66,7 @@ import pandas as pd
 
 BASE_DIR = os.fspath(REPO_ROOT)
 import core_io  # noqa: E402
+import sq2_core  # noqa: E402
 
 SCRIPT = "src/analysis/sq2_h2a_breadth.py"
 ANALYSIS_NAME = "SQ2 H2a breadth - how the net policy loss is shared across counties"
@@ -76,9 +78,9 @@ OUT_DIR_PARTS = ("output", "tables", "sq2", "diagnostics", "h2a_breadth")
 SUMMARY_NAME = "sq2_h2a_breadth.csv"
 COUNTIES_NAME = "sq2_h2a_counties.csv"
 MANIFEST_NAME = "sq2_h2a_breadth_manifest.json"
-H2_TABLE_PARTS = ("output", "tables", "sq2", "robustness", "threshold_h2_year_change.csv")
+H2_TABLE_PARTS = ("output", "tables", "sq2", "primary", sq2_core.H2_FILENAME)
 
-#: 10b's CER mean and interval must be reproduced to this absolute tolerance.
+#: The H2 CER mean and interval must be reproduced to this absolute tolerance.
 #: Same rows, same draws; only the order of floating-point sums may differ.
 REPRODUCTION_TOL = 1e-9
 ROLE_NOTE = ("descriptive; added after the H2 results were known; "
@@ -97,7 +99,7 @@ def input_paths(run_root: str = RUN_ROOT) -> dict[str, str]:
     -------
     dict
         Paths keyed "panel" (CER panel of 10), "units" (unit panel of 07b)
-        and "h2" (10b's H2 year-change table).
+        and "h2" (the H2 year-change table).
     """
     y0, y1 = sorted(core_io.run_context().years)
     processed = os.path.join(run_root, "data", "processed")
@@ -124,13 +126,13 @@ def stage_inputs(base_dir: str = BASE_DIR,
     -------
     list of core_io.StageInput
         The panel (from 10_SQ2_threshold), the unit panel (from 07b) and
-        the H2 table (from 10b).
+        the H2 table (from 10_SQ2_indicators).
     """
     paths = input_paths(run_root or base_dir)
     return [
         core_io.StageInput(path=paths["panel"], produced_by="10_SQ2_threshold.py"),
         core_io.StageInput(path=paths["units"], produced_by="07b_tract_units.py"),
-        core_io.StageInput(path=paths["h2"], produced_by="10b_SQ2_robustness.py"),
+        core_io.StageInput(path=paths["h2"], produced_by="10_SQ2_indicators.py"),
     ]
 
 
@@ -171,18 +173,16 @@ def load_cer_sample(panel_path: str, units_path: str) -> pd.DataFrame:
                                   "n_policies_y1": "policies_later", "county5": "county"})
 
 
-def reproduce_h2(sample: pd.DataFrame, h2_row: pd.Series, rob) -> None:
-    """Recompute 10b's CER mean and interval and stop unless they match.
+def reproduce_h2(sample: pd.DataFrame, h2_row: pd.Series) -> None:
+    """Recompute the H2 CER mean and interval and stop unless they match.
 
     Parameters
     ----------
     sample : pandas.DataFrame
         H2a sample from `load_cer_sample`.
     h2_row : pandas.Series
-        CER row of 10b's H2 table, with mean_change, ci_low_x100, ci_high_x100,
+        CER row of the H2 table, with mean_change, ci_low_x100, ci_high_x100,
         bootstrap_draws and seed.
-    rob : module
-        The loaded 10b_SQ2_robustness module, whose bootstrap is used.
 
     Raises
     ------
@@ -191,14 +191,14 @@ def reproduce_h2(sample: pd.DataFrame, h2_row: pd.Series, rob) -> None:
         REPRODUCTION_TOL.
     """
     v, w = sample["cer"].to_numpy(float), sample["weight"].to_numpy(float)
-    point = rob._h2_weighted_mean(v, w)
-    boot = rob._h2_cluster_bootstrap(v, w, sample["county"].to_numpy(),
-                                     int(h2_row["bootstrap_draws"]), int(h2_row["seed"]))
+    point = sq2_core.h2_weighted_mean(v, w)
+    boot = sq2_core.h2_cluster_bootstrap(v, w, sample["county"].to_numpy(),
+                                         int(h2_row["bootstrap_draws"]), int(h2_row["seed"]))
     ours = (point, np.percentile(boot, 2.5), np.percentile(boot, 97.5))
     theirs = (h2_row["mean_change"], h2_row["ci_low_x100"] / 100, h2_row["ci_high_x100"] / 100)
     for label, a, b in zip(("mean", "CI low", "CI high"), ours, theirs, strict=True):
         if abs(a - b) > REPRODUCTION_TOL:
-            raise AssertionError(f"H2 {OUTCOME} {label} not reproduced: {a!r} vs 10b {b!r}")
+            raise AssertionError(f"H2 {OUTCOME} {label} not reproduced: {a!r} vs {b!r}")
 
 
 def county_table(sample: pd.DataFrame) -> pd.DataFrame:
@@ -235,8 +235,8 @@ def county_table(sample: pd.DataFrame) -> pd.DataFrame:
     return counties.loc[order].reset_index(drop=True)
 
 
-def breadth_summary(sample: pd.DataFrame, counties: pd.DataFrame, h2_row: pd.Series,
-                    rob) -> dict[str, object]:
+def breadth_summary(sample: pd.DataFrame, counties: pd.DataFrame,
+                    h2_row: pd.Series) -> dict[str, object]:
     """Build the one-row breadth summary.
 
     Parameters
@@ -247,9 +247,7 @@ def breadth_summary(sample: pd.DataFrame, counties: pd.DataFrame, h2_row: pd.Ser
         County table from `county_table`; its first row is the most
         influential county.
     h2_row : pandas.Series
-        CER row of 10b's H2 table.
-    rob : module
-        The loaded 10b_SQ2_robustness module.
+        CER row of the H2 table.
 
     Returns
     -------
@@ -262,7 +260,7 @@ def breadth_summary(sample: pd.DataFrame, counties: pd.DataFrame, h2_row: pd.Ser
     top = counties.iloc[0]
     rest = sample[sample["county"] != top["county"]]
     v, w = rest["cer"].to_numpy(float), rest["weight"].to_numpy(float)
-    boot = rob._h2_cluster_bootstrap(v, w, rest["county"].to_numpy(),
+    boot = sq2_core.h2_cluster_bootstrap(v, w, rest["county"].to_numpy(),
                                      int(h2_row["bootstrap_draws"]), int(h2_row["seed"]))
     y0, y1 = sorted(core_io.run_context().years)
     return {
@@ -284,7 +282,7 @@ def breadth_summary(sample: pd.DataFrame, counties: pd.DataFrame, h2_row: pd.Ser
         "county_policies_baseline": float(top["policies_baseline"]),
         "county_net_loss": float(top["net_loss"]),
         "county_loss_rate": float(top["loss_rate"]),
-        "mean_change_without_county": rob._h2_weighted_mean(v, w),
+        "mean_change_without_county": sq2_core.h2_weighted_mean(v, w),
         "ci_low_without_county": float(np.percentile(boot, 2.5)),
         "ci_high_without_county": float(np.percentile(boot, 97.5)),
         "n_units_without_county": len(rest),
@@ -332,16 +330,15 @@ def main(allow_dirty: bool = False) -> None:
     inputs = stage_inputs(BASE_DIR, RUN_ROOT)
     core_io.validate_inputs(inputs, BASE_DIR)
     paths = input_paths(RUN_ROOT)
-    rob = core_io.load_sibling("10b_SQ2_robustness.py", "_sq2_robustness_for_h2a")
 
     h2 = pd.read_csv(paths["h2"])
     h2_row = h2.loc[h2["outcome"] == OUTCOME].iloc[0]
     sample = load_cer_sample(paths["panel"], paths["units"])
-    reproduce_h2(sample, h2_row, rob)
-    print(f"Reproduced 10b's {OUTCOME} mean and 95% CI to {REPRODUCTION_TOL:g}.")
+    reproduce_h2(sample, h2_row)
+    print(f"Reproduced the H2 {OUTCOME} mean and 95% CI to {REPRODUCTION_TOL:g}.")
 
     counties = county_table(sample)
-    summary = breadth_summary(sample, counties, h2_row, rob)
+    summary = breadth_summary(sample, counties, h2_row)
     report(summary)
 
     out_dir = os.path.join(RUN_ROOT, *OUT_DIR_PARTS)

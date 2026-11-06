@@ -420,7 +420,8 @@ def build_base_panel(proc_dir: str, universe: str = PANEL_FIAR,
     # county5 is the county of the unit's 2020 member with the most baseline
     # policies. It is a descriptive key, not an inference unit: the
     # re-geocoding safeguard, the per-regime county counts and, as cluster,
-    # 10b's county counts and H2 county-block bootstrap read it.
+    # 10b's county counts and the H2 county-block bootstrap of
+    # 10_SQ2_indicators read it.
     df["county5"] = df["county5"].astype(str)
     return df.reset_index(drop=True), attrition_log
 
@@ -1144,8 +1145,8 @@ def build_analysis_frame(proc_dir: str, nfip_path: str,
     -------
     pandas.DataFrame
         One row per unit: the base panel, the outcomes, the controls, and
-        the columns weight (n_policies, read by 10b's policy-weighted H2)
-        and cluster (county5).
+        the columns weight (n_policies, read by the policy-weighted H2 of
+        10_SQ2_indicators) and cluster (county5).
     """
     con = duckdb.connect()
     try:
@@ -2742,8 +2743,8 @@ def assign_h3_verdict(
 # PRIMARY H3 ORCHESTRATION
 # -------------------------------------------------------------
 # CER, CDI and DII are estimated symmetrically, each with its own threshold,
-# nationally and with the CBO FIAR. The robustness variants and the H2
-# year-change test live in 10b_SQ2_robustness.py.
+# nationally and with the CBO FIAR. The robustness variants live in
+# 10b_SQ2_robustness.py, the H2 year-change test in 10_SQ2_indicators.py.
 # =============================================================
 
 H3_OUTCOMES: list[str] = ["CER", "CDI", "DII"]

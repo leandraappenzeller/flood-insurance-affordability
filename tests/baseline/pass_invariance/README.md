@@ -1,6 +1,6 @@
 # pass_invariance — where the frozen values for `tests/test_pass_invariance.py` are
 
-**No byte copies live here, by decision (C4-R, 2026-09-15, S4 = a).** The 13
+**No byte copies live here, by decision (C4-R, 2026-09-15, S4 = a).** The 12
 artefacts `tests/test_pass_invariance.py` checks — so that the
 `[2024, 2025]` pass can be shown not to move a single primary-tree number — are
 frozen as **pins inside the test file** (`PINS`): shape plus a SHA-256 over
@@ -18,7 +18,7 @@ itself. Nothing placed here arms anything.
 `fingerprint(path, key)` in `tests/test_pass_invariance.py`; its `per_column`
 entry shows which columns moved. An artefact without a pin skips with its reason.
 
-The 13 pins as `PINS` holds them today, with the row key each is measured on:
+The 12 pins as `PINS` holds them today, with the row key each is measured on:
 
 | # | artefact | key |
 |---|---|---|
@@ -32,13 +32,13 @@ The 13 pins as `PINS` holds them today, with the row key each is measured on:
 | 8 | `data/processed/acs_analysis_2024.parquet` | `fips11` |
 | 9 | `data/processed/dyn_panel_tract.parquet` | `fips11_2020` |
 | 10 | `data/processed/dyn_income_group_national.csv` | `indicator`, `group` |
-| 11 | `data/processed/dyn_panel_unit_zone.parquet` | `unit_id`, `zone` |
-| 12 | `output/tables/sq1/primary/04_h1_summary_2024.csv` | `research_question` |
-| 13 | `output/tables/sq2/primary/threshold_h3_summary.csv` | `threshold_variable`, `outcome`, `specification` |
+| 11 | `output/tables/sq1/primary/04_h1_summary_2024.csv` | `research_question` |
+| 12 | `output/tables/sq2/primary/threshold_h3_summary.csv` | `threshold_variable`, `outcome`, `specification` |
 
 History. Until CL-4.12 this README listed 15. `dyn_panel_tract_zone.parquet`
 (keyed `fips11_2020`, `zone`) was replaced by `dyn_panel_unit_zone.parquet` in
-C20 (CL-4.7). The two SQ3 pins
+C20 (CL-4.7), and that pin was removed in BATCH-C (2026-11-04), when
+10_SQ2_indicators stopped writing the zone panel. The two SQ3 pins
 `output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv` and
 `output/tables/sq3/h6b_changes/01_h6b_primary_margins_2023_2024.csv` (keyed
 `test_id`) were deleted with their tests in D3.5 (B-1): the SQ3 tree that wrote

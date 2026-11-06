@@ -30,7 +30,7 @@ controls and the verdict rule.
 
 11b, 11c and the tests load this module through core_io.load_sibling, so
 its public names are an interface. Importing it reads no file, prints
-nothing and writes nothing: sq2_core, 10b, 11b and 11c are loaded inside
+nothing and writes nothing: sq2_core, 11b and 11c are loaded inside
 functions that main() calls, and 11c loads this module too.
 
 Inputs:
@@ -1677,10 +1677,10 @@ def h6_side_by_side(coef: pd.DataFrame) -> pd.DataFrame:
 
 @functools.cache
 def verdict_words() -> dict[str, str]:
-    """Return the verdict words of 10b_SQ2_robustness.
+    """Return the verdict words of H2, defined in sq2_core.
 
-    SQ2 and SQ3 thus say the same thing in the same words. 10b is loaded on
-    first use, never at import.
+    SQ2 and SQ3 thus say the same thing in the same words. sq2_core is
+    imported on first use, never at import.
 
     Returns
     -------
@@ -1688,11 +1688,11 @@ def verdict_words() -> dict[str, str]:
         "supported", "contradicted", "not supported" and "descriptive"
         (the no-verdict marker) mapped to H2's words.
     """
-    rob = core_io.load_sibling("10b_SQ2_robustness.py", "_rob_for_sq3_verdicts")
-    return {"supported": rob.H2_VERDICT_SUPPORTED,
-            "contradicted": rob.H2_VERDICT_CONTRADICTED,
-            "not supported": rob.H2_VERDICT_NOT_SUPPORTED,
-            "descriptive": rob.H2_VERDICT_DESCRIPTIVE}
+    import sq2_core
+    return {"supported": sq2_core.H2_VERDICT_SUPPORTED,
+            "contradicted": sq2_core.H2_VERDICT_CONTRADICTED,
+            "not supported": sq2_core.H2_VERDICT_NOT_SUPPORTED,
+            "descriptive": sq2_core.H2_VERDICT_DESCRIPTIVE}
 
 
 def assign_verdict(coef: float, p: float, direction: str,

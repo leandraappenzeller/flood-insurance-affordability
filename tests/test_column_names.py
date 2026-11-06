@@ -23,7 +23,7 @@ TABLES = os.path.join(REPO_ROOT, "output", "tables")
 
 SUMMARY = "sq2/primary/threshold_h3_summary.csv"
 ROBUSTNESS = "sq2/robustness/threshold_h3_robustness.csv"
-H2 = "sq2/robustness/threshold_h2_year_change.csv"
+H2 = "sq2/primary/h2_year_change.csv"
 HLS_SET = "sq2/primary/threshold_h3_hls_set.csv"
 SQ1_BASES = ("", "owner_income_B25119/")
 

@@ -3,15 +3,15 @@
 The tests cover the readable-unit conversions, the LR critical value, the
 plus-one bootstrap p-value, the weak-identification flags, the level jump,
 the summary schema and narrative, the CDI/DII sample floor, and the
-residual diagnostics. They also check the H2 verdict rule, family and
-output table of 10b_SQ2_robustness.py. The H3 verdict rule is tested in
-tests/test_sq2_iut.py.
+residual diagnostics. They also check the H2 verdict rule and family of
+sq2_core and the H2 table of 10_SQ2_indicators.py. The H3 verdict rule is
+tested in tests/test_sq2_iut.py.
 
 Notes
 -----
 Mostly synthetic data. TestH2OutputSchema reads the tracked table
-output/tables/sq2/robustness/threshold_h2_year_change.csv and skips when
-it is absent. Both stage modules are loaded by file path.
+output/tables/sq2/primary/h2_year_change.csv and skips when it is absent.
+The stage modules are loaded by file path.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ class TestPlusOneP:
         assert np.isnan(tr._plus_one_bootstrap_p(np.array([]), 0.0))
 
     def test_two_sided_default_is_unchanged(self):
-        # The only stage caller, 10b's H2 mean-change test, passes no side
+        # The only stage caller, the H2 mean-change test, passes no side
         # argument, so the default must be the two-sided estimator.
         rng = np.random.default_rng(11)
         diffs = rng.normal(0.4, 1.0, 1500)
@@ -739,7 +739,8 @@ class TestH2VerdictRule:
 
     @staticmethod
     def _rob():
-        return _load_robustness_module("_rob_for_h2_verdict")
+        import sq2_core
+        return sq2_core
 
     def test_significant_and_adverse_is_supported(self) -> None:
         rob = self._rob()
@@ -776,7 +777,8 @@ class TestH2Family:
 
     @staticmethod
     def _rob():
-        return _load_robustness_module("_rob_for_h2_family")
+        import sq2_core
+        return sq2_core
 
     def test_the_confirmatory_set_is_exactly_three_outcomes(self) -> None:
         """Check H2_FAMILY, the list of outcomes that get a verdict.
@@ -809,17 +811,16 @@ class TestH2OutputSchema:
     def _frame(self):
         import pandas as pd
         csv = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                           "output", "tables", "sq2", "robustness", "threshold_h2_year_change.csv")
+                           "output", "tables", "sq2", "primary", "h2_year_change.csv")
         if not os.path.exists(csv):
-            pytest.skip("H2 table not built "
-                        "(run: python src/analysis/10b_SQ2_robustness.py --mode smoke)")
+            pytest.skip("H2 table not built (run: python src/analysis/10_SQ2_indicators.py)")
         return pd.read_csv(csv)
 
     def test_columns_present(self) -> None:
         assert self.REQUIRED <= set(self._frame().columns)
 
     def test_verdicts_are_in_the_allowed_set(self) -> None:
-        rob = _load_robustness_module("_rob_for_h2_schema")
+        import sq2_core as rob
         allowed = {rob.H2_VERDICT_SUPPORTED, rob.H2_VERDICT_CONTRADICTED,
                    rob.H2_VERDICT_NOT_SUPPORTED, rob.H2_VERDICT_DESCRIPTIVE}
         assert set(self._frame()["verdict"]) <= allowed
@@ -843,7 +844,7 @@ class TestH2OutputSchema:
             assert (desc["verdict"] == "descriptive -- no verdict").all()
 
     def test_caveat_present_on_every_row_and_identical(self) -> None:
-        rob = _load_robustness_module("_rob_for_h2_caveat")
+        import sq2_core as rob
         df = self._frame()
         assert df["caveat"].nunique() == 1
         assert df["caveat"].iloc[0] == rob.H2_CAVEAT

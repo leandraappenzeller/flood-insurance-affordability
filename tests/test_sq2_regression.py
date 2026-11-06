@@ -124,7 +124,34 @@ class LedgerEntry:
 
 # The baseline was re-frozen from the Batch C run (2026-11-04), which spent
 # the last entries; earlier entries are in the git history of this file.
-LEDGER: tuple[LedgerEntry, ...] = ()
+_BATCH_F = "BATCH-F (2026-11-06), H2 moved"
+LEDGER: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/h2_year_change.csv",
+        columns=("*",), change="moved", task=_BATCH_F,
+        reason=("The H2 year-change test moved from 10b_SQ2_robustness to "
+                "10_SQ2_indicators, and its table from "
+                "sq2/robustness/threshold_h2_year_change.csv to "
+                "sq2/primary/h2_year_change.csv. The estimator, the sample, the "
+                "seed and the draws are unchanged, so the bytes must be identical "
+                "to the frozen copy under the old path; the whole-file licence "
+                "is needed only because the frozen copy sits under that path.")),
+    LedgerEntry(
+        artefact="output/tables/sq2/primary/sq2_indicators_manifest.json",
+        columns=("*",), change="modified", task=_BATCH_F,
+        reason=("10_SQ2_indicators now runs H2: its manifest gains the H2 table "
+                "in its outputs, the verdict flags and the config key "
+                "h2_bootstrap_draws, and its role changes. Whole file, because "
+                "the outputs list changes length and every later list index "
+                "moves.")),
+    LedgerEntry(
+        artefact="output/tables/sq2/robustness/sq2_robustness_manifest.json",
+        columns=("*",), change="modified", task=_BATCH_F,
+        reason=("10b no longer runs H2: its manifest loses the H2 table from "
+                "its outputs and the H2 config keys, and its role and verdict "
+                "flags change. Whole file, because the outputs list changes "
+                "length and every later list index moves.")),
+)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

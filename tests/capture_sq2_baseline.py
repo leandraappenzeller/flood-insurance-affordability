@@ -70,7 +70,7 @@ HASH_SHAPE = "hash_shape"
 # error, because a baseline that misses one artefact would let it drift
 # unnoticed.
 ARTEFACTS: tuple[tuple[str, str], ...] = (
-    ("output/tables/sq2/robustness/threshold_h2_year_change.csv", COPY),
+    ("output/tables/sq2/primary/h2_year_change.csv", COPY),
     ("output/tables/sq2/primary/sq2_indicators_manifest.json", COPY),
     ("output/tables/sq2/robustness/sq2_robustness_manifest.json", COPY),
     ("output/tables/sq2/primary/threshold_h3_summary.csv", COPY),

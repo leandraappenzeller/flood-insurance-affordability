@@ -23,7 +23,7 @@ changed files.
 
 The stage has no estimator of its own. It loads 09, 10_SQ2_threshold, 10b
 and 11 through core_io.load_sibling and calls their functions: 09's
-equal-weighted median (H1), 10b's policy-weighted mean on 10's outcome
+equal-weighted median (H1), sq2_core's policy-weighted mean on 10's outcome
 sample (H2), 10's grid search and regime fit on 10b's sample rule (H3,
 point estimates only: no existence test, no HLS set), and 11's
 select_sample and fit_model (H4 to H7). Every part is a subset by county
@@ -67,10 +67,10 @@ output/tables/sq1/primary/04_h1_summary_<year>.csv
     From 09.
 output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points.csv
     From sq2_hls.
+output/tables/sq2/primary/h2_year_change.csv
+    From 10_SQ2_indicators.
 output/tables/sq2/primary/threshold_h3_summary.csv
     From 10_SQ2_threshold.
-output/tables/sq2/robustness/threshold_h2_year_change.csv
-    From 10b.
 output/tables/sq3/primary/sq3_coefficients.csv
     From 11.
 output/tables/sq3/primary/sq3_verdicts.csv
@@ -118,6 +118,7 @@ import pandas as pd
 BASE_DIR: str = os.fspath(REPO_ROOT)
 import core_io  # noqa: E402
 import labels as GL  # noqa: E402
+import sq2_core  # noqa: E402
 
 SCRIPT = "12_stability.py"
 ANALYSIS_NAME = ("Stability of the main results: random county half-samples and "
@@ -147,7 +148,7 @@ MAX_HOURS_DEFAULT: float = 2.0
 PUB_H1_BENCH = os.path.join("output", "tables", "sq1", "primary",
                             "03_benchmark_comparison_2024.csv")
 PUB_H1_SUMMARY = os.path.join("output", "tables", "sq1", "primary", "04_h1_summary_2024.csv")
-PUB_H2 = os.path.join("output", "tables", "sq2", "robustness", E10B.H2_FILENAME)
+PUB_H2 = os.path.join("output", "tables", "sq2", "primary", sq2_core.H2_FILENAME)
 PUB_H3 = os.path.join("output", "tables", "sq2", "primary", "threshold_h3_summary.csv")
 PUB_SQ3_COEF = os.path.join(E11.OUT_TABLES, E11.OUT_COEF)
 PUB_SQ3_VERDICTS = os.path.join(E11.OUT_TABLES, E11.OUT_VERDICTS)
@@ -163,7 +164,7 @@ FIG_FOREST = "stability_forest"
 LABEL_WIDTH: int = 40             # characters per line of a figure row label
 
 # --- the results ----------------------------------------------------------------
-H2_OUTCOMES: tuple[str, ...] = tuple(E10B.H2_FAMILY)          # CER, CDI, DII
+H2_OUTCOMES: tuple[str, ...] = tuple(sq2_core.H2_FAMILY)      # CER, CDI, DII
 #: The thesis names the three H2 margins: policies, coverage, deductible.
 H2_PART: dict[str, str] = {"CER": "H2a", "CDI": "H2b", "DII": "H2c"}
 H3_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
@@ -590,7 +591,7 @@ def h1_estimator(col: str, benchmark: float) -> Callable[[pd.DataFrame], dict[st
 
 
 def h2_estimator(outcome: str) -> Callable[[pd.DataFrame], dict[str, float]]:
-    """Return 10b's H2 statistic: the policy-weighted mean change of an outcome.
+    """Return the H2 statistic: the policy-weighted mean change of an outcome.
 
     Parameters
     ----------
@@ -603,8 +604,8 @@ def h2_estimator(outcome: str) -> Callable[[pd.DataFrame], dict[str, float]]:
         Maps a frame to {"mean_change"}.
     """
     def est(d: pd.DataFrame) -> dict[str, float]:
-        v = E10B._h2_weighted_mean(d[outcome].to_numpy(dtype=float),
-                                   d["weight"].to_numpy(dtype=float))
+        v = sq2_core.h2_weighted_mean(d[outcome].to_numpy(dtype=float),
+                                      d["weight"].to_numpy(dtype=float))
         if not np.isfinite(v):
             raise PartFailed("weighted mean not finite")
         return {"mean_change": float(v)}
@@ -1092,7 +1093,7 @@ def stage_inputs(base_dir: str, run_root: str | None = None) -> list[core_io.Sta
         *E11.stage_inputs(base_dir),
         core_io.StageInput(j(PUB_H1_BENCH), "09_SQ1_national.py"),
         core_io.StageInput(j(PUB_H1_SUMMARY), "09_SQ1_national.py"),
-        core_io.StageInput(j(PUB_H2), "10b_SQ2_robustness.py"),
+        core_io.StageInput(j(PUB_H2), "10_SQ2_indicators.py"),
         core_io.StageInput(j(PUB_H3), "10_SQ2_threshold.py"),
         core_io.StageInput(j(PUB_SQ3_COEF), "11_SQ3_equity.py"),
         core_io.StageInput(j(PUB_SQ3_VERDICTS), "11_SQ3_equity.py"),

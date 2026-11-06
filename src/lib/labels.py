@@ -313,7 +313,7 @@ def definition(key: str) -> str:
     -------
     str
         DEFINITION[key], the third field of the glossary entry, as table
-        footnotes and the README quote it.
+        footnotes quote it.
     """
     return DEFINITION[key]
 

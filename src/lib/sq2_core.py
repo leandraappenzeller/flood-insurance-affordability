@@ -3,8 +3,9 @@
 The module defines once how a tract's coverage and deductible outcomes are
 aggregated from the in-force NFIP records (with the Connecticut key
 harmonised on request), the six change indicators and their roll-ups, and
-the resampling and rank statistics the indicator stages share. Stages
-10_SQ2_indicators, 10_SQ2_threshold, 11 and 11b and several test modules
+the resampling and rank statistics the indicator stages share, and the
+definitions of the H2 test (section 9). Stages 10_SQ2_indicators,
+10_SQ2_threshold, 11, 11b, 12 and sq2_h2a_breadth and several test modules
 import it.
 
 Notes
@@ -855,3 +856,142 @@ def print_comparison(df: pd.DataFrame, key_col: str, groups: list[str],
         print(indent + f"{name:<14}" + cells + ptxt)
     print(indent + "values = pooled ratio-of-sums per group;  '*' = p < 0.05 (full detail in the "
                    "CSV)")
+
+
+# =============================================================
+# 9  H2: THE YEAR-CHANGE TEST
+# =============================================================
+# The rule is docs/preregistration_sq2.md, Entry 5, fixed before any test of
+# this null was computed, with the raw p of docs/decisions_sq2.md, D-A.
+# 10_SQ2_indicators runs the test; 11, 12 and sq2_h2a_breadth read the
+# definitions below, so the verdict words and the statistic exist once.
+#: The H2 table, written by 10_SQ2_indicators to output/tables/sq2/primary/.
+H2_FILENAME: str = "h2_year_change.csv"
+
+# The three confirmatory outcomes, each decided on its own raw two-sided p,
+# and the descriptive companion, which takes no verdict.
+H2_FAMILY: list[str] = ["CER", "CDI", "DII"]
+H2_DESCRIPTIVE: list[str] = ["CTU"]
+# DII is the building deductible; the combined (building plus contents)
+# deductible runs beside it as a robustness row with a verdict by the same
+# rule that confirms nothing.
+H2_ROBUSTNESS: list[str] = ["DII_combined"]
+# CER without a baseline floor (decision 2026-11-03): a sensitivity row with a
+# verdict by the same rule, which confirms nothing.
+H2_CER_NO_FLOOR: str = "CER_no_baseline_floor"
+
+# mean_change_x100 and its interval are 100 x the mean change. The net policy
+# loss, coverage and deductible change rates are relative changes, so 100 x is
+# percent; the contents take-up change is a difference of two shares, so
+# 100 x is percentage points. The column unit says which.
+H2_UNIT_PP_OUTCOMES: frozenset[str] = frozenset({"CTU"})
+
+H2_VERDICT_SUPPORTED: str = "supported"
+H2_VERDICT_CONTRADICTED: str = "contradicted"
+H2_VERDICT_NOT_SUPPORTED: str = "not supported"
+H2_VERDICT_DESCRIPTIVE: str = "descriptive -- no verdict"
+
+# Entry 5's text, carried into every verdict row and the CSV. Edit the
+# preregistration first: a test compares the two.
+H2_CAVEAT: str = (
+    "At this sample size (~22,900–24,600 tracts per outcome, ~1,900–2,000 county "
+    "clusters), statistical significance is a weak filter: p-values shrink "
+    "mechanically as samples grow (Lin, Lucas & Shmueli 2013), so the effect-size "
+    "column, not the verdict, is the substantive quantity.")
+
+
+def assign_h2_verdict(p_two_raw: float, mean_change: float, alpha: float) -> str:
+    """Return Entry 5's H2 verdict (raw p, D-A) for one outcome.
+
+    Parameters
+    ----------
+    p_two_raw : float
+        Raw two-sided p; no multiplicity correction, since CER, CDI and
+        DII are separate questions about separate margins.
+    mean_change : float
+        Point estimate, oriented so that positive is adverse.
+    alpha : float
+        Significance level.
+
+    Returns
+    -------
+    str
+        "supported" if p_two_raw < alpha and the estimate is adverse
+        (> 0), "contradicted" if p_two_raw < alpha and it is favourable
+        (< 0), otherwise "not supported".
+
+    Notes
+    -----
+    A significant favourable result is "contradicted", because the data
+    speak against the hypothesis rather than failing to speak. A zero or
+    non-finite estimate falls to "not supported". The function is pure and
+    mirrors the shape of 10_SQ2_threshold.assign_h3_verdict.
+    """
+    if not np.isfinite(p_two_raw) or not np.isfinite(mean_change):
+        return H2_VERDICT_NOT_SUPPORTED
+    if p_two_raw >= alpha:
+        return H2_VERDICT_NOT_SUPPORTED
+    if mean_change > 0:
+        return H2_VERDICT_SUPPORTED
+    if mean_change < 0:
+        return H2_VERDICT_CONTRADICTED
+    return H2_VERDICT_NOT_SUPPORTED
+
+
+def h2_weighted_mean(v: np.ndarray, w: np.ndarray) -> float:
+    """Return the policy-weighted mean of the H2 test.
+
+    Parameters
+    ----------
+    v : numpy.ndarray
+        Outcome per tract unit.
+    w : numpy.ndarray
+        Weight per tract unit (baseline in-force policies).
+
+    Returns
+    -------
+    float
+        The mean sum(v * w) / sum(w), or NaN when the weights sum to zero.
+    """
+    sw = float(w.sum())
+    return float(np.sum(v * w) / sw) if sw > 0 else float("nan")
+
+
+def h2_cluster_bootstrap(
+    v: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray, n_boot: int, seed: int,
+) -> np.ndarray:
+    """Bootstrap the policy-weighted mean by resampling whole counties.
+
+    Parameters
+    ----------
+    v : numpy.ndarray
+        Outcome per tract unit.
+    w : numpy.ndarray
+        Weight per tract unit.
+    cluster_ids : numpy.ndarray
+        County of each tract unit.
+    n_boot : int
+        Number of draws.
+    seed : int
+        Seed of the generator.
+
+    Returns
+    -------
+    numpy.ndarray
+        The weighted mean of each draw, length `n_boot`.
+
+    Notes
+    -----
+    One seeded generator, a row index per county built once, and in each
+    draw rng.choice over the county labels with replacement, as many as
+    there are counties.
+    """
+    rng = np.random.default_rng(seed)
+    clusters = np.unique(cluster_ids)
+    idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
+    out = np.empty(n_boot)
+    for b in range(n_boot):
+        drawn = rng.choice(clusters, size=len(clusters), replace=True)
+        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
+        out[b] = h2_weighted_mean(v[rows], w[rows])
+    return out

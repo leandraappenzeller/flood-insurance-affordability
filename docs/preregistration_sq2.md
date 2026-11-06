@@ -21,7 +21,7 @@ currently holds. Where a later section supersedes an earlier one, the later one 
 | 2 | CDI/DII estimation sample | minimum 10 in-force policies in **both** years | §2 | `10_SQ2_threshold.py` (`MIN_POLICIES_LATER_YEAR`, `apply_outcome_base_filters`) | **preregistered, NOT yet implemented** |
 | 3 | Threshold-grid quantiles | `core_stats.weighted_quantiles` (stable sort) | §3 | `10_SQ2_threshold.build_threshold_grid` | **preregistered, NOT yet implemented** |
 | 4 | `imposed_cer_tau` variant | premise inherited, never gated | §4 | reading rule — no code; behaviour already in `10b_SQ2_robustness._finalize_variant` | in force |
-| 5 | H2 decision rule | per-outcome verdicts on CER/CDI/DII; CTU descriptive; effect size co-reported | Entry 5 | `10b_SQ2_robustness.py` | in force |
+| 5 | H2 decision rule | per-outcome verdicts on CER/CDI/DII; CTU descriptive; effect size co-reported | Entry 5 | `10_SQ2_indicators.py`, rule and words in `sq2_core` (in `10b_SQ2_robustness.py` until 2026-11-06, register BATCH-F) | in force |
 | 6 | SQ2 primary model | BIVARIATE (outcome on FIAR alone), fully switching; controls only in robustness | Entry 6 | `10_SQ2_threshold.py` (`MODEL_SPECIFICATION`), `10b_SQ2_robustness.py` | in force |
 
 **§2 and §3 describe the specification that WILL hold.** They are deliberately

@@ -6561,3 +6561,51 @@ Author decision of 2026-11-04, from the code check before the hand-in.
    entry must then declare.
 4. core_io's note for a missing environment file no longer says to
    regenerate environment.yml with `conda env export`.
+
+## BATCH-F (2026-11-06): H2 in 10_SQ2_indicators, the README rewritten
+
+Author decisions of 2026-11-06, from the read-through of the README before
+the hand-in. No result value changes.
+
+1. The H2 year-change test moves from 10b_SQ2_robustness to
+   10_SQ2_indicators, the stage that computes the indicators H2 tests; 10b
+   keeps the H3 robustness battery only. The rule, its words and the
+   estimator (assign_h2_verdict, the H2_* constants, the policy-weighted
+   mean and the county-block bootstrap) move to sq2_core, section 9;
+   h2_year_change and _print_h2 move to 10_SQ2_indicators unchanged. The
+   sample (10_SQ2_threshold.build_analysis_frame and prepare_outcome_sample),
+   the seed (10's RANDOM_SEED) and the 500 draws (10b's ROB_N_BOOT_DEFAULT)
+   stay as they were. 10_SQ2_indicators has no smoke mode, so H2 always runs
+   with 500 draws; 10b --mode smoke no longer writes an H2 table (F-26).
+2. The table moves from output/tables/sq2/robustness/threshold_h2_year_change.csv
+   to output/tables/sq2/primary/h2_year_change.csv, in both windows.
+   10_SQ2_indicators declares the baseline FIAR tract file as an input; in
+   the primary window it is already declared as the tercile cut file.
+   11_SQ3_equity, 12_stability and sq2_h2a_breadth take the H2 words and the
+   weighted mean from sq2_core and read the table from its new path; 12
+   still loads 10b for the H3 sample rule. The index of
+   docs/preregistration_sq2.md names the new place of Entry 5.
+3. Expected on the re-run: the H2 table is byte-identical to the former one
+   in both windows (the run script compares the two files byte by byte; the
+   SQ2 ledger declares the move with the kind "moved"); the manifests of 10_SQ2_indicators and 10b change in their
+   outputs, role, verdict flags and config; in 12's stability_summary.csv
+   only se_source changes, in the path of the H2 table.
+4. README.md is rewritten with the author, section by section: 1 What this
+   repository does, 2 Hypotheses and where they are tested, 3 Data,
+   4 Setup, 5 How to run, 6 Where each figure comes from, 7 Repository
+   layout, 8 Notes. It describes the split of item 1. The map from the
+   thesis numbering to the preregistrations, README section 6 in BATCH-D,
+   is now in section 8; the note on "H0" and "H1" in the threshold tables
+   is in section 2; D-E28 (no policy-level linkage, BATCH-D item 5) is in
+   section 3.
+5. pyrightconfig.json is removed: no script, test or document runs pyright.
+   The comment in pyproject.toml no longer names it.
+6. Stale text: tests/baseline/pass_invariance/README.md listed 13 pins,
+   among them dyn_panel_unit_zone.parquet, whose pin BATCH-C removed; it
+   lists the 12 of PINS. The docstring of labels.definition no longer says
+   that the README quotes the glossary. Comments in 10_SQ2_threshold and
+   12_stability name 10_SQ2_indicators and sq2_core for H2.
+
+Re-run: 10_SQ2_indicators, 10b, sq2_h2a_breadth and 11 (also in the
+2024_2025 pass) and 12_stability. Then the SQ2 baseline is frozen again from
+that run and the ledger emptied.

@@ -33,9 +33,9 @@ for _p in (_SRC, _ROOT):
         sys.path.insert(0, _p)
 
 import core_io  # noqa: E402
+import sq2_core as ROB  # noqa: E402 - H2's verdict words
 
 SQ3 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_for_verdicts")
-ROB = core_io.load_sibling("10b_SQ2_robustness.py", "_rob_for_sq3_verdict_test")
 SUP, CON, NOT = (ROB.H2_VERDICT_SUPPORTED, ROB.H2_VERDICT_CONTRADICTED,
                  ROB.H2_VERDICT_NOT_SUPPORTED)
 

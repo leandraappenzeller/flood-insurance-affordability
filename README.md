@@ -1,4 +1,4 @@
-# Flood Insurance Affordability after Risk Rating 2.0 - analysis code
+# Flood Insurance Affordability after Risk Rating 2.0 — analysis code
 
 Analysis code of the Master's thesis *Flood Insurance Affordability after Risk
 Rating 2.0* by Leandra Appenzeller, ETH Zurich, 2026, supervised by
@@ -6,471 +6,338 @@ Prof. David Bresch.
 
 ## 1. What this repository does
 
-This repository holds the analysis code for a thesis on the household burden
-of National Flood Insurance Program (NFIP) premiums after Risk Rating 2.0. The
-central measure is the FIAR, the Flood Insurance Affordability Ratio: the
-median annual premium of the owner-occupied single-family policies in a census
-tract divided by the tract's median household income (the CBO 2017 analog).
-Three research questions use it:
+The thesis asks how affordable National Flood Insurance Program (NFIP) flood
+insurance is under risk-based pricing (Risk Rating 2.0), where insurance
+protection erodes, and who insurance leaves behind. The burden is measured by
+the Flood Insurance Affordability Ratio (FIAR): the median annual premium of
+the owner-occupied single-family policies in a census tract divided by the
+tract's median household income.
 
-- **SQ1** (H1) - what the post-Risk Rating 2.0 FIAR distribution across U.S. tracts
-  looks like, and how it compares with the pre-reform benchmark (CBO 2017).
-- **SQ2** (H2, H3) - along which margins NFIP protection changed between the two
-  snapshots (policies, coverage, deductibles, contents cover), and whether
-  the change depends on the tract's burden continuously or jumps above a
-  threshold.
-- **SQ3** (H4-H7) - how observed NFIP protection is distributed and changing
-  across socioeconomic and racial-ethnic lines. A descriptive extension (MIS,
-  Appendix G) asks what the tract-level measure hides about households inside
-  a tract.
+The code thus answers three sub-questions:
 
-The primary window is 2023 -> 2024 (`YEARS` in `config.py`). The change
-outcomes are also computed for the 2024 -> 2025 pass (section 4, journey b).
+- **SQ1** — the FIAR across U.S. census tracts after every policy had been
+  rated under Risk Rating 2.0, against the pre-reform benchmark of 0.8 %
+  (H1).
+- **SQ2** — along which margins protection eroded from 2023 to 2024
+  (policies, coverage, deductible), and whether erosion depends on the FIAR
+  continuously or with a threshold (H2, H3).
+- **SQ3** — how protection is distributed and changing across the poverty and
+  the racial and ethnic composition of census tracts, including Community
+  Rating System discounts (H4–H7).
 
-**Reading order for a review.** Section 3 maps the pipeline. The analysis is
-mainly in five stages: `09_SQ1_national.py` (SQ1), `10_SQ2_threshold.py` and
-`10b_SQ2_robustness.py` (SQ2), `11_SQ3_equity.py` (SQ3) and `12_stability.py`
-(the stability of the main results). The test suite runs without the data
-(section 5).
+Every hypothesis comes with robustness checks, and some with extensions;
+section 2 lists them with the script and the table that hold them.
 
-## 2. Layout
+**Where to start.** Eight scripts in `src/analysis/` hold the analysis and its
+robustness: `09_SQ1_national.py`, `09b_SQ1_robustness.py`,
+`10_SQ2_indicators.py`, `10_SQ2_threshold.py`, `10b_SQ2_robustness.py`,
+`sq2_segmented.py`, `11_SQ3_equity.py` and `12_stability.py`. Section 2 shows
+which hypothesis each one tests.
 
-| Folder | What it holds |
+Eleven scripts in `src/preprocessing/` load and clean the data, in the order
+of their numbers:
+
+- `00_nfip_data_load.py`: loads the NFIP policy extract
+- `01_nfip_explore.py`, `02_nfip_quality_check.py`: check the NFIP variables;
+  they print and write no data
+- `03_nfip_filters_applied.py`: applies the sample filters to the policies
+- `04_acs_data_load.py`, `04b_acs_race_load.py`: download the ACS 5-year
+  tables from the Census API (04b: race and ethnicity)
+- `05_acs_quality_check.py`: checks the ACS variables; prints only
+- `06_acs_filters_applied.py`: merges the ACS tables and filters on median
+  income
+- `07_acs_nfip_match.py`: aggregates the policies per census tract and
+  divides by ACS income, the tract FIAR
+- `07b_tract_units.py`: merges retired 2010 tract codes with their 2020
+  successors, for the change analyses
+- `08_NRI.py`: the flood risk of each tract from FEMA's National Risk Index
+
+Supplementary analyses for the appendices:
+
+- `09d_benchmark_appendix.py`: comparison with Choi et al. (2024)
+- `09e_income_basis_comparison.py`: the FIAR on owner income (B25119)
+- `09f_SQ1_benchmark_2020.py`: the FIAR at the end of 2020, before the reform
+- `10d_SQ2_regime_coefficients.py`, `10e_SQ2_slopes.py`: the threshold fits
+  coefficient by coefficient, and their slopes across the confidence set
+- `sq2_h2a_breadth.py`: how broadly the policy loss is shared across counties
+- `11b_SQ3_coverage_gaps.py`: tracts without any policy, and flood risk
+  against take-up per State
+- `11c_SQ3_group_means.py`: unadjusted means by poverty tercile and majority
+  group
+- `15_nfip_long_run_policy_count.py`: national policies in force and median
+  premium, 2009–2025
+
+Method and its validation: `src/analysis/sq2_hls.py` builds the confidence set
+of the threshold (Hidalgo, Lee & Seo 2019) for `10_SQ2_threshold.py`;
+`src/validation/` replicates Hansen (2000) with the thesis estimator and
+checks the confidence set by Monte Carlo. `src/figures/` draws most figures
+(section 6 maps every figure to its script), and `src/lib/` holds the
+definitions several stages share.
+
+## 2. Hypotheses and where they are tested
+
+| Hypothesis | Thesis | Script (`src/analysis/`) | Table (`output/tables/`) | Where to look |
+|---|---|---|---|---|
+| H1: median FIAR above 0.8 % | 4.1, App. D | `09_SQ1_national.py` | `sq1/primary/04_h1_summary_2024.csv` | `overall_h1_verdict` |
+| H2a–c: erosion on the three margins | 4.2.1, App. E | `10_SQ2_indicators.py` | `sq2/primary/h2_year_change.csv` | `verdict`; rows CER (H2a), CDI (H2b), DII (H2c) |
+| H3: threshold in the relationship of FIAR and erosion | 4.2.2, App. E | `10_SQ2_threshold.py` | `sq2/primary/threshold_h3_summary.csv` | `outcome_h3_verdict` where `is_thesis_primary_cell` is True |
+| H3: confidence set of the threshold | 4.2.2, App. E | `10_SQ2_threshold.py`, `sq2_hls.py` | `sq2/primary/threshold_h3_hls_set.csv` | |
+| H4a–d | 4.3.1, App. F | `11_SQ3_equity.py` | `sq3/primary/sq3_verdicts.csv` | `verdict` where `role` is primary |
+| H5a–d | 4.3.2, App. F | `11_SQ3_equity.py` | same | same |
+| H6a–d | 4.3.3, App. F | `11_SQ3_equity.py` | same | rows with `term` JOINT (the joint test) |
+| H7a–b | 4.3.4, App. F | `11_SQ3_equity.py` | same | `verdict` where `role` is primary |
+
+Robustness and supporting results:
+
+| What | Thesis | Script | Table (`output/tables/`) |
+|---|---|---|---|
+| FIAR at the end of 2020, before the reform | 4.1 | `09f_SQ1_benchmark_2020.py` | `sq1/benchmark_2020/` |
+| SQ1 robustness | App. D | `09b_SQ1_robustness.py` | `sq1/robustness/r06_robustness_summary.csv` |
+| H3 robustness | App. E | `10b_SQ2_robustness.py` | `sq2/robustness/threshold_h3_robustness.csv` |
+| H3 segmented regression | App. E | `sq2_segmented.py` | `sq2/robustness/sq2_segmented_breakpoints.csv` |
+| H3 regime coefficients and slopes | App. E | `10d_SQ2_regime_coefficients.py`, `10e_SQ2_slopes.py` | `sq2/primary/threshold_h3_regime_coefficients.csv`, `threshold_h3_slopes_summary.csv` |
+| SQ3 coefficients, marginal effects, diagnostics | App. F | `11_SQ3_equity.py` | `sq3/primary/sq3_coefficients.csv`, `sq3_marginal_effects.csv`, `sq3_diagnostics.csv`, `sq3_h6_poverty.csv` |
+| SQ3 means by poverty tercile and majority group | 4.3 | `11c_SQ3_group_means.py` | `sq3/primary/sq3_group_means_terciles.csv`, `sq3_group_means_majority.csv` |
+| Stability of the main results | App. D, E, F | `12_stability.py` | `stability/stability_summary.csv` |
+| 2024 to 2025 | App. E, F | the same scripts, run as the pass (section 5) | `pairs/2024_2025/output/tables/` |
+
+Extensions (Appendix G):
+
+| What | Script | Table (`output/tables/`) |
+|---|---|---|
+| Poverty share as threshold variable | `10_SQ2_threshold.py` | `sq2/primary/threshold_h3_summary.csv`, rows with `threshold_variable_column` poverty_rate |
+| Households a tract-level burden misclassifies | `11_SQ3_equity.py` | `sq3/primary/sq3_misclassification.csv` |
+| Complete exit of a tract | `11_SQ3_equity.py` | `sq3/primary/sq3_verdicts.csv`, rows EXIT |
+| Tracts without any policy; States with high flood exposure but low take-up | `11b_SQ3_coverage_gaps.py` | `sq3/primary/sq3_zero_policy_*.csv`, `sq3_state_risk_vs_uptake.csv` |
+| Comparison with Choi et al. (2024) | `09d_benchmark_appendix.py` | `sq1/appendix/` |
+
+Suffixes in the SQ3 tables mark sensitivity variants: `-USD` coverage in
+dollars, `-MAX` the share of the program maximum, `-P` with poverty as a
+control, `H7b-5` at least five discounted policies per tract; `EXIT` is the
+robustness check of H5a. In the threshold tables, `H0` and `H1` in the test
+description are the null and the alternative of the statistical test, not the
+thesis H1.
+
+## 3. Data
+
+All inputs are public. They are not in the repository: `data/raw/` and
+`data/processed/` together hold about 6 GB and are not tracked.
+`data/README.md` lists where each file goes.
+
+| Source | File in `data/raw/` | Version | Read by | Thesis |
+|---|---|---|---|---|
+| NFIP policies: OpenFEMA, *FIMA NFIP Redacted Policies* v2 | `FimaNfipPoliciesV2.parquet` | publisher refresh 2026-06-01, retrieved 2026-08-25 | 00–03, 15 | App. A |
+| American Community Survey, 5-year estimates, Census API | `acs_<table>_<year>.parquet` | 2023 and 2024 releases, retrieved 2026-08-25 | 04–06 | App. B |
+| Census tract relationship files (2010 to 2020; Connecticut 2022) | `tab20_tract20_tract10_natl.txt`, `acs22_cousub22_tract22_st09.txt` | rel2020, rel2022 | 07, 07b | App. C |
+| FEMA National Risk Index, census tracts | `NRI_Table_CensusTracts.csv` | v1.20.0 | 08 | App. F |
+| ACS 5-year 2020, for the 2020 benchmark | `benchmark_2020/` | 2020 release | 09f | 4.1 |
+| Census cartographic boundary file, census tracts, 1:500,000 ([zip](https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_tract_500k.zip)) | `geo/us_tracts/cb_2020_us_tract_500k.shp` | 2020 | 11b, 11c (maps) | |
+| State outlines, `data/geojson/us-states.json` of [PublicaMundi/MappingAPI](https://github.com/PublicaMundi/MappingAPI) | `us-states.geojson` | identical bytes, sha256 `6f23ed91fce2c25d57c01d83225342ba40258e9571c486c3999bd827c80d193b` | 11b, 11c (maps) | |
+
+The ACS tables are B19013 (median household income), B19001 (income
+brackets), B17001 (poverty), B25003 (tenure), B25119 (income by tenure) and,
+in 04b, B03002 (race and ethnicity) with B01001 as a check of its totals.
+B25091, B25032 and B25118 are downloaded and checked but not used.
+
+`docs/raw_inputs_provenance.md` records the URL, retrieval date and sha256 of
+the ACS tables, the relationship files and the NRI table. The NFIP extract
+(4.9 GB, 73,601,802 records) has the sha256
+`99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4`. At
+retrieval, FEMA's metadata set 2026-10-15 as the deprecation date of this
+version of the dataset, so a new download may differ. Stage 15 also reads
+cached OpenFEMA API responses (`openfema_v2_api/`). Small reference tables
+(CPI-U, FEMA's published policy counts, the Durlauf-Johnson data) are tracked
+in `data/reference/`.
+
+Policies cannot be followed from one year to the next: the NFIP `id` is
+regenerated per record, and the 2023 and 2024 policies in force share no
+value. Every change is therefore a change of census-tract totals, not of
+single policies.
+
+## 4. Setup
+
+1. Create the environment and activate it:
+
+       conda env create -f environment.yml
+       conda activate flood-affordability
+
+   It pins Python 3.12.13 and the packages the code imports to the versions
+   the committed results were produced with; a fresh environment passes the
+   tests on Windows and Linux. `requirements.lock.txt` is the author's exact
+   Windows environment (`conda create -n <name> --file requirements.lock.txt`).
+2. Copy `config_template.py` to `config.py` in the repository root. Only the
+   two download stages, 04 and 04b, need a Census API key
+   ([sign-up](https://api.census.gov/data/key_signup.html)); `config.py` is
+   not tracked.
+3. Place the inputs of section 3 under `data/raw/`.
+
+## 5. How to run
+
+Run each stage from the repository root with the environment active, for
+example `python src/analysis/09_SQ1_national.py`. On Windows, first
+`set PYTHONIOENCODING=utf-8`. Every stage that writes results also writes a
+manifest beside its tables, with the commit, the input files and the
+environment; on uncommitted code it warns and records the changed files. The
+inputs and outputs of each stage are listed in its header.
+
+**Main window, 2023 to 2024**, in this order (stages in `src/preprocessing/`
+and `src/analysis/`):
+
+1. NFIP: `00`, `03`. (`01` and `02` only print checks.)
+2. ACS: `04` and `04b` download the tables (Census API, about 50 minutes);
+   skip them when `data/raw/` already holds them. Then `06`. (`05` only prints
+   checks.)
+3. `07`, `08`.
+4. SQ1: `09` and `09b`, each twice, with `--income-basis B19013` and
+   `--income-basis B25119_owner`.
+5. `07b`; then `09d`, `09e`, `09f`.
+6. SQ2: `10_SQ2_indicators`, `sq2_hls`, `10_SQ2_threshold --mode final`,
+   `10b`, `10d`, `10e`, `sq2_segmented`, `sq2_h2a_breadth`.
+7. SQ3 and stability: `11`, `11b`, `11c`, then `12_stability`.
+8. Any time after `03`: `15_nfip_long_run_policy_count --offline --api-all-years`
+   and `src/figures/stakeholder_map.py`.
+
+Without the ACS download this takes about 1.5 hours; `10_SQ2_threshold`
+(about 40 minutes) and `12_stability` (about 15) take most of it.
+
+**Replication, 2024 to 2025.** Then set `FIA_PAIR=2024_2025` and run `00`,
+`03`, `07b`, step 6 and `11` again; they now read and write under
+`pairs/2024_2025/`. Unset `FIA_PAIR` afterwards. Stages that belong to the
+main window only refuse to run while it is set.
+
+**Figures.** Last, because some figures read the 2025 data:
+`python src/figures/13_figures.py --force`, once without and once with
+`FIA_PAIR=2024_2025` (`--force` overwrites existing figures).
+
+**Validation.** `src/validation/sq2_validate_hansen.py --mode final`
+reproduces Hansen (2000) with the thesis estimator in seconds. The Monte Carlo
+checks of the confidence set (`sq2_hls_mc.py`, `sq2_hls_diagnostics.py`) take
+many hours and are needed only when the estimator changes.
+
+**Flags.** `--force` runs a stage although one of its inputs is older than
+the file it was derived from; the manifest records it. In `13_figures.py`,
+`--force` overwrites figures and `--allow-stale` is that override.
+
+## 6. Where each figure comes from
+
+The figures are written to `output/figures/` (not tracked) and listed in the
+manifest of the stage that draws them; the tables are listed in section 2.
+Figure C2 is drawn by hand.
+
+| Thesis | File (`output/figures/`) | Script |
+|---|---|---|
+| Fig 1 | `diagnostics/nfip_stakeholder_map.png` | `src/figures/stakeholder_map.py` |
+| Fig 2 | `diagnostics/nfip_policies_in_force_1978_2025.png` | `15_nfip_long_run_policy_count.py` |
+| Fig 3 | `diagnostics/nfip_sfh_median_premium_2009_2025.png` | `15_nfip_long_run_policy_count.py` |
+| Fig 4 | `sq3/sq3_map_presence_universe_2024.png` | `11b_SQ3_coverage_gaps.py` |
+| Fig 5 | `sq3/sq3_map_majority_2024.png` | `11c_SQ3_group_means.py` |
+| Fig 6 | `sq3/sq3_map_crs_discount_2024.png` | `11c_SQ3_group_means.py` |
+| Fig 7 | `sq1/fiar_benchmark_2016_2020_2024.png` | `13_figures.py` |
+| Fig 8 | `sq1/h1_fiar_policies_by_band.png` | `13_figures.py` |
+| Fig 9 | `sq2/h2_policies_and_coverage_2023_2025.png` | `13_figures.py` |
+| Fig 10 | `sq2/h2_per_policy_coverage_deductible_2023_2025.png` | `13_figures.py` |
+| Fig 11 | `sq2/sq2_raw_zoom_by_fiar.png` | `13_figures.py` |
+| Fig 12 | `sq2/sq2t_regime_fits_primary.png` | `13_figures.py` |
+| A1 | `data/nfip_sample_flow.png` | `13_figures.py` |
+| C1 | `data/attrition_waterfall.png` | `13_figures.py` |
+| D1 | `sq1/fiar_benchmark_2020_vs_2024.png` | `13_figures.py` |
+| E1 | `sq2/sq2_raw_by_fiar.png` | `13_figures.py` |
+| E2 | `sq2/sq2t_hls_sets_primary.png` | `13_figures.py` |
+| E3 | `sq2/sq2t_fig2_cer_regime_level_shift.png` | `13_figures.py` |
+| E4 | `sq2/sq2r_segmented_vs_hansen.png` | `sq2_segmented.py` |
+| F1 | `sq3/sq3_H4_poverty.png` | `11_SQ3_equity.py` |
+| G1 | `sq2/sq2_raw_by_poverty.png` | `13_figures.py` |
+| G2 | `sq3/sq3_misclassification.png` | `11_SQ3_equity.py` |
+
+## 7. Repository layout
+
+| Folder or file | Contents |
 |---|---|
-| `src/` | The pipeline stages (numbered) and their shared modules. Docstrings follow the numpydoc style. In a stage, the Notes section of the module docstring ends with an `Inputs:` and an `Outputs:` list, one file per line, generated from the stage's declaration and manifests (section 3). |
-| `tests/` | The test suite, `tests/helpers.py` (shared loaders and fixtures), frozen baselines (`tests/baseline/`) and miniature data samples (`tests/fixtures/`). Each test module's header states what it covers, what it pins and whether it needs `data/processed/`. |
-| `scripts/` | Stand-alone tools outside the pipeline: data pulls with provenance (`nfip_v2_provenance_pull.py`, `raw_inputs_provenance_fetch.py`), the CPI-U reference fetch (`cpi_u_fetch.py`), the file index behind the stage headers and the data-flow diagram (`io_index.py`), the H2 breadth check cited in Appendix E (`sq2_h2a_breadth.py`) and the stakeholder map, Figure 1 of the thesis (`stakeholder_map.py`). |
-| `docs/` | The decision registers, the preregistrations, the SQ2 method document, `docs/data_flow.md` (the data-flow diagram), `docs/raw_inputs_provenance.md` (the provenance register of the raw inputs) and `docs/evidence/` (dated measurement records cited by the registers). |
-| `data/` | `data/raw/` (downloads) and `data/processed/` (intermediate files) are not tracked: together about 6 GB, all from public sources. `data/reference/` holds small tracked reference tables, among them the CPI-U annual averages for 1994 and 2009-2025 (`cpi_u_reference.csv`). `data/README.md` states what may live where. |
-| `output/tables/` | Every citable result table, tracked. Six folders: `sq1/`, `sq2/`, `sq3/`, `stability/`, `pipeline/`, `provenance/`. |
-| `output/figures/` | Rendered figures, not tracked. The code draws the 22 figures of the thesis that are not drawn by hand (Figure C2 is), plus three that are not in the thesis (two of `FIAR_mean` against income and the stability forest): `13_figures.py` (15) in `data/`, `sq1/` and `sq2/`; `11_SQ3_equity.py` (2), `11b` (1) and `11c` (2) in `sq3/`; `12_stability.py` (1) in `stability/`; `sq2_segmented.py` (1) in `sq2/`; stage 15 (2) and `src/figures/stakeholder_map.py` (1) in `diagnostics/`. Section 9 maps every thesis figure to its file. |
-| `output/logs/` | Run logs, not tracked. |
-| `pairs/2024_2025/` | The pass tree (section 4): its own `data/processed`, `output/tables`, `output/logs` and `output/figures`; not tracked except the pass tables. |
-| `hansen/` | Bruce Hansen's R replication code for threshold estimation and the Durlauf-Johnson data set, used to validate the SQ2 estimator. |
-| `config_template.py` | Template for the local `config.py` (paths, Census API key, analysis years, in-force definition). `config.py` is not tracked. |
+| `src/preprocessing/` | the data stages 00–08 |
+| `src/analysis/` | the stages 09–15, plus `sq2_hls`, `sq2_segmented` and `sq2_h2a_breadth` |
+| `src/figures/` | `13_figures.py` and the stakeholder map |
+| `src/validation/` | the Hansen (2000) replication and the Monte Carlo checks |
+| `src/lib/` | shared code: files and manifests, statistics, geography, labels, the SQ1 and SQ2 definitions, the NFIP sample definition |
+| `tests/` | the tests (section 8), with `tests/baseline/` and `tests/fixtures/` |
+| `docs/` | the preregistrations and registers (section 8), `sq2_hls_grid_bootstrap_algorithm.md`, `raw_inputs_provenance.md` and `evidence/` |
+| `data/` | `raw/` and `processed/`, not tracked; `reference/`, tracked; `data/README.md` |
+| `output/tables/` | `sq1/`, `sq2/`, `sq3/`, `stability/`, `pipeline/` (the long-run series of stage 15 and the NRI manifest) and `provenance/` (the manifests of the data stages and the figures) |
+| `output/figures/`, `output/logs/` | not tracked |
+| `pairs/2024_2025/` | the replication; only its tables are tracked |
+| `hansen/` | Hansen's R code and the Durlauf-Johnson data |
+| `scripts/nfip_v2_provenance_pull.py` | the NFIP download and its provenance |
+| `config_template.py` | the template of `config.py` (section 4) |
+| `environment.yml`, `requirements.lock.txt` | the environment (section 4) |
+| `pyproject.toml`, `pytest.ini` | the settings of the linter (ruff) and of the tests |
 
-## 3. Pipeline
+## 8. Notes
 
-**Every file, every edge.** [docs/data_flow.md](docs/data_flow.md) draws the
-pipeline as a Mermaid diagram - raw inputs, stages, intermediate files, result
-tables and figures, the 2024_2025 pass as a second lane - and lists every edge
-with its file name. It is generated by `python scripts/io_index.py --mermaid`
-from the committed manifests and each stage's `stage_inputs()` declaration,
-the same index that generates the `Inputs:` / `Outputs:` lists of the stage
-headers. The two scripts that write a stage manifest
-(`sq2_h2a_breadth`, `stakeholder_map`) are nodes of the same index, with
-headers of the same form. `tests/test_header_io.py` fails when a header
-or the diagram no longer matches the index. Where a declaration or a
-manifest misses what the code does, the index carries a listed correction
-(section "Where the record misses the code" at the end of
-docs/data_flow.md).
+**Reading the tables.** The FIAR and the change measures are stored as
+fractions (a FIAR of 0.0102 is 1.02 % of income); columns ending in
+`_percent`, `_pct` or `_x100` give the value times 100. The erosion measures
+are relative changes from one year end to the next, signed so that a positive
+value is adverse: CER, the net share of policies lost; CDI, the fall in
+coverage per policy; DII, the rise in the building deductible. CTU, the fall
+in the share of policies with contents cover, is a difference of two shares,
+so times 100 it is in percentage points (the `unit` column of the H2 table
+says which).
 
-The tables below summarise. Run times are the `runtime_seconds` of the last
-run recorded in each stage's committed manifest of the primary tree
-(rounded). A blank cell means no run time is recorded: 01, 02 and 05 write
-no manifest, and the manifest of `sq2_build_durlauf_johnson.py`
-(`data/reference/dur_john_python.manifest.json`) records none.
+**Run records.** Next to its result tables, every stage saves a record of the
+run (`*_manifest.json`, e.g. `output/tables/sq3/primary/sq3_manifest.json`).
+It names the code version (the git commit), every input file with its sha256
+checksum, which changes when a single byte of the file changes, the files
+written, the Python and package versions, the random seed and the run time.
+Each table can thus be traced to the code and the data it came from. 01, 02
+and 05 only print and save no record.
 
-### Data build
+**Tests.** `python -m pytest` in the repository root runs the 1,853 tests in
+`tests/` (about four minutes). With the data in `data/raw/` and
+`data/processed/`, all of them pass. In a fresh clone without the data, the
+tests that need those files skip and say why; on Linux this leaves 1,635
+passed and 218 skipped. The tests check four things:
 
-| Stage | Reads | Writes | Last run |
-|---|---|---|---|
-| `00_nfip_data_load.py` | `data/raw/FimaNfipPoliciesV2.parquet` | `data/processed/nfip_sfh_primary.parquet` | 36 s |
-| `01_nfip_explore.py` | the raw NFIP extract | nothing (prints the evidence for the filters in 03) | |
-| `02_nfip_quality_check.py` | `nfip_sfh_primary.parquet`, the raw extract | nothing (prints quality checks) | |
-| `03_nfip_filters_applied.py` | `nfip_sfh_primary.parquet`, the raw extract | `data/processed/nfip_sfh_analysis.parquet` | 113 s |
-| `04_acs_data_load.py` | Census API (ACS 5-year, eight tables, vintages 2023 and 2024) | `data/raw/acs_<table>_<year>.parquet` | 2,400 s |
-| `04b_acs_race_load.py` | Census API (B03002, B01001) | `data/raw/acs_B03002_*`, `acs_B01001_*`, `data/processed/acs_race_<year>.parquet` | 629 s |
-| `05_acs_quality_check.py` | the raw ACS tables | nothing (prints quality checks) | |
-| `06_acs_filters_applied.py` | the raw ACS tables | `data/processed/acs_analysis_<year>.parquet` | 1 s |
-| `07_acs_nfip_match.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, raw B19013 and B25119, the Census tract relationship files | `data/processed/matched_tract_<basis>_<year>.parquet` and the match counts; owns `in_force_predicate`, the one in-force definition | 9 s |
-| `07b_tract_units.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_<year>`, 07's (or, in a pass, 09's) tract file, the NRI tract index, the relationship files | `data/processed/tract_units_<pair>.parquet`, `unit_panel_<pair>.parquet` - the merged tract units every change outcome is computed on (C20) | 52 s |
-| `08_NRI.py` | `data/raw/NRI_Table_CensusTracts.csv` | `data/processed/nri_flood_index_{tract,state}.parquet` (read by 07b, 11, 11b, 11c) | 8 s |
+1. **The methods compute what they should**, on small synthetic data with
+   known answers and on Hansen's (2000) published example: the FIAR and the
+   weighted quantiles (`test_fiar.py`), the threshold estimator
+   (`test_threshold.py`, `test_hansen_replication.py`), the confidence set of
+   the threshold (`test_sq2_hls*.py`), and the verdict rules of H3 and SQ3
+   (`test_sq2_iut.py`, `test_sq3_verdicts.py`).
+2. **No result changes unnoticed.** `test_sq1_regression.py` and
+   `test_sq2_regression.py` compare the SQ1 and SQ2 result tables with a
+   frozen copy in `tests/baseline/`. A difference fails unless the module's
+   `LEDGER` declares it; after a deliberate change, the copy is frozen again
+   from the new run.
+3. **The 2024–2025 run cannot change the 2023–2024 results**
+   (`test_pass_safety.py`, `test_pass_invariance.py`).
+4. **Every result can be traced** to its code, inputs and environment
+   (`test_stage_declarations.py`, `test_provenance_rollout.py`,
+   `test_environment_agreement.py`).
 
-### SQ1
+The suite itself writes nothing under `data/` or `output/`. Fourteen tests run
+a pipeline stage on the real data (marker `runs_stage`);
+`python -m pytest -m "not runs_stage"` leaves them out.
 
-| Stage | Reads | Writes | Last run |
-|---|---|---|---|
-| `09_SQ1_national.py` | `matched_tract_<basis>_<year>`, 07's match counts, `nfip_sfh_analysis.parquet`, `data/reference/cpi_u_reference.csv`, the Census tract crosswalk (`tab20_tract20_tract10_natl.txt`) and the Connecticut relationship file (`acs22_cousub22_tract22_st09.txt`) for the policy-level Connecticut rename | `data/processed/fiar_tract_<basis>_<year>.parquet`; `output/tables/sq1/primary/` and `sq1/diagnostics/` (or `sq1/owner_income_B25119/primary/` and `sq1/owner_income_B25119/diagnostics/` for the owner basis) | 39 s / 37 s |
-| `09b_SQ1_robustness.py` | 09's tract files and tables, 06, 07 | `output/tables/sq1/robustness/` (per basis) | 50 s / 47 s |
-| `09d_benchmark_appendix.py` | 09's tract files and tables, 09b's tables | `output/tables/sq1/appendix/` (the mean-premium comparison with Choi et al. 2024, Appendix G) | 5 s |
-| `09e_income_basis_comparison.py` | `fiar_tract_` for both income bases | `09e_income_basis_*` in `output/tables/sq1/diagnostics/` (the owner-income difference of Appendix D.3) | 28 s |
-| `09f_SQ1_benchmark_2020.py` | the raw NFIP extract at 2020-12-31, ACS 2016-2020 B19001 and B19013 (Census API), 07's matching, 09's tables | `data/processed/sq1_benchmark_fiar_tract_2020.parquet`; `output/tables/sq1/benchmark_2020/` (Figure 7, Appendix D.2) | 85 s |
-
-### SQ2
-
-| Stage | Reads | Writes | Last run |
-|---|---|---|---|
-| `10_SQ2_indicators.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<y>`, `acs_analysis_<y>`, the relationship files | `data/processed/dyn_*` (the change indicators per unit, their distributions, the tract panel, the income split and levels); `output/tables/sq2/primary/sq2_indicators_manifest.json` | 62 s |
-| `sq2_hls.py` (run as a script) | 03 and 07b files, the relationship files | `output/tables/sq2/diagnostics/hls_mandatory_points/` (needed by 10's Stage 2b) | 20 s |
-| `10_SQ2_threshold.py` | `nfip_sfh_analysis.parquet`, 07b's unit files, `fiar_tract_B19013_<year>`, `acs_analysis_<baseline year>`, sq2_hls's mandatory points | `output/tables/sq2/primary/threshold_h3_*`; per-cell panels and profiles in `data/processed/` | 1,528 s |
-| `10b_SQ2_robustness.py` | the same inputs as 10 | `output/tables/sq2/robustness/` (including the H2 year-change test) | 499 s |
-| `10d_SQ2_regime_coefficients.py` | `threshold_h3_summary.csv` and 10's inputs | `output/tables/sq2/primary/threshold_h3_regime_coefficients.csv`, `threshold_h3_control_means.csv` | 2 s |
-| `10e_SQ2_slopes.py` | 10's summary, HLS set and grid, per-cell files | `output/tables/sq2/primary/threshold_h3_slopes_*` | 186 s |
-| `sq2_segmented.py` | 10's per-cell panels and profiles, `threshold_h3_summary.csv` | `output/tables/sq2/robustness/sq2_segmented_breakpoints.csv`; figure `output/figures/sq2/sq2r_segmented_vs_hansen.png` (sha256 in its manifest) | 111 s |
-| `src/analysis/sq2_h2a_breadth.py` | 10's CER panel, 10b's H2 year-change table | `output/tables/sq2/diagnostics/h2a_breadth/` (Appendix E, both windows) | 1 s |
-| `sq2_build_durlauf_johnson.py` | `hansen/dur_john.dat` | `data/reference/dur_john_python.csv` | |
-| `sq2_validate_hansen.py` (`--mode final`) | `data/reference/dur_john_python.csv`, `hansen/dur_john.dat` | `output/tables/sq2/diagnostics/hansen_replication/` (`--emit legacy`, the default) or `hansen_validation/` (`--emit validation`) | 3 s / 2 s |
-| `sq2_hls_mc.py` | `docs/sq2_hls_grid_bootstrap_algorithm.md` | `output/tables/sq2/diagnostics/hls_mc/sq2_hls_mc_coverage.csv` (archived method evidence) | 9,916 s |
-| `sq2_hls_diagnostics.py` | the algorithm document; simulated data | by default validates the committed `hls_mc` tables and writes nothing; `--run e7\|e8\|e9\|all` recomputes the E7-E9 tables (`e7_grid_resolution.csv`, `e8_bandwidth_constant.csv`, `e9_step2_multiplier.csv`); `--scale-comparison [--cells ...] [--r N] [--out-dir DIR]` is the MC-U runner and writes `sq2_hls_mc_unscaled_coverage.csv` and `sq2_hls_mc_unscaled_verdict.csv` with their manifest | MC-U 20,711 s; E7-E9 "about seven hours" (docstring) |
-
-`sq2_slopes.py` is the library behind `10e_SQ2_slopes.py`.
-`10_SQ2_threshold.py` stays one file on purpose (section 7).
-
-### SQ3, stability, figures, long-run series
-
-| Stage | Reads | Writes | Last run |
-|---|---|---|---|
-| `11_SQ3_equity.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, `dyn_panel_tract` and `dyn_panel_unit`, 07b's unit panel, `fiar_tract_B19013_2024`, the NRI tract index | `output/tables/sq3/primary/` (coefficients, diagnostics, marginal effects, H6 with poverty, the tract-median misclassification MIS, sample); figures `sq3_H4_poverty` and `sq3_misclassification` in `output/figures/sq3/` | 77 s |
-| `11b_SQ3_coverage_gaps.py` | `nfip_sfh_analysis.parquet`, `acs_analysis_2024`, `acs_race_2024`, the NRI tract and state indices | `output/tables/sq3/primary/sq3_zero_policy_*`, `sq3_state_risk_vs_uptake.csv`, `sq3_overview_summary.csv`; figure `sq3_map_presence_universe_2024` in `sq3/` | 21 s |
-| `11c_SQ3_group_means.py` | 11's inputs through 11's builders | `output/tables/sq3/primary/sq3_group_means_*`, `sq3_raw_bins.csv`, `sq3_raw_lowess.csv` (unadjusted group means, no model); the maps `sq3_map_majority_2024` and `sq3_map_crs_discount_2024` in `sq3/` | 23 s |
-| `12_stability.py` | 10's and 11's inputs through their builders; the published tables of 09, 10, 10b and 11 (its guard) | `output/tables/stability/`: every part estimate and one summary row per main result (random county half-samples and leave-one-State-out, register entry STAB); figure `stability_forest` in `output/figures/stability/` | 872 s |
-| `13_figures.py` | tables and intermediates of 00, 03, 07, 07b, 09, 09f, sq2_hls and 10_SQ2_threshold; the raw NFIP extract | 15 figures in `output/figures/<group>/`; `output/tables/provenance/figures_manifest.json` | 32 s |
-| `15_nfip_long_run_policy_count.py` | the raw NFIP extract, 03's `nfip_sfh_analysis.parquet` (the 2023/2024 median check - so 15 runs after 03), the OpenFEMA v2 API (cached under `data/raw/openfema_v2_api/`), `data/reference/cpi_u_reference.csv`, FEMA's published counts and the reform events in `data/reference/` | `output/tables/pipeline/nfip_long_run/`: policies in force 2009-2025 and 1978-2025, their validation against FEMA's published counts 2009-2018, the owner-SFH median premium 2009-2025 (nominal and 2024 USD); the local-vs-API checks at 2024-12-31 and 2025-12-31 are recorded in the manifest; the figures `nfip_policies_in_force_1978_2025` and `nfip_sfh_median_premium_2009_2025` in `output/figures/diagnostics/` | 39 s (`--offline --api-all-years`) |
-
-### Shared modules
-
-| Module | Role |
-|---|---|
-| `core_io.py` | Run context (primary pass, `FIA_PAIR`), the clean-tree, input and producer-staleness guards, sibling loading by path, manifests, the content digest, logs. |
-| `core_stats.py` | Shared numerical helpers (weighted quantiles, Moran's I on residuals, income tercile cuts, CPI deflation). |
-| `core_geo.py` | Tract GEOID handling and the Connecticut planning-region mapping. |
-| `labels.py` | The single source of every label, footnote and verdict wording (section 8). |
-| `sq1_core.py` | SQ1 definitions (FIAR on the median and on the mean premium, the income bases) and the per-basis output paths. |
-| `sq2_core.py` | The SQ2 outcome definitions and their tract aggregation. |
-| `nfip_universes.py` | The one definition of the owner-occupied SFH sample (the SQL used by 00, 03 and 15). |
-
-## 4. How to run
-
-**Environment.** Create the conda environment from `environment.yml`
-(`conda env create -f environment.yml`, then `conda activate
-flood-affordability`). It pins Python 3.12.13 and the packages the code imports
-to the versions the committed artefacts were produced with; conda resolves their
-dependencies for the platform. It solves on win-64, linux-64, osx-64 and
-osx-arm64 (checked 2026-11-04), and the test suite passes in a fresh
-environment on win-64 and linux-64. `requirements.lock.txt` is the author's
-exact Windows (win-64) environment, every package and build included
-(`conda create -n <name> --file requirements.lock.txt` rebuilds it on win-64).
-Every manifest records the sha256 of both files, except the legacy
-`hansen_replication.manifest.json` and
-`data/reference/dur_john_python.manifest.json`; manifests written before
-2026-11-04 record the former full export of `environment.yml` (BATCH-E in
-`docs/decisions_sq1.md`). Copy `config_template.py` to
-`config.py` in the repository root and enter a Census API key; `config.py` is
-never committed. Place under `data/raw/` (`data/README.md` lists the
-paths): `FimaNfipPoliciesV2.parquet`, the NRI tract table, the Census
-relationship files, and for 11b and 11c the tract shapefile and the state
-GeoJSON they declare. Step 2 of journey (a) skips 04 and 04b unless the ACS
-tables are re-pulled, so without a re-pull the raw ACS tables they write
-(`data/raw/acs_<table>_<year>.parquet`) and 04b's
-`data/processed/acs_race_<year>.parquet` must already be in place. Stage 15
-runs with `--offline` and then stops when a required year is missing from its
-OpenFEMA API cache (`data/raw/openfema_v2_api/`). On Windows, open every
-shell with `set PYTHONIOENCODING=utf-8` (the stages print UTF-8) and
-`set GIT_ASK_YESNO=false` (a fast-forward that empties a directory otherwise
-stops at a prompt). Run every stage from the repository root.
-
-**Three rules hold in every journey below.**
-
-- *Commit after every stage.* Every numbered stage refuses to run on a dirty
-  tracked tree (the clean-tree guard), and a stage dirties it by rewriting its
-  own tracked manifest and tables. So each stage is followed by a commit of
-  exactly what it changed before the next one starts.
-- *Judge the change before committing it (the guard).* After each stage:
-  `git add --renormalize -- output/tables pairs`, then list
-  `git diff --cached --name-only`, `git diff --name-only` and the untracked
-  files under `output/` and `pairs/`. Every path listed must be the stage's
-  manifest or a change the batch declared in advance; anything else stops the
-  run. Then commit from the index (never `-a`). The renormalise comes first:
-  a file whose only difference is CRLF in the working copy against LF in the
-  index shows as modified in `git status` without any content change, and the
-  guard would otherwise stop on it.
-- *Order is the data flow.* `src/analysis/sq2_h2a_breadth.py` reads 10's panel and
-  10b's table and runs after 10b. 15 reads 03's analysis file and runs after
-  03.
-
-**(a) Primary run.**
-
-1. `python src/preprocessing/00_nfip_data_load.py`, `python src/preprocessing/03_nfip_filters_applied.py`
-   (01 and 02 print evidence only).
-2. ACS, only when the tables are to be re-pulled: 04, 04b (Census API, about
-   50 minutes together); then `python src/preprocessing/06_acs_filters_applied.py` (05 prints
-   checks only).
-3. `python src/preprocessing/07_acs_nfip_match.py`, `python src/preprocessing/08_NRI.py`.
-4. SQ1: `python src/analysis/09_SQ1_national.py --income-basis B19013`, then
-   `--income-basis B25119_owner`; `python src/analysis/09b_SQ1_robustness.py` with the
-   same two flags.
-5. `python src/preprocessing/07b_tract_units.py`; then 09d (B19013 only), 09e and 09f.
-6. SQ2: `python src/analysis/10_SQ2_indicators.py`, `python src/analysis/sq2_hls.py`,
-   `python src/analysis/10_SQ2_threshold.py --mode final`, then 10b, 10d, 10e and
-   `python src/analysis/sq2_segmented.py`; then `python src/analysis/sq2_h2a_breadth.py`.
-7. SQ3: 11, 11b, 11c; then `python src/analysis/12_stability.py` (the stability of the
-   main results across counties and States; it reads the tables of 09 to 11).
-8. `python src/figures/13_figures.py --force` (here `--force` overwrites existing
-   figures).
-9. After the chain: `python src/validation/sq2_validate_hansen.py --mode final` (and
-   `--emit validation`), `python src/analysis/15_nfip_long_run_policy_count.py --offline
-   --api-all-years` (any time after 03) and `python src/figures/stakeholder_map.py`.
-   The simulations of Appendix E.6 (`sq2_hls_mc.py`, `sq2_hls_diagnostics.py`)
-   take hours and are re-run only when the estimator changes.
-
-Each step is one or more stages; each stage is followed by the guard and its
-commit.
-
-**(b) Pass run (2024 -> 2025).** The primary run must be complete and
-committed first: the pass reads the primary tree's level files (ACS, the
-baseline FIAR, the income-tercile cut). Set `FIA_PAIR=2024_2025`; every stage
-then reads and writes `data/processed`, `output/tables`, `output/logs` and
-`output/figures` under `pairs/2024_2025/`. Run, each followed by the guard and
-its commit:
-
-1. 00, 03.
-2. 07b.
-3. 10_SQ2_indicators, sq2_hls, 10_SQ2_threshold `--mode final`, 10b, 10d, 10e,
-   sq2_segmented, `src/analysis/sq2_h2a_breadth.py`.
-4. 11 (H5 only).
-5. 13 `--force`.
-
-Ten stages refuse to run outside the primary pass
-(`core_io.require_primary_run`); 09 and 09b must never run with `FIA_PAIR`
-set.
-A run that sets the retired `FIA_UNIVERSE` is refused. Unset
-`FIA_PAIR` afterwards.
-
-**(c) Re-run after a data refresh.**
-
-1. Pull with provenance into a staging directory, never straight into
-   `data/raw/`: `python scripts/nfip_v2_provenance_pull.py --staging DIR` for
-   the NFIP extract, `python scripts/raw_inputs_provenance_fetch.py --staging
-   DIR --main-tree . [--only acs,rel,nri]` for the ACS tables, the
-   relationship files and the NRI archive (`--main-tree` names the repository
-   whose `data/raw/` holds the frozen copies, read only; `--only` takes a
-   comma-separated subset and defaults to all three). Both merge their
-   acquisition record into `data/provenance.json`; the second also updates
-   `docs/raw_inputs_provenance.md`.
-2. Stage-00 provenance: no extract is used without its pull date, the
-   dataset's refresh date and its sha256 on record. Move the file into
-   `data/raw/` by hand, then record the refresh in the register.
-3. The staleness guards now force the chain. A stage refuses when a declared
-   input is older than a file it was derived from, and when a producer's
-   manifest records an input digest that no longer matches the file on disk.
-   The cure is journey (a) from the first stage that reads the new file, then
-   journey (b) - not `--force`.
-4. The regression ledger cycle (section 5): stage the expected changes as
-   ledger entries switched off, run the chain, switch them on and run
-   `tests/test_sq1_regression.py` and `tests/test_sq2_regression.py` (every
-   declared change must have happened and nothing else may have moved), then
-   re-capture with `python tests/capture_sq1_baseline.py` and
-   `python tests/capture_sq2_baseline.py`, then retire the entries.
-
-**Shared flags.** `--allow-dirty` overrides the clean-tree refusal; the
-manifest records it, and such a run cannot be cited as reproducible from a
-commit. Most stages also take `--force`, which runs although a declared input
-is older than what it was derived from; the manifest records which inputs were
-overridden. In `13_figures.py`, `--force` instead overwrites existing figures,
-and the stale-input override is `--allow-stale`. In 09f, `--allow-stale` is the
-stale-input override and `--force` downloads the two ACS tables again.
-
-## 5. The test suite
-
-`python -m pytest` from the repository root (`pytest.ini` sets `tests/`). The
-suite collects 1,974 tests, and the author's full run with `data/raw/` and
-`data/processed/` present gives "1974 passed": no test is skipped, expected
-to fail or warns. In a checkout without those two folders the suite still
-passes: every test that needs a file under `data/processed/` or `data/raw/`
-skips with its reason. Outside the project environment (`environment.yml`),
-the two checks that compare the manifests' recorded environment with the
-running one skip as well, and so do the pass-invariance pins, whose digests
-depend on the DuckDB version.
-
-**Tests that run a stage.** Fourteen tests execute a pipeline stage, as a
-subprocess or through its `main()` over the real `data/processed/`; they carry
-the marker `runs_stage`. `-m "not runs_stage"` is the selection that is safe
-while a chain run is writing the data tree. The three slowest items of a full
-run (the author's `--durations` run) all read the real data tree:
-the counting-unit fixture (`snapshot_run` in
-`tests/test_regression_counting_unit.py`, about 50 s, a pipeline run from 07
-to 09 in an isolated root, marked `runs_stage`) and two tests in
-`tests/test_09b_upstream_alignment.py` (16 s and 15 s), which rebuild 09b's
-sample in-process from 07's and 09's files and run no stage.
-
-**The regression ledgers.** `tests/test_sq1_regression.py` and
-`tests/test_sq2_regression.py` compare every frozen artefact under
-`tests/baseline/` with the file on disk, column by column and key by key. A
-change is allowed only when a `LedgerEntry` declares it (artefact, columns or
-JSON keys, the kind of change, the task and a reason), and
-`test_ledger_entries_are_live` fails on an entry whose change did not happen,
-so an old entry cannot silently excuse a later change. The cycle: a batch
-that changes outputs stages its entries switched off, so the modules stay
-green until the run. The entries are switched on and committed with the run,
-and the two modules measure each declared change live against the old
-baseline. The author then re-captures the baseline from the same run, the
-same test reports the change as already in the baseline, and the entry is
-retired: an SQ1 entry leaves `LEDGER` (it stays in the git history), an SQ2
-entry moves into the module's `RETIRED` list.
-
-**The content digest.** A manifest records, for every input it read, the
-file's sha256 and, for a `data/processed` table (parquet or csv), a content
-digest (`content-v1:...`, `core_io.table_content_digest`) of the table as
-read. The producer guard accepts a file whose bytes changed when its content
-digest did not: a producer that rewrote an identical table does not
-force the chain. Digests are cached beside the file in `.content_digest.json`,
-keyed by file name and byte digest, so each file version is digested once.
-`tests/conftest.py` switches that cache's write off for the session
-(`FIA_CONTENT_DIGEST_CACHE=off`, so no test writes under `data/`) and points
-a session cache outside the tree instead.
-
-## 6. Where the decisions are
-
-| File | Covers |
-|---|---|
-| `docs/decisions_sq1.md` | SQ1 decisions, and since CL-2 every new entry: the rebuilt SQ3, the counting-unit correction (C20), the cleanup batches (CL-3 to CL-7, D1-D4) and their findings (F-1 onwards). |
-| `docs/decisions_sq2.md` | SQ2 threshold decisions. |
-| `docs/decisions_sq4.md` | The distribution analysis (thesis SQ3), recorded while it was numbered SQ4 (until 2026-08-14). |
-| `docs/raw_inputs_provenance.md` | Where every raw input came from, with checksums. |
-| `docs/data_flow.md` | The generated data-flow diagram and edge list (section 3). |
-
-The registers are append-only: a correction is a new dated entry, never an edit
-of an old one. The preregistrations (`docs/preregistration_sq1.md`, `_sq2.md`,
-`_sq4.md`) follow the same rule. `docs/evidence/` holds the measurement records
-that tracked files cite. `docs/sq2_hls_grid_bootstrap_algorithm.md` governs the
-SQ2 method: `sq2_hls.py` and `10_SQ2_threshold.py` cite its sections for every
-equation of the confidence set.
-
-**Hypothesis numbering.** Code, tables and figures use the thesis numbering
-(SQ1-SQ3, H1-H7). The preregistrations and registers keep the numbering under
-which they were written:
+**Preregistrations and registers.** The hypotheses, decision rules and
+analysis choices were fixed before the results were read, in
+`docs/preregistration_sq1.md`, `_sq2.md` and `_sq4.md` (July 2026). The
+registers `docs/decisions_sq1.md`, `_sq2.md` and `_sq4.md` record every later
+decision with its date. Both keep the numbering under which they were
+written:
 
 | Thesis | Preregistration |
 |---|---|
 | H1 | `docs/preregistration_sq1.md`, H1 |
 | H2, H3 | `docs/preregistration_sq2.md`, H2 and H3 |
 | H4a | `docs/preregistration_sq4.md`, H6a (A5) |
-| H4b-d, H5, H6 | not preregistered in this form (`docs/preregistration_sq4.md`, A6-A10) |
+| H4b–d, H5, H6 | not preregistered in this form (`docs/preregistration_sq4.md`, A6–A10) |
 | H7 | `docs/preregistration_sq4.md`, H9 (section 1, A2) |
 
-The other hypotheses of `docs/preregistration_sq4.md` (H6c, H7a-b, H8a-c) are
-not thesis hypotheses; the tract-median misclassification of its H7a-b is
-reported descriptively only (`MIS` in `11_SQ3_equity.py`). Suffixes in the SQ3
-tables mark sensitivity variants of a thesis hypothesis: `-USD` coverage in
-dollars, `-MAX` the share of the program maximum, `-P` with poverty as a
-control, `H7b-5` a floor of five class 1-9 policies per tract; `EXIT` (tracts
-losing every policy) is the robustness check of H5a. In the test descriptions of
-the threshold tables, `H0` and `H1` are the null and the alternative of the
-statistical test, not the thesis H1. `docs/decisions_sq3.md`, the record of the
-coastal/inland analysis retired on 2026-08-14, was removed on 2026-11-04
-(BATCH-D in `docs/decisions_sq1.md`); the git history keeps it.
+Some preregistered analyses were dropped in the course of the work (H6c,
+H8a–c); the misclassification of H7a–b is reported descriptively only
+(Appendix G, `docs/decisions_sq1.md`, SQ3-DIR).
 
-## 7. What is deliberately not done
-
-Every numbered finding since F-47 is closed in `docs/decisions_sq1.md`. These
-are left as they are on purpose:
-
-- **Function and module splits.** Several stage modules exceed 3,000 lines
-  (the longest is `10_SQ2_threshold`), and a number of functions exceed 150
-  lines (the longest is `05_acs_quality_check.main`). Reason: a
-  split of a stage's main can be proved byte-identical only by re-running the
-  stages, and it buys a reader less than this README, the data-flow diagram
-  and the docstrings. Modules stay whole because siblings and tests load them
-  by path and rely on one namespace (assessment D3, 2026-10-02, in
-  `docs/decisions_sq1.md`).
-- **Module-level state.** Four `global` statements set module state once at
-  start-up: in 09 the income basis with its paths and sample definition and
-  in 09b the income basis with its paths, both set from the command line
-  before `main()`; in 09d the income basis and sample definition, set in
-  `main()`; in `sq2_slopes`
-  the threshold module, loaded on first use and kept. They carry
-  `# noqa: PLW0603` instead of a run-configuration object passed down.
-- **Sorted manifest outputs.** The `/outputs` lists keep the order the stage
-  writes them; sorting would churn every manifest once for a cosmetic diff.
-- **The per-figure font sizes.** Role sizes come from the `STYLE_*` constants;
-  per-figure tuning in `13_figures.py` stays literal, because each is a
-  layout decision for one figure, not a role.
-- **A household-income series 2009-2024** beside stage 15's premium series:
-  it needs ACS vintages 2009-2022, per-year policy weights and a bridge over
-  the 2020 tract-vintage break.
-- **Policy-level linkage across snapshots.** The NFIP `id` is regenerated per
-  record and the 2023 and 2024 in-force sets share no value, so premium change
-  is a repeated cross-section, never a within-policy change
-  (D-E28 of 2026-08-11, carried over in BATCH-D of `docs/decisions_sq1.md`).
-
-## 8. Conventions
-
-- Every stage that writes results also writes a JSON manifest: its inputs
-  with sha256 (and a content digest for intermediates), its outputs, git
-  state, environment and run time. 01, 02 and 05 print only and write none.
-  The legacy `hansen_replication` manifest lists no outputs, and the E7-E9
-  manifests of `sq2_hls_diagnostics` and `data/reference/dur_john_python.manifest.json`
-  record no run time.
-- In `.gitattributes`, the manifests and other non-CSV files under
-  `output/tables/` and everything under `docs/evidence/`, `hansen/` and
-  `data/reference/` are `-text`: git
-  stores their bytes unchanged, so a sha256 in a manifest matches the committed
-  file. The CSVs under `output/tables/` are `text eol=lf`, LF in the index and
-  in the working tree. The writers write every CSV and every manifest with LF
-  on every platform. Four committed manifests predate that writer and are
-  CRLF: `acs_data_load` and `acs_race_load` in `output/tables/provenance/`,
-  `sq2_hls_mc_unscaled_coverage` in `output/tables/sq2/diagnostics/hls_mc/`
-  and `data/reference/dur_john_python.manifest.json`.
-- No stage parses another module's source text. A value one stage needs from
-  another is read as a module attribute (the tests read 05's `BIN_COLS` and
-  00's `SELECT_COLUMNS`), never by searching
-  the file.
-- Commit subjects take the form `type(scope): subject`, the scope optional,
-  e.g. `fix(sq2): ...` or `docs(output): ...`. Messages are ASCII and committed
-  from a file with `--cleanup=verbatim`.
-- Figures are not tracked. `13_figures.py` records the sha256 of every figure
-  it draws in `output/tables/provenance/figures_manifest.json`; 11, 11b, 11c,
-  15, `sq2_segmented.py` and `src/figures/stakeholder_map.py` record theirs in their
-  own manifests.
-- Figures are drawn at the text width of the thesis, 16 cm
-  (`labels.print_size`; 300 dpi, the tract maps 600), so the `STYLE_*` sizes are
-  the text sizes in print. The stakeholder map (Figure 1) lays its boxes out in
-  centimetres on a canvas of the text width, so its point sizes are printed
-  sizes too.
-- `src/lib/labels.py` is the single source of labels: every axis label, legend
-  entry, title, footnote, verdict sentence and `*_label` column reads its
-  wording from it; a stage never types a label of its own.
-- The change indicators are signed so that + is adverse for every one: CER
-  (net policy loss), CDI (coverage per policy fell), DII (deductible rose),
-  CTU (share with contents cover fell).
-- A cleanup batch changes either structure or content, never both. A
-  structure-only batch is proved by re-running the stages it touches: every
-  result table must come out byte-identical.
-
-## 9. The figures of the thesis
-
-Every figure of the thesis and the file that holds it (`output/figures/`). C2 is
-drawn by hand and has no file here.
-
-| Thesis | File | Drawn by |
-|---|---|---|
-| Figure 1 | `diagnostics/nfip_stakeholder_map.png` | `src/figures/stakeholder_map.py` |
-| Figure 2 | `diagnostics/nfip_policies_in_force_1978_2025.png` | 15 |
-| Figure 3 | `diagnostics/nfip_sfh_median_premium_2009_2025.png` | 15 |
-| Figure 4 | `sq3/sq3_map_presence_universe_2024.png` | 11b |
-| Figure 5 | `sq3/sq3_map_majority_2024.png` | 11c |
-| Figure 6 | `sq3/sq3_map_crs_discount_2024.png` | 11c |
-| Figure 7 | `sq1/fiar_benchmark_2016_2020_2024.png` | 13 |
-| Figure 8 | `sq1/h1_fiar_policies_by_band.png` | 13 |
-| Figure 9 | `sq2/h2_policies_and_coverage_2023_2025.png` | 13 |
-| Figure 10 | `sq2/h2_per_policy_coverage_deductible_2023_2025.png` | 13 |
-| Figure 11 | `sq2/sq2_raw_zoom_by_fiar.png` | 13 |
-| Figure 12 | `sq2/sq2t_regime_fits_primary.png` | 13 |
-| Figure A1 | `data/nfip_sample_flow.png` | 13 |
-| Figure C1 | `data/attrition_waterfall.png` | 13 |
-| Figure D1 | `sq1/fiar_benchmark_2020_vs_2024.png` | 13 |
-| Figure E1 | `sq2/sq2_raw_by_fiar.png` | 13 |
-| Figure E2 | `sq2/sq2t_hls_sets_primary.png` | 13 |
-| Figure E3 | `sq2/sq2t_fig2_cer_regime_level_shift.png` | 13 |
-| Figure E4 | `sq2/sq2r_segmented_vs_hansen.png` | `sq2_segmented.py` |
-| Figure F1 | `sq3/sq3_H4_poverty.png` | 11 |
-| Figure G1 | `sq2/sq2_raw_by_poverty.png` | 13 |
-| Figure G2 | `sq3/sq3_misclassification.png` | 11 |
-
-## 10. AI assistance
-
-The code, its tests and this documentation were written with Claude
-(Anthropic) as a coding assistant. The author set the research questions,
-the hypotheses and every analysis decision recorded in `docs/`, ran every
-stage in her own environment, checked the results and made every commit.
+**AI assistance.** The code, its tests and this documentation were written
+with Claude (Anthropic) as a coding assistant. The author set the research
+questions, the hypotheses and every analysis decision recorded in `docs/`, ran
+every stage in her own environment, checked the results and made every
+commit.
