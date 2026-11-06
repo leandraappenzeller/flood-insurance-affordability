@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T07:22:01+00:00",
-  "runtime_seconds": 540.975,
+  "executed_utc": "2026-11-06T14:19:50+00:00",
+  "runtime_seconds": 534.826,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,44 +19,17 @@
     }
   },
   "git": {
-    "commit": "72b4e382412aea7bb6162a521efb55cad3746727",
+    "commit": "2fe191ddacbfbbaea7d749436c1897b44b2bd83b",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/pipeline/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/provenance/tract_units_manifest.json",
-      " M output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
-      " M output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
-      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/benchmark_2020/sq1_benchmark_manifest.json",
-      " M output/tables/sq1/diagnostics/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/owner_income_B25119/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/owner_income_B25119/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/owner_income_B25119/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
-      " M output/tables/sq1/primary/sq1_primary_manifest.json",
-      " M output/tables/sq1/robustness/r06_robustness_summary.csv",
-      " M output/tables/sq1/robustness/r07_burden_band_robustness.csv",
-      " M output/tables/sq1/robustness/r08_income_denominator_precision.csv",
-      " M output/tables/sq1/robustness/sq1_robustness_manifest.json",
-      " M output/tables/sq2/diagnostics/hls_mandatory_points/sq2_hls_mandatory_points_manifest.json",
-      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_hls_set.csv",
-      " M output/tables/sq2/primary/threshold_h3_manifest.json",
-      " M output/tables/sq2/primary/threshold_h3_summary.csv"
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json"
     ],
-    "untracked_artefacts_ignored": 0,
+    "untracked_artefacts_ignored": 1,
     "code_dirty": false,
-    "artefacts_modified": 28,
+    "artefacts_modified": 1,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 28 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 1 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -164,9 +137,9 @@
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
-        "size_bytes": 4868,
-        "modified_utc": "2026-09-28T14:10:43+00:00",
+        "sha256": "9b330dfb85e2bb93beb7acac0f59cf27a5026680346ca7ed2f31f62f83891b5f",
+        "size_bytes": 1204,
+        "modified_utc": "2026-11-04T16:05:51+00:00",
         "status": "read"
       },
       {
@@ -861,14 +834,10 @@
   "stale_inputs_overridden": [],
   "outputs": [
     "output/tables/sq2/robustness/threshold_h3_robustness.csv",
-    "output/tables/sq2/robustness/threshold_h2_year_change.csv",
     "output/logs/sq2_robustness.log"
   ],
-  "role": "SQ2 robustness battery + the primary H2 year-change test",
-  "states_hypothesis_verdict": true,
-  "hypothesis_verdicts_stated": [
-    "H2 (per outcome; see Entry 5)"
-  ],
+  "role": "SQ2 H3 robustness battery",
+  "states_hypothesis_verdict": false,
   "h3_verdict_stated": false,
   "declared_inputs": [
     {

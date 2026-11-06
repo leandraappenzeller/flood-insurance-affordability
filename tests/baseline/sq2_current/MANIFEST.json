@@ -1,9 +1,9 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-11-04T14:25:32+00:00",
+  "captured_utc": "2026-11-06T15:01:33+00:00",
   "git": {
-    "commit": "915cbb3449ed6434ddb3c6255473cb54c4032996",
+    "commit": "93565cd141f859b9450a3c1221e4d31e6d140b84",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -27,20 +27,20 @@
     "hash_shape": "not copied; compared by SHA-256 and (rows, columns). A ledger entry for one of these can only be a whole-file licence."
   },
   "artefacts": {
-    "output/tables/sq2/robustness/threshold_h2_year_change.csv": {
+    "output/tables/sq2/primary/h2_year_change.csv": {
       "strategy": "copy",
       "sha256": "fe5903e47737fb13a4bffb198c73cc86f88dcabd23d39dd24e6a300f002af725",
       "bytes": 5456
     },
     "output/tables/sq2/primary/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "7a36a76419f74fe18ebb4ab3eff2e6de281419dffdfa369c5da40a06dbe199ed",
-      "bytes": 43991
+      "sha256": "d55a0b1a8f08971812bbbff3f72f808ab0de18cb8d59b550a4d7ed6b82815ae5",
+      "bytes": 44190
     },
     "output/tables/sq2/robustness/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "cbc2be9f593f6a08c75c5b94727029d930cee2cfdf79dbf29e30c1b0dd86284b",
-      "bytes": 45502
+      "sha256": "7b503a89a844d23caa7c1e1223c8d8df099ce449724783c1984c98020a5fed19",
+      "bytes": 43321
     },
     "output/tables/sq2/primary/threshold_h3_summary.csv": {
       "strategy": "copy",
