@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T15:19:05+00:00",
-  "runtime_seconds": 859.799,
+  "executed_utc": "2026-11-06T14:35:11+00:00",
+  "runtime_seconds": 835.889,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,21 +19,20 @@
     }
   },
   "git": {
-    "commit": "1f7ed766d7b4c7e493f300da6d4bdf2293d25e32",
+    "commit": "2fe191ddacbfbbaea7d749436c1897b44b2bd83b",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/sq3/primary/sq3_coefficients.csv",
-      " M output/tables/sq3/primary/sq3_diagnostics.csv",
-      " M output/tables/sq3/primary/sq3_manifest.json",
-      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
-      " M output/tables/sq3/primary/sq3_verdicts.csv"
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
+      " M output/tables/sq3/primary/sq3_manifest.json"
     ],
-    "untracked_artefacts_ignored": 0,
+    "untracked_artefacts_ignored": 1,
     "code_dirty": false,
-    "artefacts_modified": 5,
+    "artefacts_modified": 4,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 5 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 4 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -112,7 +111,7 @@
       "sha256": "31ce98acd088e658ef3afaf1953d9e8450b2e216feffe49a1b5a69503728a263"
     },
     {
-      "path": "output/tables/sq2/robustness/threshold_h2_year_change.csv",
+      "path": "output/tables/sq2/primary/h2_year_change.csv",
       "sha256": "fe5903e47737fb13a4bffb198c73cc86f88dcabd23d39dd24e6a300f002af725"
     },
     {
@@ -211,7 +210,7 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-11-04T14:03:29+00:00",
+        "modified_utc": "2026-11-06T14:10:41+00:00",
         "status": "read",
         "content_sha256": "content-v1:f59a8ea3cc8294ecfd3a986cbcd9108d6c7aef647c794a259dc1c9c3e8a0d038"
       },
@@ -219,7 +218,7 @@
         "path": "data/processed/dyn_panel_unit.parquet",
         "sha256": "7952d93374f43854db771002b2f473652e24aa3ff8c026ea43128e738e2050af",
         "size_bytes": 2115515,
-        "modified_utc": "2026-11-04T14:03:29+00:00",
+        "modified_utc": "2026-11-06T14:10:41+00:00",
         "status": "read",
         "content_sha256": "content-v1:f1bcbac3515fa90ac76a1c5ca75508ab11f22f30ae24c235d117539c6c3ef67b"
       },
@@ -254,10 +253,10 @@
         "status": "read"
       },
       {
-        "path": "output/tables/sq2/robustness/threshold_h2_year_change.csv",
+        "path": "output/tables/sq2/primary/h2_year_change.csv",
         "sha256": "fe5903e47737fb13a4bffb198c73cc86f88dcabd23d39dd24e6a300f002af725",
         "size_bytes": 5456,
-        "modified_utc": "2026-11-04T07:22:01+00:00",
+        "modified_utc": "2026-11-06T14:10:52+00:00",
         "status": "read"
       },
       {
@@ -271,23 +270,23 @@
         "path": "output/tables/sq3/primary/sq3_coefficients.csv",
         "sha256": "e522719c5c1df3abaf2dfec63d85d8927e29d06544d5cc8c1f2678359a4a14f2",
         "size_bytes": 64446,
-        "modified_utc": "2026-11-04T15:04:39+00:00",
+        "modified_utc": "2026-11-06T14:21:08+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq3/primary/sq3_verdicts.csv",
         "sha256": "4a9d5330c67ecbf1840ba7dd1c310ab382cc1f1a808099173287d58af02c66cc",
         "size_bytes": 9542,
-        "modified_utc": "2026-11-04T15:04:39+00:00",
+        "modified_utc": "2026-11-06T14:21:09+00:00",
         "status": "read"
       }
     ],
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
-        "size_bytes": 4868,
-        "modified_utc": "2026-09-28T14:10:43+00:00",
+        "sha256": "9b330dfb85e2bb93beb7acac0f59cf27a5026680346ca7ed2f31f62f83891b5f",
+        "size_bytes": 1204,
+        "modified_utc": "2026-11-04T16:05:51+00:00",
         "status": "read"
       },
       {
@@ -1064,8 +1063,8 @@
       "status": "present"
     },
     {
-      "path": "output/tables/sq2/robustness/threshold_h2_year_change.csv",
-      "produced_by": "10b_SQ2_robustness.py",
+      "path": "output/tables/sq2/primary/h2_year_change.csv",
+      "produced_by": "10_SQ2_indicators.py",
       "status": "present"
     },
     {
@@ -1086,7 +1085,7 @@
   ],
   "output_sha256": {
     "output/tables/stability/stability_estimates.csv": "2bf5a331aadb6330874e0b4fd1395fe931343c7034f5a79ea86934ce5985d9a0",
-    "output/tables/stability/stability_summary.csv": "160f6f1b0c5f2ea972f2f0997dcba07a37037d6ae8921f28bfcb45394586d2b6",
+    "output/tables/stability/stability_summary.csv": "0ab312584be5995367cf00dd9776afbbaae1cf4435899a72d2448da4275750dd",
     "output/figures/stability/stability_forest.png": "00d7f50fcb9e1616b0c4d7c9109066a3ce3ed20dc3e58e8b2fdcfac3d150ea9a"
   },
   "run_mode": "final",
@@ -1165,7 +1164,7 @@
   "ct_retired_county_rows": {
     "H1": 3
   },
-  "full_pass_seconds": 4.9,
+  "full_pass_seconds": 5.1,
   "guard": [
     {
       "sample_id": "H1",
@@ -1191,7 +1190,7 @@
       "sample_id": "H2a",
       "key": "mean_change",
       "published": 0.0136654635054877,
-      "source": "output\\tables\\sq2\\robustness\\threshold_h2_year_change.csv: mean_change [CER]",
+      "source": "output\\tables\\sq2\\primary\\h2_year_change.csv: mean_change [CER]",
       "n_published": 20522,
       "reproduced": 0.013665463505487734,
       "n_reproduced": 20522,
@@ -1201,7 +1200,7 @@
       "sample_id": "H2b",
       "key": "mean_change",
       "published": -0.0053279625261789,
-      "source": "output\\tables\\sq2\\robustness\\threshold_h2_year_change.csv: mean_change [CDI]",
+      "source": "output\\tables\\sq2\\primary\\h2_year_change.csv: mean_change [CDI]",
       "n_published": 19607,
       "reproduced": -0.005327962526178933,
       "n_reproduced": 19607,
@@ -1211,7 +1210,7 @@
       "sample_id": "H2c",
       "key": "mean_change",
       "published": 0.0157859422068167,
-      "source": "output\\tables\\sq2\\robustness\\threshold_h2_year_change.csv: mean_change [DII]",
+      "source": "output\\tables\\sq2\\primary\\h2_year_change.csv: mean_change [DII]",
       "n_published": 19607,
       "reproduced": 0.015785942206816766,
       "n_reproduced": 19607,

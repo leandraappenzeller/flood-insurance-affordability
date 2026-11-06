@@ -4,8 +4,8 @@
   "pair": "2024_2025",
   "universe": "owner_sfh",
   "pass_role": "replication_2024_2025",
-  "executed_utc": "2026-11-04T15:19:25+00:00",
-  "runtime_seconds": 17.993,
+  "executed_utc": "2026-11-06T14:46:27+00:00",
+  "runtime_seconds": 17.727,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,24 +19,25 @@
     }
   },
   "git": {
-    "commit": "1f7ed766d7b4c7e493f300da6d4bdf2293d25e32",
+    "commit": "2fe191ddacbfbbaea7d749436c1897b44b2bd83b",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      " M output/tables/sq3/primary/sq3_coefficients.csv",
-      " M output/tables/sq3/primary/sq3_diagnostics.csv",
+      " M output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M output/tables/sq2/primary/sq2_indicators_manifest.json",
+      " M output/tables/sq2/robustness/sq2_robustness_manifest.json",
       " M output/tables/sq3/primary/sq3_manifest.json",
-      " M output/tables/sq3/primary/sq3_marginal_effects.csv",
-      " M output/tables/sq3/primary/sq3_verdicts.csv",
-      " M output/tables/stability/stability_estimates.csv",
       " M output/tables/stability/stability_manifest.json",
-      " M output/tables/stability/stability_summary.csv"
+      " M output/tables/stability/stability_summary.csv",
+      " M pairs/2024_2025/output/tables/sq2/diagnostics/h2a_breadth/sq2_h2a_breadth_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/primary/sq2_indicators_manifest.json",
+      " M pairs/2024_2025/output/tables/sq2/robustness/sq2_robustness_manifest.json"
     ],
-    "untracked_artefacts_ignored": 0,
+    "untracked_artefacts_ignored": 2,
     "code_dirty": false,
-    "artefacts_modified": 8,
+    "artefacts_modified": 9,
     "allow_dirty_flag": false,
-    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 8 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
+    "reproducibility_status": "clean code: the code corresponds exactly to the recorded commit; 9 tracked artefact file(s) under output/, data/, pairs/ differ from it, as when earlier stages of the same run rewrote them (see dirty_entries)"
   },
   "inputs": [
     {
@@ -56,7 +57,7 @@
         "path": "pairs/2024_2025/data/processed/dyn_panel_unit.parquet",
         "sha256": "ed4c5ec2062cc82901a32e6d68e677f14e40766b037791f9047099dbbaaa48c9",
         "size_bytes": 2211795,
-        "modified_utc": "2026-11-04T14:19:44+00:00",
+        "modified_utc": "2026-11-06T14:36:33+00:00",
         "status": "read",
         "content_sha256": "content-v1:08001e53d061c1749fcd8c5ed332aa6801129a59bfec424b725b4ba89493912a"
       },
@@ -72,9 +73,9 @@
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
-        "size_bytes": 4868,
-        "modified_utc": "2026-09-28T14:10:43+00:00",
+        "sha256": "9b330dfb85e2bb93beb7acac0f59cf27a5026680346ca7ed2f31f62f83891b5f",
+        "size_bytes": 1204,
+        "modified_utc": "2026-11-04T16:05:51+00:00",
         "status": "read"
       },
       {

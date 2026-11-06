@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-11-04T14:03:29+00:00",
-  "runtime_seconds": 76.542,
+  "executed_utc": "2026-11-06T14:10:52+00:00",
+  "runtime_seconds": 101.029,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "039f1392e56b496590ce8baa6ba97ff2539874c2",
+    "commit": "2fe191ddacbfbbaea7d749436c1897b44b2bd83b",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -137,9 +137,9 @@
     "environment_files": [
       {
         "path": "environment.yml",
-        "sha256": "f5278813c6f2dbd9062bcc7e68476bedbdde283c101228e0412db6ecd2e828e6",
-        "size_bytes": 4868,
-        "modified_utc": "2026-09-28T14:10:43+00:00",
+        "sha256": "9b330dfb85e2bb93beb7acac0f59cf27a5026680346ca7ed2f31f62f83891b5f",
+        "size_bytes": 1204,
+        "modified_utc": "2026-11-04T16:05:51+00:00",
         "status": "read"
       },
       {
@@ -843,10 +843,14 @@
     "data/processed/dyn_lowinc_cdi_bldgcont_national.csv",
     "data/processed/dyn_panel_tract.parquet",
     "data/processed/dyn_panel_unit.parquet",
+    "output/tables/sq2/primary/h2_year_change.csv",
     "output/logs/sq2_indicators.log"
   ],
-  "role": "SQ2 descriptive indicators",
-  "states_hypothesis_verdict": false,
+  "role": "SQ2 indicators and the H2 year-change test",
+  "states_hypothesis_verdict": true,
+  "hypothesis_verdicts_stated": [
+    "H2 (per outcome; docs/preregistration_sq2.md, Entry 5)"
+  ],
   "declared_inputs": [
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
@@ -902,7 +906,8 @@
     "bootstrap_draws": 2000,
     "bootstrap_draws_grid": 500,
     "permutations": 999,
-    "min_policies_per_tract": 10
+    "min_policies_per_tract": 10,
+    "h2_bootstrap_draws": 500
   },
   "manifest_path": "output/tables/sq2/primary/sq2_indicators_manifest.json"
 }
