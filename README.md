@@ -280,7 +280,9 @@ value is adverse: CER, the net share of policies lost; CDI, the fall in
 coverage per policy; DII, the rise in the building deductible. CTU, the fall
 in the share of policies with contents cover, is a difference of two shares,
 so times 100 it is in percentage points (the `unit` column of the H2 table
-says which).
+says which). In the H2 table, the sample sizes in the column `caveat` date
+from July 2026 and are outdated. The actual sample sizes are in the column
+`caveat_realised_sample`.
 
 **Run records.** Next to its result tables, every stage saves a record of the
 run (`*_manifest.json`, e.g. `output/tables/sq3/primary/sq3_manifest.json`).
@@ -288,7 +290,11 @@ It names the code version (the git commit), every input file with its sha256
 checksum, which changes when a single byte of the file changes, the files
 written, the Python and package versions, the random seed and the run time.
 Each table can thus be traced to the code and the data it came from. 01, 02
-and 05 only print and save no record.
+and 05 only print and save no record. The records of stages 04 and 04b are
+marked as "dirty" because they ran on 14 September 2026 before the run
+records of earlier stages had been committed. The code itself was committed.
+The two stages were not run again, because that would mean downloading the
+ACS data again.
 
 **Tests.** `python -m pytest` in the repository root runs the 1,853 tests in
 `tests/` (about four minutes). With the data in `data/raw/` and
@@ -336,8 +342,7 @@ Some preregistered analyses were dropped in the course of the work (H6c,
 H8a–c); the misclassification of H7a–b is reported descriptively only
 (Appendix G, `docs/decisions_sq1.md`, SQ3-DIR).
 
-**AI assistance.** The code, its tests and this documentation were written
-with Claude (Anthropic) as a coding assistant. The author set the research
-questions, the hypotheses and every analysis decision recorded in `docs/`, ran
-every stage in her own environment, checked the results and made every
-commit.
+**AI assistance.** The code and its tests were mainly written with Claude
+(Anthropic) as a coding assistant. The author set the research questions, the
+hypotheses and every analysis decision recorded in `docs/`, ran every stage in
+her own environment, checked the results and made every commit.

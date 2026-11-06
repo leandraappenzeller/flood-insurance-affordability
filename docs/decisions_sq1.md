@@ -6609,3 +6609,31 @@ the hand-in. No result value changes.
 Re-run: 10_SQ2_indicators, 10b, sq2_h2a_breadth and 11 (also in the
 2024_2025 pass) and 12_stability. Then the SQ2 baseline is frozen again from
 that run and the ledger emptied.
+
+## BATCH-G (2026-11-06): README notes; a small inconsistency in stage 00 left in place
+
+Author decisions of 2026-11-06. No code or result changes.
+
+1. README section 8. The AI note now says that the code and its tests were
+   mainly written with Claude (the author's wording). A sentence says that
+   the sample sizes in the `caveat` column of the H2 table date from July
+   2026 and are outdated, and that `caveat_realised_sample` gives the
+   actual ones; the caveat itself stays as it is, because Entry 5 of
+   docs/preregistration_sq2.md fixes it word for word. A sentence says why
+   the records of 04 and 04b are marked dirty: they ran on 2026-09-14, with
+   --allow-dirty, before the records of earlier stages had been committed.
+   The uncommitted files were three manifests (acs_data_load,
+   nfip_data_load, nfip_filters_applied), not code. A re-run needs the
+   Census API, so the records are kept.
+2. Stage 00 removes older single-family policies (occupancyType 1) whose
+   numberOfFloorsInInsuredBuilding is missing, although filter 18 of stage
+   03 keeps missing floor counts. The cause is SQL's three-valued logic in
+   nfip_universes._occupancy_sql: for these rows the mobile-home exclusion
+   is unknown, NOT leaves it unknown, and WHERE drops the row. Counted on
+   2026-11-06 in the raw extract: 530 such rows in the load window of 00;
+   223 of them in force on 31 December 2023 (the in-force rule of 07,
+   cancellations excluded), against 3,012,131 policies of 00's universe in
+   force on that date (0.007 %); none in force on 31 December 2024. Left
+   unchanged, because so few policies are affected; the fix would be
+   NOT COALESCE(<exclusion>, FALSE), the form failure_flag_sql already
+   uses. The README does not mention it (author decision).
