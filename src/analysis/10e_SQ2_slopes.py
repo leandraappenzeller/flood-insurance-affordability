@@ -423,8 +423,7 @@ def main(allow_dirty: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty; the manifest records
-        it.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     """
     core_io.utf8_console()      # UTF-8 console, whatever the caller set
     t0 = time.perf_counter()
@@ -456,8 +455,9 @@ if __name__ == "__main__":
         description="SQ2 H3 regime slopes across the HLS confidence set. "
                     "Assigns no verdict.")
     ap.add_argument("--allow-dirty", action="store_true",
-                    help="run with an uncommitted working tree (the manifest "
-                         "records that it was dirty)")
+                    help="mark the run as deliberately dirty in the manifest; the "
+                         "run is not refused. Results from such a run correspond to no "
+                         "commit and must not be cited as reproducible from one.")
     args = ap.parse_args()
 
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))

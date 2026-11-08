@@ -14,8 +14,7 @@ Run::
     python src/preprocessing/02_nfip_quality_check.py [--allow-dirty] [--force]
 
 Run after 00. The stage refuses an extract older than its raw file unless
---force. On a dirty working tree it warns, and the manifest records the
-commit and the changed files.
+--force. On a dirty working tree it warns; the stage writes no manifest.
 
 The pre-filtered extract (one row per policy record) reflects two
 structural filters only: occupancyType in (1, 11) without the
@@ -1138,7 +1137,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run although the git working tree is dirty.
+        Mark the run as deliberately dirty; the run is not refused.
     force : bool, default False
         Run although the extract is older than its raw file.
     """
@@ -1218,8 +1217,9 @@ if __name__ == "__main__":
     _parser = argparse.ArgumentParser(
         description="Variable-level quality checks on the pre-filtered NFIP data (stage 02).")
     _parser.add_argument("--allow-dirty", action="store_true",
-                         help="run even though the git working tree is dirty. The findings "
-                              "printed by such a run correspond to no commit.")
+                         help="mark the run as deliberately dirty; the run is not refused. "
+                              "Results from such a run correspond to no commit and must "
+                              "not be cited as reproducible from one.")
     _parser.add_argument("--force", action="store_true",
                          help="run even though the pre-filtered extract is older than the "
                               "raw file it was derived from.")

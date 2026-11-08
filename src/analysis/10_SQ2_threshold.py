@@ -4572,7 +4572,7 @@ def main(mode: str = "final", n_boot: int | None = None,
     n_boot : int or None, optional
         Bootstrap replicates; FINAL_N_BOOT or SMOKE_N_BOOT when None.
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     force : bool, default False
         Run even though a declared input is stale.
 
@@ -4702,9 +4702,9 @@ if __name__ == "__main__":
     parser.add_argument("--n-boot", type=int, default=None,
                         help="override bootstrap draws (default: 100 smoke / 2000 final).")
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run even though the git working tree is dirty. Outputs from "
-                             "such a run correspond to no commit and must not be cited as "
-                             "reproducible from one.")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     parser.add_argument("--force", action="store_true",
                         help="run even though a declared input is older than something it "
                              "was derived from. The manifest records which.")

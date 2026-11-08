@@ -1,8 +1,8 @@
 # Raw inputs — provenance register
 
-Generated 2026-08-25T10:17:42+00:00 by `python scripts/raw_inputs_provenance_fetch.py --staging DIR --main-tree DIR`, which regenerates it. It describes the raw files of that retrieval run (data/raw/ is not tracked); the commit is the one that adds this version.
+Generated 2026-08-25T10:17:42+00:00 by `python scripts/raw_inputs_provenance_fetch.py --staging DIR --main-tree DIR`. The script was retired on 2026-11-03 (commit `fc692f2`); the table and notes below are now maintained by hand. It describes the raw files of that retrieval run (data/raw/ is not tracked); the commit is the one that adds this version.
 
-Corrected by hand: the rows, values and notes are those of the run above; the text around the table and the wording of the NRI note follow the current script.
+Corrected by hand: the rows, values and notes are those of the run above; the text around the table is maintained with it.
 
 This register records the retrieval date, URL, sha256 and size of every raw input
 other than the NFIP extract. The NFIP extract's own record is written by `scripts/nfip_v2_provenance_pull.py`
@@ -13,10 +13,12 @@ replacing: a published vintage that no longer reproduces is an author decision,
 not a download. The last column compares, per source:
 
 - ACS tables: the re-pull with the frozen copy in `data/raw/`, by the six value checks
-  in the module docstring of `scripts/raw_inputs_provenance_fetch.py`;
+  documented in the module docstring of the retired `scripts/raw_inputs_provenance_fetch.py`
+  (git history before `fc692f2`);
 - relationship files and the NRI table: the sha256 of the download with the value fixed
-  in that script. A relationship file's note also compares the local frozen copy; when
-  the NRI download fails, the local frozen copy is hashed instead.
+  in the retired script (git history before `fc692f2`). A relationship file's note also
+  compares the local frozen copy; when the NRI download fails, the local frozen copy is
+  hashed instead.
 
 | file | URL | version | retrieval date (UTC) | sha256 | size (bytes) | matches reference |
 |---|---|---|---|---|---|---|
@@ -52,8 +54,8 @@ not a download. The last column compares, per source:
 
 ## Standing notes about the sources
 
-Findings about a source rather than about one fetch. Emitted on every run so a
-regeneration cannot drop them.
+Findings about a source rather than about one fetch. They are kept with the
+table and its notes.
 
-- **2026-08-25, CPI-U (BLS series CUUR0000SA0).** The unauthenticated v1 JSON API `api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0` **silently ignores `startyear`/`endyear`**. Asked for 2022 it returned `status: REQUEST_SUCCEEDED` with an `Annual` value of 321.943 — the **2025** annual average — and no 2022 row at all. Right series, right magnitude, success status, wrong year; written into the deflator table it would have deflated every 2022 dollar figure by a 2025 index. The **source of record is the bulk file** `download.bls.gov/pub/time.series/cu/cu.data.1.AllItems`, which labels every row with its own year. Against it, all four rows that pre-dated 2026-08-25 — 1994 = 148.2, 2016 = 240.007, 2023 = 304.702, 2024 = 313.689 — reproduced exactly, and 2022 = 292.655 was taken from it. The year check now lives in `scripts/cpi_u_fetch.py::select_annual_average` and is pinned by `tests/test_cpi_u_fetch.py`. Note also that BLS throttles the bulk path hard: a 403 shortly after a successful fetch is a rate limit, not a header problem, and varying the user-agent does not help.
+- **2026-08-25, CPI-U (BLS series CUUR0000SA0).** The unauthenticated v1 JSON API `api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0` **silently ignores `startyear`/`endyear`**. Asked for 2022 it returned `status: REQUEST_SUCCEEDED` with an `Annual` value of 321.943 — the **2025** annual average — and no 2022 row at all. Right series, right magnitude, success status, wrong year; written into the deflator table it would have deflated every 2022 dollar figure by a 2025 index. The **source of record is the bulk file** `download.bls.gov/pub/time.series/cu/cu.data.1.AllItems`, which labels every row with its own year. Against it, all four rows that pre-dated 2026-08-25 — 1994 = 148.2, 2016 = 240.007, 2023 = 304.702, 2024 = 313.689 — reproduced exactly, and 2022 = 292.655 was taken from it. The year check now lives in `core_io.load_cpi_u`, which validates the series, duplicate years and required years before any stage deflates. Note also that BLS throttles the bulk path hard: a 403 shortly after a successful fetch is a rate limit, not a header problem, and varying the user-agent does not help.
 

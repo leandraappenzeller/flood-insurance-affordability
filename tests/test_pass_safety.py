@@ -296,16 +296,16 @@ class TestPrimaryOnlyStages:
 
 
 # =============================================================
-# 6. THE CLEAN-TREE GUARD MUST NOT MAKE A PASS UNRUNNABLE
+# 6. THE CLEAN-TREE RECORD MUST EXCUSE A PASS TREE
 # =============================================================
 
 class TestArtefactTrees:
-    """Check which untracked files the clean-tree guard excuses.
+    """Check which untracked files the clean-tree record excuses.
 
-    A pass writes its whole tree under `pairs/`. If the guard did not
+    A pass writes its whole tree under `pairs/`. If the record did not
     excuse untracked files there, the first stage of a pass would leave the
-    tree dirty and the second would refuse to start. Excusing anything more
-    would be a hole, so both directions are tested.
+    tree dirty and every later manifest would record it. Excusing anything
+    more would be a hole, so both directions are tested.
     """
 
     def test_nothing_else_is_excused(self):

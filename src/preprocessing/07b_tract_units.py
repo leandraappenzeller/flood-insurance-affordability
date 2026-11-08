@@ -898,8 +898,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty; the manifest records
-        it.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     force : bool, default False
         Run even though a declared input is older than what it was derived
         from; the manifest records the overridden inputs.
@@ -1084,7 +1083,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 if __name__ == "__main__":
     _p = argparse.ArgumentParser(description=ANALYSIS_NAME)
     _p.add_argument("--allow-dirty", action="store_true",
-                    help="run on a dirty tree; outputs then match no commit")
+                    help="mark the run as deliberately dirty in the manifest; the "
+                         "run is not refused. Results from such a run correspond to no "
+                         "commit and must not be cited as reproducible from one.")
     _p.add_argument("--force", action="store_true",
                     help="run although a declared input is stale; the manifest records it")
     _a = _p.parse_args()

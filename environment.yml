@@ -29,3 +29,4 @@ dependencies:
       - us==3.2.0                     # 04, 04b: state FIPS codes
       - requests==2.34.2              # scripts/nfip_v2_provenance_pull.py
       - ruff==0.15.20                 # lint: ruff check src scripts tests
+      - numpydoc==1.11.0              # docstring lint: numpydoc lint

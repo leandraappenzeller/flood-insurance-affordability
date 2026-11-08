@@ -2505,7 +2505,7 @@ def run(base_dir: str = RUN_ROOT, *, force: bool = False, allow_stale: bool = Fa
     allow_stale : bool, default False
         Run over stale inputs; the manifest records them.
     allow_dirty : bool, default False
-        Run on a dirty working tree.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
 
     Returns
     -------
@@ -2607,8 +2607,9 @@ def main(argv: "list[str] | None" = None) -> int:
                         help="run although a declared input is older than something "
                              "it derives from; the manifest records which")
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run on a dirty working tree; such figures correspond to "
-                             "no commit and must not be cited as reproducible from one")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     args = parser.parse_args(argv)
     return run(force=args.force, allow_stale=args.allow_stale, allow_dirty=args.allow_dirty)
 

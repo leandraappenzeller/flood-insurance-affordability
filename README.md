@@ -32,7 +32,9 @@ section 2 lists them with the script and the table that hold them.
 robustness: `09_SQ1_national.py`, `09b_SQ1_robustness.py`,
 `10_SQ2_indicators.py`, `10_SQ2_threshold.py`, `10b_SQ2_robustness.py`,
 `sq2_segmented.py`, `11_SQ3_equity.py` and `12_stability.py`. Section 2 shows
-which hypothesis each one tests.
+which hypothesis each one tests. The pipeline at a glance — the five phases,
+every stage and its main inputs and outputs — is in
+[docs/pipeline.md](docs/pipeline.md).
 
 Eleven scripts in `src/preprocessing/` load and clean the data, in the order
 of their numbers:
@@ -126,9 +128,9 @@ All inputs are public. They are not in the repository: `data/raw/` and
 
 | Source | File in `data/raw/` | Version | Read by | Thesis |
 |---|---|---|---|---|
-| NFIP policies: OpenFEMA, *FIMA NFIP Redacted Policies* v2 | `FimaNfipPoliciesV2.parquet` | publisher refresh 2026-06-01, retrieved 2026-08-25 | 00–03, 15 | App. A |
-| American Community Survey, 5-year estimates, Census API | `acs_<table>_<year>.parquet` | 2023 and 2024 releases, retrieved 2026-08-25 | 04–06 | App. B |
-| Census tract relationship files (2010 to 2020; Connecticut 2022) | `tab20_tract20_tract10_natl.txt`, `acs22_cousub22_tract22_st09.txt` | rel2020, rel2022 | 07, 07b | App. C |
+| NFIP policies: OpenFEMA, *FIMA NFIP Redacted Policies* v2 | `FimaNfipPoliciesV2.parquet` | publisher refresh 2026-06-01, retrieved 2026-08-25 | 00–03, 09f, 11b, 13, 15 | App. A |
+| American Community Survey, 5-year estimates, Census API | `acs_<table>_<year>.parquet` | 2023 and 2024 releases, retrieved 2026-08-25 | 04–07, 09b | App. B |
+| Census tract relationship files (2010 to 2020; Connecticut 2022) | `tab20_tract20_tract10_natl.txt`, `acs22_cousub22_tract22_st09.txt` | rel2020, rel2022 | 07, 07b, 09, 09b, 09f, 10, 10b, 10d, 11, 11b, 11c, 12, sq2_hls | App. C |
 | FEMA National Risk Index, census tracts | `NRI_Table_CensusTracts.csv` | v1.20.0 | 08 | App. F |
 | ACS 5-year 2020, for the 2020 benchmark | `benchmark_2020/` | 2020 release | 09f | 4.1 |
 | Census cartographic boundary file, census tracts, 1:500,000 ([zip](https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_tract_500k.zip)) | `geo/us_tracts/cb_2020_us_tract_500k.shp` | 2020 | 11b, 11c (maps) | |
@@ -137,7 +139,9 @@ All inputs are public. They are not in the repository: `data/raw/` and
 The ACS tables are B19013 (median household income), B19001 (income
 brackets), B17001 (poverty), B25003 (tenure), B25119 (income by tenure) and,
 in 04b, B03002 (race and ethnicity) with B01001 as a check of its totals.
-B25091, B25032 and B25118 are downloaded and checked but not used.
+B25091, B25032 and B25118 are downloaded and checked but not used. The
+`Read by` column names the stages that use the raw file directly; each stage
+header lists the exact paths.
 
 `docs/raw_inputs_provenance.md` records the URL, retrieval date and sha256 of
 the ACS tables, the relationship files and the NRI table. The NFIP extract
@@ -145,9 +149,10 @@ the ACS tables, the relationship files and the NRI table. The NFIP extract
 `99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4`. At
 retrieval, FEMA's metadata set 2026-10-15 as the deprecation date of this
 version of the dataset, so a new download may differ. Stage 15 also reads
-cached OpenFEMA API responses (`openfema_v2_api/`). Small reference tables
-(CPI-U, FEMA's published policy counts, the Durlauf-Johnson data) are tracked
-in `data/reference/`.
+cached OpenFEMA API responses (`openfema_v2_api/`); the cache is not tracked,
+so run 15 once without `--offline` (with `--api-all-years`) to populate it.
+Small reference tables (CPI-U, FEMA's published policy counts, the
+Durlauf-Johnson data) are tracked in `data/reference/`.
 
 Policies cannot be followed from one year to the next: the NFIP `id` is
 regenerated per record, and the 2023 and 2024 policies in force share no
@@ -178,7 +183,8 @@ example `python src/analysis/09_SQ1_national.py`. On Windows, first
 `set PYTHONIOENCODING=utf-8`. Every stage that writes results also writes a
 manifest beside its tables, with the commit, the input files and the
 environment; on uncommitted code it warns and records the changed files. The
-inputs and outputs of each stage are listed in its header.
+inputs and outputs of each stage are listed in its header. The stage map,
+with the main inputs and outputs, is [docs/pipeline.md](docs/pipeline.md).
 
 **Main window, 2023 to 2024**, in this order (stages in `src/preprocessing/`
 and `src/analysis/`):
@@ -195,7 +201,8 @@ and `src/analysis/`):
    `10b`, `10d`, `10e`, `sq2_segmented`, `sq2_h2a_breadth`.
 7. SQ3 and stability: `11`, `11b`, `11c`, then `12_stability`.
 8. Any time after `03`: `15_nfip_long_run_policy_count --offline --api-all-years`
-   and `src/figures/stakeholder_map.py`.
+   (run the same command once without `--offline` first, to populate
+   `data/raw/openfema_v2_api/`) and `src/figures/stakeholder_map.py`.
 
 Without the ACS download this takes about 1.5 hours; `10_SQ2_threshold`
 (about 40 minutes) and `12_stability` (about 15) take most of it.
@@ -217,6 +224,9 @@ many hours and are needed only when the estimator changes.
 **Flags.** `--force` runs a stage although one of its inputs is older than
 the file it was derived from; the manifest records it. In `13_figures.py`,
 `--force` overwrites figures and `--allow-stale` is that override.
+`--allow-dirty` is not needed to run on a dirty tree — the run is never
+refused; it marks the run as deliberately dirty in the manifest where the stage
+writes one.
 
 ## 6. Where each figure comes from
 
@@ -254,12 +264,12 @@ Figure C2 is drawn by hand.
 | Folder or file | Contents |
 |---|---|
 | `src/preprocessing/` | the data stages 00–08 |
-| `src/analysis/` | the stages 09–15, plus `sq2_hls`, `sq2_segmented` and `sq2_h2a_breadth` |
+| `src/analysis/` | the stages 09–12 and 15, plus `sq2_hls`, `sq2_segmented` and `sq2_h2a_breadth` |
 | `src/figures/` | `13_figures.py` and the stakeholder map |
 | `src/validation/` | the Hansen (2000) replication and the Monte Carlo checks |
 | `src/lib/` | shared code: files and manifests, statistics, geography, labels, the SQ1 and SQ2 definitions, the NFIP sample definition |
 | `tests/` | the tests (section 8), with `tests/baseline/` and `tests/fixtures/` |
-| `docs/` | the preregistrations and registers (section 8), `sq2_hls_grid_bootstrap_algorithm.md`, `raw_inputs_provenance.md` and `evidence/` |
+| `docs/` | the preregistrations and registers (section 8), `pipeline.md` (the pipeline map and stage table), `sq2_hls_grid_bootstrap_algorithm.md`, `raw_inputs_provenance.md` and `evidence/` |
 | `data/` | `raw/` and `processed/`, not tracked; `reference/`, tracked; `data/README.md` |
 | `output/tables/` | `sq1/`, `sq2/`, `sq3/`, `stability/`, `pipeline/` (the long-run series of stage 15 and the NRI manifest) and `provenance/` (the manifests of the data stages and the figures) |
 | `output/figures/`, `output/logs/` | not tracked |
@@ -268,7 +278,7 @@ Figure C2 is drawn by hand.
 | `scripts/nfip_v2_provenance_pull.py` | the NFIP download and its provenance |
 | `config_template.py` | the template of `config.py` (section 4) |
 | `environment.yml`, `requirements.lock.txt` | the environment (section 4) |
-| `pyproject.toml`, `pytest.ini` | the settings of the linter (ruff) and of the tests |
+| `pyproject.toml`, `pytest.ini` | the settings of the linters (ruff, numpydoc) and of the tests |
 
 ## 8. Notes
 
@@ -298,9 +308,10 @@ ACS data again.
 
 **Tests.** `python -m pytest` in the repository root runs the 1,853 tests in
 `tests/` (about four minutes). With the data in `data/raw/` and
-`data/processed/`, all of them pass. In a fresh clone without the data, the
-tests that need those files skip and say why; on Linux this leaves 1,635
-passed and 218 skipped. The tests check four things:
+`data/processed/`, all of them pass. In a fresh clone without the data, after
+`config.py` is in place (section 4), the tests that need those files skip and
+say why; on Linux this leaves 1,635 passed and 218 skipped. The tests check
+four things:
 
 1. **The methods compute what they should**, on small synthetic data with
    known answers and on Hansen's (2000) published example: the FIAR and the

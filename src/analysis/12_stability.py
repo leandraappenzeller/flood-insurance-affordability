@@ -1123,7 +1123,7 @@ def main(mode: str = "final", n_draws: int | None = None, max_hours: float = MAX
     max_hours : float, default MAX_HOURS_DEFAULT
         Stop before the loop when the projected run time exceeds this.
     allow_dirty : bool, default False
-        Run on a dirty git working tree.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     force : bool, default False
         Run although a declared input is stale.
     base_dir : str, default BASE_DIR
@@ -1333,9 +1333,9 @@ if __name__ == "__main__":
     _parser.add_argument("--max-hours", type=float, default=MAX_HOURS_DEFAULT,
                          help="stop before the loop when the projected run time is longer")
     _parser.add_argument("--allow-dirty", action="store_true",
-                         help="run even though the git working tree is dirty. Outputs from "
-                              "such a run correspond to no commit and must not be cited as "
-                              "reproducible from one.")
+                         help="mark the run as deliberately dirty in the manifest; the "
+                              "run is not refused. Results from such a run correspond to no "
+                              "commit and must not be cited as reproducible from one.")
     _parser.add_argument("--force", action="store_true",
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")

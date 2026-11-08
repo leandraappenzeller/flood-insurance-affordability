@@ -322,7 +322,7 @@ def main(allow_dirty: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     """
     core_io.utf8_console()
     started = time.time()
@@ -363,5 +363,7 @@ def main(allow_dirty: bool = False) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="SQ2 H2a breadth (descriptive).")
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run on a dirty working tree; outputs correspond to no commit.")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     main(allow_dirty=parser.parse_args().allow_dirty)

@@ -306,7 +306,7 @@ def main(allow_dirty: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run with an uncommitted working tree.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
 
     Raises
     ------
@@ -396,8 +396,9 @@ if __name__ == "__main__":
                     "fits at their estimated tau_hat. Estimates no threshold and "
                     "tests no existence hypothesis.")
     ap.add_argument("--allow-dirty", action="store_true",
-                    help="run with an uncommitted working tree (the manifest "
-                         "records that it was dirty)")
+                    help="mark the run as deliberately dirty in the manifest; the "
+                         "run is not refused. Results from such a run correspond to no "
+                         "commit and must not be cited as reproducible from one.")
     args = ap.parse_args()
 
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))

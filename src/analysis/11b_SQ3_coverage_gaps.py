@@ -14,8 +14,8 @@ Run::
 
     python src/analysis/11b_SQ3_coverage_gaps.py [--allow-dirty]
 
-Run after 03, 04b, 06 and 08, on the primary run only. The stage refuses a
-dirty working tree unless --allow-dirty; the manifest records it.
+Run after 03, 04b, 06 and 08, on the primary run only. On a dirty working
+tree it warns, and the manifest records the commit and the changed files.
 
 The policy count is the in-force single-family policies at the 31 December
 2024 snapshot (config.IN_FORCE_SNAPSHOT_MONTH_DAY, cancelled policies
@@ -949,7 +949,7 @@ def main(allow_dirty: bool = False) -> int:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
 
     Returns
     -------
@@ -1083,7 +1083,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="SQ3 addendum: tracts without a policy "
                                  "and state flood risk against NFIP uptake.")
     ap.add_argument("--allow-dirty", action="store_true",
-                    help="run on a dirty working tree; the manifest records it")
+                    help="mark the run as deliberately dirty in the manifest; the "
+                         "run is not refused. Results from such a run correspond to no "
+                         "commit and must not be cited as reproducible from one.")
     args = ap.parse_args()
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, OUT_LOG))
     _orig = sys.stdout

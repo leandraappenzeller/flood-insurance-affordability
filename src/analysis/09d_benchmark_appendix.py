@@ -363,8 +363,8 @@ AGGREGATION: str = "equally-weighted median across retained tracts"
 
 REPORT_MODES = ("summary", "full", "debug")
 
-# Set from --allow-dirty before main() runs. The appendix refuses to start on a
-# dirty working tree unless this is True; the manifest records both.
+# Set from --allow-dirty before main() runs. The run is not refused on a dirty
+# tree; the flag marks the manifest as deliberately dirty.
 ALLOW_DIRTY: bool = False
 
 # Set from --force before main() runs. Unless it is True, the producer-input
@@ -2104,8 +2104,9 @@ if __name__ == "__main__":
                              "full: adds the validation report. "
                              "debug: adds upstream input hashes.")
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run even though the git working tree is dirty. The "
-                             "manifest records the flag and the dirty state.")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     parser.add_argument("--force", action="store_true",
                         help="run although 09's or 09b's manifest records an input "
                              "that has since changed. The manifest records what was "

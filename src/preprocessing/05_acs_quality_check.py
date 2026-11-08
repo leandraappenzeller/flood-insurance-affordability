@@ -14,7 +14,7 @@ Run::
 
 Run after 04. The stage refuses a stale input unless --force. Each check
 runs once per analysis year of the run context. On a dirty working tree
-it warns, and the manifest records the commit and the changed files.
+it warns; the stage writes no manifest.
 
 The first six tables get four general checks: suppression and missing
 values, structural integrity, the empirical distribution (documented,
@@ -178,7 +178,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty.
+        Mark the run as deliberately dirty; the run is not refused.
     force : bool, default False
         Run even though a declared input is older than what it was derived
         from.
@@ -2455,8 +2455,9 @@ if __name__ == "__main__":
     _parser = argparse.ArgumentParser(
         description="Variable-level quality checks on the raw ACS tables (stage 05).")
     _parser.add_argument("--allow-dirty", action="store_true",
-                         help="run even though the git working tree is dirty. The findings "
-                              "printed by such a run correspond to no commit.")
+                         help="mark the run as deliberately dirty; the run is not refused. "
+                              "Results from such a run correspond to no commit and must "
+                              "not be cited as reproducible from one.")
     _parser.add_argument("--force", action="store_true",
                          help="run even though a declared input is older than something it "
                               "was derived from.")

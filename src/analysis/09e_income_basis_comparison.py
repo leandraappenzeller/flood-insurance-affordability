@@ -952,10 +952,9 @@ if __name__ == "__main__":
                         help="summary (default): the comparison and its guards. "
                              "full: adds every stored column.")
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run even though the git working tree is dirty. The "
-                             "manifest records the flag and the dirty state; outputs "
-                             "from such a run correspond to no commit and must not be "
-                             "cited as reproducible from one.")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     parser.add_argument("--force", action="store_true",
                         help="run although a primary manifest or 07's records an input "
                              "that has since changed. The manifest records what was "

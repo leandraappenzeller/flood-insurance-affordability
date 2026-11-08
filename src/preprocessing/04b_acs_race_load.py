@@ -384,8 +384,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty; the manifest records
-        it.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     force : bool, default False
         Accepted for the shared command line; changes nothing, because the
         stage declares no file input.
@@ -479,7 +478,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 if __name__ == "__main__":
     _parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     _parser.add_argument("--allow-dirty", action="store_true",
-                         help="run even though the git working tree is dirty.")
+                         help="mark the run as deliberately dirty in the manifest; the "
+                              "run is not refused. Results from such a run correspond to no "
+                              "commit and must not be cited as reproducible from one.")
     _parser.add_argument("--force", action="store_true",
                          help="accepted for a uniform command line; this stage declares "
                               "no file inputs, so no input can be stale and the flag "

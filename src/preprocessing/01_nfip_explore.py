@@ -513,7 +513,7 @@ def main(allow_dirty: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run although the git working tree is dirty.
+        Mark the run as deliberately dirty; the run is not refused.
     """
     # Clean-tree guard only: the raw extract derives from nothing in the
     # repository, so there is nothing for a staleness check.
@@ -531,9 +531,9 @@ if __name__ == "__main__":
     _parser = argparse.ArgumentParser(
         description="Exploratory checks on non-analytical NFIP variables (stage 01).")
     _parser.add_argument("--allow-dirty", action="store_true",
-                         help="run even though the git working tree is dirty. The "
-                              "measurements printed by such a run correspond to no "
-                              "commit and must not be cited as reproducible from one.")
+                         help="mark the run as deliberately dirty; the run is not refused. "
+                              "Results from such a run correspond to no commit and must "
+                              "not be cited as reproducible from one.")
     _args = _parser.parse_args()
     _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout

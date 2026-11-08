@@ -1724,7 +1724,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run on a dirty git working tree.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     force : bool, default False
         Run although a declared input is stale.
     use_api : bool, default True
@@ -2158,9 +2158,9 @@ if __name__ == "__main__":
         description="National NFIP policies in force at calendar-year-end "
                     "snapshots, 2009-2025 (stage 15, descriptive context).")
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run even though the git working tree is dirty. Outputs "
-                             "from such a run correspond to no commit and must not be "
-                             "cited as reproducible from one.")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     parser.add_argument("--force", action="store_true",
                         help="run even though a declared input is older than something "
                              "it was derived from. The manifest records which.")

@@ -2099,8 +2099,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty; the manifest records
-        it.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     force : bool, default False
         Run even though a declared input is stale; the manifest records it.
     base_dir : str, default BASE_DIR
@@ -2419,9 +2418,9 @@ def main(allow_dirty: bool = False, force: bool = False,
 if __name__ == "__main__":
     _parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     _parser.add_argument("--allow-dirty", action="store_true",
-                         help="run even though the git working tree is dirty. "
-                              "Outputs from such a run correspond to no commit "
-                              "and must not be cited as reproducible from one.")
+                         help="mark the run as deliberately dirty in the manifest; the "
+                              "run is not refused. Results from such a run correspond to no "
+                              "commit and must not be cited as reproducible from one.")
     _parser.add_argument("--force", action="store_true",
                          help="run even though a declared input is older than "
                               "something it was derived from. The manifest "

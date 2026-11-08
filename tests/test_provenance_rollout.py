@@ -179,8 +179,8 @@ class TestCleanTreeGuard:
         assert state["reproducibility_status"].startswith("DIRTY")
         assert state["dirty_entries"]
 
-    def test_allow_dirty_lets_it_through_and_records_the_fact(self, fixture_repo) -> None:
-        """--allow-dirty passes and the state records that it was used."""
+    def test_allow_dirty_marks_the_run_and_records_the_fact(self, fixture_repo) -> None:
+        """--allow-dirty marks the run and the state records that it was used."""
         with open(os.path.join(fixture_repo, "tracked.txt"), "a",
                   encoding="utf-8") as fh:
             fh.write("two\n")

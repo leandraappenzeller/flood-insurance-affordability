@@ -730,7 +730,7 @@ def main(allow_dirty: bool = False, allow_stale: bool = False, force: bool = Fal
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run even though the git working tree is dirty.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     allow_stale : bool, default False
         Run even though a declared input is older than what it was derived
         from; the manifest records it.
@@ -857,9 +857,9 @@ if __name__ == "__main__":
     core_io.require_primary_run("09f_SQ1_benchmark_2020")
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run even though the git working tree is dirty. Outputs from "
-                             "such a run correspond to no commit and must not be cited as "
-                             "reproducible from one.")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     parser.add_argument("--allow-stale", action="store_true",
                         help="run although a declared input is older than something it "
                              "was derived from. The manifest records which.")

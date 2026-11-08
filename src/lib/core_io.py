@@ -978,7 +978,7 @@ def require_clean_working_tree(
         Repository root.
     allow_dirty : bool
         Kept for the stages' --allow-dirty flag; it only marks the run as
-        deliberately dirty in the manifest.
+        deliberately dirty. A stage that writes a manifest records the flag.
     script_label : str
         Script name for the error message.
 
@@ -1017,7 +1017,7 @@ def require_clean_working_tree(
 
     if allow_dirty:
         state["reproducibility_status"] = (
-            "DIRTY working tree, permitted by --allow-dirty: the outputs correspond "
+            "DIRTY working tree, marked with --allow-dirty: the outputs correspond "
             "to the recorded commit plus uncommitted changes and must not be cited "
             "as reproducible from that commit")
         return state

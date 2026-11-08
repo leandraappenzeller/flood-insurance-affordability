@@ -466,7 +466,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Segmented regression beside the "
                                      "SQ2 Hansen threshold, FIAR bivariate cells.")
     parser.add_argument("--allow-dirty", action="store_true",
-                        help="run on a dirty working tree; the manifest records it")
+                        help="mark the run as deliberately dirty in the manifest; the "
+                             "run is not refused. Results from such a run correspond to no "
+                             "commit and must not be cited as reproducible from one.")
     args = parser.parse_args(argv)
 
     started = time.time()

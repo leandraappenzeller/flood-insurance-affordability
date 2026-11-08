@@ -33,7 +33,8 @@ Downloads, kept as retrieved:
 * the tract shapefile `geo/us_tracts/cb_<year>_us_tract_500k.shp` and the
   state GeoJSON `us-states.geojson`, read by 11b and 11c;
 * 09f's ACS 2016-2020 downloads under `benchmark_<year>/`;
-* stage 15's OpenFEMA v2 API cache under `openfema_v2_api/`.
+* stage 15's OpenFEMA v2 API cache under `openfema_v2_api/`, populated by
+  running 15 once without `--offline` (with `--api-all-years`).
 
 `data/provenance.json` (not tracked) holds the acquisition record of the raw
 inputs. `scripts/nfip_v2_provenance_pull.py` writes it, and the provenance block

@@ -260,7 +260,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     Parameters
     ----------
     allow_dirty : bool, default False
-        Run although the git working tree is dirty; the manifest records it.
+        Mark the run as deliberately dirty in the manifest; the run is not refused.
     force : bool, default False
         Accepted so that every stage takes the same options. It has no
         effect here, because the one input declares no depends_on.
@@ -320,9 +320,9 @@ if __name__ == "__main__":
     _parser = argparse.ArgumentParser(
         description="Apply the NFIP structural pre-filters (stage 00).")
     _parser.add_argument("--allow-dirty", action="store_true",
-                         help="run even though the git working tree is dirty. Outputs from "
-                              "such a run correspond to no commit and must not be cited as "
-                              "reproducible from one.")
+                         help="mark the run as deliberately dirty in the manifest; the "
+                              "run is not refused. Results from such a run correspond to no "
+                              "commit and must not be cited as reproducible from one.")
     _parser.add_argument("--force", action="store_true",
                          help="accepted so that every stage takes the same options; no "
                               "effect here, because the input declares no upstream file.")
