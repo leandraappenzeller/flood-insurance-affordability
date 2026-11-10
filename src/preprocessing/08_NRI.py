@@ -89,9 +89,10 @@ os.makedirs(PROC_DIR, exist_ok=True)
 
 NRI_CSV_FILENAME = core_io.NRI_TABLE_FILENAME
 NRI_CSV_PATH     = os.path.join(RAW_DIR, NRI_CSV_FILENAME)
+# FEMA moved the v1.20.0 table; hazards.fema.gov now refuses connections.
 NRI_SOURCE_URL   = (
-    "https://hazards.fema.gov/nri/Content/StaticDocuments/DataDownload//"
-    "NRI_Table_CensusTracts/NRI_Table_CensusTracts.zip"
+    "https://www.fema.gov/about/reports-and-data/openfema/nri/v120/"
+    "NRI_Table_CensusTracts.zip"
 )
 
 # Every flood-related hazard prefix kept as a component column.
@@ -141,7 +142,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     return [core_io.StageInput(
         path=os.path.join(raw, NRI_CSV_FILENAME),
-        produced_by="(downloaded from hazards.fema.gov — see NRI_SOURCE_URL)",
+        produced_by="(downloaded from FEMA NRI v1.20.0 — see NRI_SOURCE_URL)",
     )]
 
 # 50 states + DC are STATEFIPS 01..56; territory codes 60/66/69/72/78 are all
@@ -383,7 +384,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         raise FileNotFoundError(
             f"{NRI_CSV_PATH} not found. Download the FEMA NRI Census Tract table "
             f"(format: Table/CSV) from {NRI_SOURCE_URL} and place the extracted "
-            f"CSV at this path. hazards.fema.gov often refuses scripted clients "
+            f"CSV at this path. FEMA's download hosts often refuse scripted clients "
             f"(HTTP 403), so the download is manual."
         )
 

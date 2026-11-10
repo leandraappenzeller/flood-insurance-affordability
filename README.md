@@ -146,13 +146,17 @@ header lists the exact paths.
 `docs/raw_inputs_provenance.md` records the URL, retrieval date and sha256 of
 the ACS tables, the relationship files and the NRI table. The NFIP extract
 (4.9 GB, 73,601,802 records) has the sha256
-`99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4`. At
-retrieval, FEMA's metadata set 2026-10-15 as the deprecation date of this
-version of the dataset, so a new download may differ. Stage 15 also reads
-cached OpenFEMA API responses (`openfema_v2_api/`); the cache is not tracked,
-so run 15 once without `--offline` (with `--api-all-years`) to populate it.
-Small reference tables (CPI-U, FEMA's published policy counts, the
-Durlauf-Johnson data) are tracked in `data/reference/`.
+`99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4`. FEMA
+withdrew this v2 dataset on 2026-10-15: it is no longer listed in OpenFEMA's
+metadata (`/api/open/v1/DataSets`) and `/api/open/v2/FimaNfipPolicies` now
+returns 404, so `scripts/nfip_v2_provenance_pull.py` cannot resolve the bulk
+URL. The parquet itself is still served at
+`https://www.fema.gov/about/reports-and-data/openfema/v2/FimaNfipPoliciesV2.parquet`;
+download it directly and check the sha256. Stage 15's OpenFEMA v2 API cache
+(`openfema_v2_api/`) is not tracked and can no longer be populated, so run
+stage 15 with `--no-api`; its 2025 row is then NA. Small reference tables
+(CPI-U, FEMA's published policy counts, the Durlauf-Johnson data) are tracked
+in `data/reference/`.
 
 Policies cannot be followed from one year to the next: the NFIP `id` is
 regenerated per record, and the 2023 and 2024 policies in force share no
@@ -200,9 +204,10 @@ and `src/analysis/`):
 6. SQ2: `10_SQ2_indicators`, `sq2_hls`, `10_SQ2_threshold --mode final`,
    `10b`, `10d`, `10e`, `sq2_segmented`, `sq2_h2a_breadth`.
 7. SQ3 and stability: `11`, `11b`, `11c`, then `12_stability`.
-8. Any time after `03`: `15_nfip_long_run_policy_count --offline --api-all-years`
-   (run the same command once without `--offline` first, to populate
-   `data/raw/openfema_v2_api/`) and `src/figures/stakeholder_map.py`.
+8. Any time after `03`: `15_nfip_long_run_policy_count --no-api`
+   (the v2 API was withdrawn on 2026-10-15 and its cache is not tracked, so
+   the local-vs-API check cannot run; 2025 is then NA) and
+   `src/figures/stakeholder_map.py`.
 
 Without the ACS download this takes about 1.5 hours; `10_SQ2_threshold`
 (about 40 minutes) and `12_stability` (about 15) take most of it.
